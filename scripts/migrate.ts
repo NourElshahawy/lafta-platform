@@ -7,7 +7,8 @@ import { Client } from "pg";
 
 const MIGRATIONS_DIR = path.join(__dirname, "..", "db", "migrations");
 
-export async function migrate(ownerUrl: string, log = console.log) {
+/** upTo: stop after this file (used by the upgrade test to build an older schema). */
+export async function migrate(ownerUrl: string, log = console.log, upTo?: string) {
   const client = new Client({ connectionString: ownerUrl });
   await client.connect();
   try {
@@ -18,6 +19,7 @@ export async function migrate(ownerUrl: string, log = console.log) {
     );
     const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith(".sql")).sort();
     for (const file of files) {
+      if (upTo !== undefined && file > upTo) break;
       if (done.has(file)) continue;
       const sql = await readFile(path.join(MIGRATIONS_DIR, file), "utf8");
       await client.query("BEGIN");
