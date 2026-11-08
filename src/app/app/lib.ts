@@ -96,12 +96,18 @@ export function errorMessage(e: unknown): string {
       case "incomplete": return "فيه بنود في الفحص لسه مااتجاوبتش. المدير بس يقدر يقفله بسبب.";
       case "parts_waiting": return "فيه قطع غيار متطلبة لسه ماتصرفتش من المخزن.";
       case "resolution_required": return "اكتب الحادثة اتحلت إزاي.";
+      case "slug_taken": return "عنوان المتجر ده محجوز لحد تاني، اختار عنوان تاني.";
+      case "reason_required": return "اكتب سبب الإلغاء.";
       case "invalid":
         if (e.message.includes("more than what is due")) return "المبلغ أكبر من المتبقي على الفاتورة.";
         if (e.message.includes("still due on this line")) return "الكمية أكبر من اللي لسه ماتستلمش.";
         if (e.message.includes("deductions are more than the pay")) return "الخصومات أكبر من المرتب لموظف في الكشف.";
         if (e.message.includes("must be a multiple of")) return "الكمية لازم تكون مضاعفات حجم الدفعة في الوصفة.";
         if (e.message.includes("future month")) return "مينفعش تقيّد إهلاك لشهر لسه ماجاش.";
+        if (e.message.includes("one way to pay")) return "لازم تفعّل طريقة دفع واحدة على الأقل.";
+        if (e.message.includes("how to transfer")) return "اكتب تعليمات التحويل للزبون.";
+        if (e.message.includes("sale price for this item")) return "حط سعر بيع للصنف ده الأول من صفحة الأصناف.";
+        if (e.message.includes("delivery fee cannot be sold")) return "رسوم التوصيل مش منتج يتعرض.";
         if (e.message.includes("pick the day of the week")) return "اختار يوم الأسبوع.";
         if (e.message.includes("pick the day of the month")) return "اختار يوم الشهر.";
         if (e.message.includes("current checklist version")) return "استخدم آخر نسخة من قائمة الفحص.";

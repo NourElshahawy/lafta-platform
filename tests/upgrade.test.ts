@@ -35,9 +35,9 @@ describe("upgrading an existing database", () => {
     const wh = await su.query("SELECT 1 FROM warehouses WHERE org_id = $1", [orgId]);
     expect(wh.rowCount).toBe(1);
     const perms = await su.query(
-      "SELECT rp.permission FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.org_id = $1 AND rp.permission IN ('inventory.view', 'reports.view', 'pos.sell', 'payroll.approve', 'ops.view', 'ops.manage')",
+      "SELECT rp.permission FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.org_id = $1 AND rp.permission IN ('inventory.view', 'reports.view', 'pos.sell', 'payroll.approve', 'ops.view', 'ops.manage', 'store.manage')",
       [orgId],
     );
-    expect(perms.rowCount).toBe(6);
+    expect(perms.rowCount).toBe(7);
   });
 });

@@ -2,6 +2,7 @@
 // things that need attention, and a comparison across branches. Each alert
 // links to the system that owns it; reading an alert changes nothing.
 import { opsSummary } from "@/modules/operations/service";
+import { storeSummary } from "@/modules/store/service";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchesFor, can } from "@/server/kernel/access";
 import { toMinor } from "@/server/kernel/money";
@@ -65,6 +66,11 @@ export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
     if (o.partsWaiting > 0 && ctx.access.grants.has("inventory.manage")) {
       alerts.push({ key: "parts", textAr: "قطع غيار مستنية تتصرف من المخزن", count: o.partsWaiting, href: "/app/ops/maintenance", tone: "info" });
     }
+  }
+  if (ctx.access.grants.has("store.view")) {
+    const st = await storeSummary(tx, ctx);
+    if (st.waiting > 0) alerts.push({ key: "store_new", textAr: "طلبات أونلاين جديدة مستنية تأكيد", count: st.waiting, href: "/app/store", tone: "critical" });
+    if (st.toShip > 0) alerts.push({ key: "store_ship", textAr: "طلبات أونلاين مستنية تخرج للتوصيل", count: st.toShip, href: "/app/store", tone: "warning" });
   }
   return alerts;
 }

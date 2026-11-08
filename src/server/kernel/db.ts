@@ -80,6 +80,21 @@ export function withNewOrg<T>(userId: string, orgId: string, fn: (tx: Tx) => Pro
   return inTx({ orgId, userId }, fn);
 }
 
+/**
+ * A visitor with no account (the online store). fn first resolves which
+ * organization the request is for from public data (a published store
+ * address), then calls enterOrg; from then on row level security limits
+ * every query to that organization, exactly as for a member.
+ */
+export function withVisitor<T>(fn: (tx: Tx, enterOrg: (orgId: string) => Promise<void>) => Promise<T>): Promise<T> {
+  return inTx({}, (tx) =>
+    fn(tx, async (orgId) => {
+      if (!isUuid(orgId)) throw unauthorized();
+      await tx.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
+    }),
+  );
+}
+
 export function isUuid(s: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 }

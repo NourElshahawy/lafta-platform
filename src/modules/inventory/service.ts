@@ -181,7 +181,12 @@ export async function stockOut(
 
 /** Holds stock for a confirmed order so nobody else sells it. */
 export async function reserve(tx: Tx, ctx: Ctx, itemId: string, warehouseId: string, qty: number): Promise<void> {
-  const l = await lockLevel(tx, ctx.orgId, itemId, warehouseId);
+  await reserveForOrg(tx, ctx.orgId, itemId, warehouseId, qty);
+}
+
+/** Same as reserve, for a visitor's order in the online store (there is no signed-in member). */
+export async function reserveForOrg(tx: Tx, orgId: string, itemId: string, warehouseId: string, qty: number): Promise<void> {
+  const l = await lockLevel(tx, orgId, itemId, warehouseId);
   if (qty > l.qty - l.reserved) throw new AppError(409, "insufficient_stock", `only ${l.qty - l.reserved} available`);
   await tx.query("UPDATE stock_levels SET reserved = reserved + $3 WHERE item_id = $1 AND warehouse_id = $2", [itemId, warehouseId, qty]);
 }

@@ -134,3 +134,33 @@ a.system:hover { border-color: var(--ink); }
 .timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; border-inline-start: 2px solid var(--line); padding-inline-start: 12px; }
 .prio-urgent, .prio-high { border-color: var(--danger); }
 h3 { font-size: 16px; margin: 20px 0 8px; }
+
+/* Online store (public pages) */
+.store { max-width: 1040px; }
+.store-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.store-name { font-size: 24px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.store-head p { margin: 2px 0 0; }
+.products { list-style: none; padding: 0; margin: 16px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.product { padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+.product h2 { margin: 4px 0 0; font-size: 16px; }
+.product p { margin: 0; }
+.product img, .product-ph { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: var(--paper); }
+.product-ph { display: grid; place-items: center; font-size: 40px; color: var(--ink-soft); }
+.product .price { font-weight: 600; font-variant-numeric: tabular-nums; }
+.product .add { display: flex; gap: 8px; margin-top: auto; }
+.product .add input { width: 72px; }
+.product .add button { flex: 1; }
+.qty-form { display: flex; gap: 6px; align-items: center; }
+.qty-form input { width: 70px; }
+.totals { display: grid; grid-template-columns: 1fr auto; gap: 4px 24px; max-width: 360px; margin: 16px 0; }
+.totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.pay { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+.pay legend { font-size: 14px; margin-bottom: 6px; }
+label.row { display: flex; align-items: center; gap: 8px; }
+.steps { list-style: none; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.steps li { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-soft); font-size: 14px; }
+.steps li.done { background: var(--highlight); border-color: transparent; color: var(--ink); }
+.store-foot { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+label.row { grid-template-columns: none; justify-content: flex-start; }
+label.row input[type="radio"], label.row input[type="checkbox"] { padding: 0; margin: 0; width: 18px; height: 18px; flex: none; }
