@@ -139,6 +139,13 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 | GET/POST | `/api/orgs/:orgId/ops/assets`, `/ops/work-orders` `{assetId, problem}`; POST `/ops/work-orders/:id` `{action: "status" \| "request_part", ...}` | `ops.manage` / `ops.work` |
 | POST | `/api/orgs/:orgId/ops/work-order-parts/:id` issues a requested part | `inventory.manage` |
 | GET | `/api/orgs/:orgId/ops/report` | `ops.view` |
+| GET/POST | `/api/orgs/:orgId/store` `{name, slug, warehouseId, deliveryFee?, freeDeliveryOver?, codEnabled?, transferEnabled?, transferInstructions?, isPublished?}` | `store.view` / `store.manage` |
+| GET/POST | `/api/orgs/:orgId/store/products` `{itemId, description?, imageUrl?, position?, isPublished?}` | `store.view` / `store.manage` |
+| GET | `/api/orgs/:orgId/store/orders?status=placed` | `store.view` |
+| POST | `/api/orgs/:orgId/store/orders/:id` `{action: "confirm" \| "ship" \| "deliver" \| "cancel", reason?}` | `store.manage` (+ `sales.manage`, `invoice.issue`, `payment.collect`) |
+| GET | `/api/stores/:slug` the published store and its products | none |
+| POST | `/api/stores/:slug/orders` `{name, phone, address, city?, notes?, paymentMethod, lines: [{itemId, qty}]}` + optional `Idempotency-Key` | none |
+| GET | `/api/stores/:slug/orders/:token` the order behind the visitor's private link | none |
 
 ### CRM
 
@@ -167,3 +174,10 @@ Phone OTP and password reset, inviting by email (an added member without a passw
 - Inspection checklists are versioned: saving the same name makes a new version and archives the old one. A failed item or a number outside its limits fails the inspection and opens a high-priority follow-up task. Closing an incomplete inspection needs `ops.manage` and a reason.
 - Incidents must be operational, safety or security. Resolving one needs a resolution.
 - Maintenance work orders take the equipment out of service. The technician requests parts; only someone with `inventory.manage` issues them, which takes stock out at average cost and posts Dr 5107 maintenance / Cr 1301 inventory, once per part. A work order cannot be finished while parts are still waiting.
+
+### Online store
+
+- Visitors have no account. `store_directory` (readable by anyone, writable only by its own organization) maps a store address to its organization; `withVisitor` then sets that organization so row level security applies exactly as for a member. Unpublished stores and products are invisible.
+- Prices always come from the items; the visitor only sends item ids and quantities. Placing an order reserves the stock in the same transaction, so the last piece cannot be sold twice.
+- Staff: confirm makes a sales order (the reservation moves to it), ship delivers it (stock out at average cost, Dr 5102 / Cr 1301), delivered issues the invoice and records the payment (cash on delivery, or the bank transfer). Cancelling before shipping releases the stock. The delivery fee is a service item on the invoice.
+- Not built yet: card payments (needs a payment provider such as Paymob), returns after delivery, and rate limiting on the public order endpoint.

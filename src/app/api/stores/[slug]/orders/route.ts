@@ -1,0 +1,6 @@
+import { storeRoute } from "@/modules/store/route";
+import { placeOrder } from "@/modules/store/service";
+
+/** Places an order: {name, phone, address, city?, notes?, paymentMethod, lines: [{itemId, qty}]} + optional Idempotency-Key header. */
+export const POST = storeRoute(async ({ req, tx, body }) =>
+  placeOrder(tx, { ...(body as object), idempotencyKey: req.headers.get("idempotency-key") ?? undefined } as never));

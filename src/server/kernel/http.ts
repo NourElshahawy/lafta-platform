@@ -28,7 +28,7 @@ export function errorResponse(e: unknown): NextResponse {
  * without a CORS preflight, which this API never approves, so together with a
  * SameSite=Lax cookie this blocks cross-site request forgery.
  */
-function assertJsonWrite(req: NextRequest): void {
+export function assertJsonWrite(req: NextRequest): void {
   if (req.method === "GET" || req.method === "HEAD") return;
   const type = req.headers.get("content-type") ?? "";
   if (!type.toLowerCase().startsWith("application/json")) {
@@ -113,3 +113,4 @@ export function publicRoute(fn: (args: { req: NextRequest }) => Promise<NextResp
     }
   };
 }
+
