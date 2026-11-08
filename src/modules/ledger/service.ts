@@ -33,6 +33,7 @@ export const STARTER_CHART = [
   { code: "5104", nameAr: "عجز وزيادة الخزينة", nameEn: "Cash over and short", type: "expense" },
   { code: "5105", nameAr: "هالك التصنيع", nameEn: "Manufacturing scrap", type: "expense" },
   { code: "5106", nameAr: "مصروف الإهلاك", nameEn: "Depreciation expense", type: "expense" },
+  { code: "5107", nameAr: "مصروفات الصيانة", nameEn: "Maintenance expense", type: "expense" },
   { code: "5201", nameAr: "الرواتب والأجور", nameEn: "Salaries and wages", type: "expense" },
 ] as const;
 
@@ -58,11 +59,13 @@ export const ACCOUNT = {
   scrap: "5105",
   depreciation: "5106",
   salaries: "5201",
+  maintenance: "5107",
 } as const;
 
 export type SystemSource =
   | "invoice" | "payment" | "goods_receipt" | "vendor_bill" | "supplier_payment" | "delivery" | "stock_adjustment"
-  | "pos_sale" | "pos_close" | "payroll" | "payroll_payment" | "mo_start" | "mo_complete" | "fixed_asset" | "depreciation";
+  | "pos_sale" | "pos_close" | "payroll" | "payroll_payment" | "mo_start" | "mo_complete" | "fixed_asset" | "depreciation"
+  | "maintenance_part";
 
 export async function seedChart(tx: Tx, orgId: string): Promise<void> {
   for (const a of STARTER_CHART) {

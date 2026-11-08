@@ -130,6 +130,15 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 | GET/POST | `/api/orgs/:orgId/boms` `{itemId, outputQty, lines}`, `/manufacturing-orders` `{bomId, warehouseId, qty}` | `manufacturing.manage` |
 | POST | `/api/orgs/:orgId/manufacturing-orders/:id` `{action: "start" \| "complete" \| "cancel", producedQty?, scrapQty?}` | `manufacturing.manage` |
 | GET/POST | `/api/orgs/:orgId/assets` `{name, branchId, cost, salvage?, lifeMonths, startDate, paidFrom}`; POST `/assets/depreciation` `{period}`; POST `/assets/:id` disposes | `assets.manage` |
+| GET/POST | `/api/orgs/:orgId/ops/tasks` `{branchId, title, assigneeMembershipId?, dueOn?, priority?, sensitive?}` (GET also creates due recurring tasks) | `ops.view` / `ops.manage` |
+| GET/POST | `/api/orgs/:orgId/ops/tasks/:id` `{action: "status", status, note?}` \| `{action: "comment", body}` \| `{action: "assign", membershipId}` | assignee with `ops.work`, or `ops.manage` |
+| GET/POST | `/api/orgs/:orgId/ops/recurring` `{branchId, title, frequency, weekday?, dayOfMonth?, startsOn, skipDates?}` | `ops.manage` |
+| GET/POST | `/api/orgs/:orgId/ops/inspection-templates` `{name, items: [{question, kind, min?, max?}]}` | `ops.manage` |
+| GET/POST | `/api/orgs/:orgId/ops/inspections` `{templateId, branchId, assetId?}`; POST `/ops/inspections/:id` `{answers, complete?, incompleteReason?}` | `ops.work` |
+| GET/POST | `/api/orgs/:orgId/ops/incidents` `{branchId, title, category, severity}`; POST `/ops/incidents/:id` `{status, resolution?}` | `ops.work` / `ops.manage` |
+| GET/POST | `/api/orgs/:orgId/ops/assets`, `/ops/work-orders` `{assetId, problem}`; POST `/ops/work-orders/:id` `{action: "status" \| "request_part", ...}` | `ops.manage` / `ops.work` |
+| POST | `/api/orgs/:orgId/ops/work-order-parts/:id` issues a requested part | `inventory.manage` |
+| GET | `/api/orgs/:orgId/ops/report` | `ops.view` |
 
 ### CRM
 
@@ -150,3 +159,11 @@ A won deal never creates an invoice by itself: selling goes through booking or (
 ## Not in this first step
 
 Phone OTP and password reset, inviting by email (an added member without a password is stored as `invited`), online payments (Paymob), deposits and cancellation fees, credit notes, Redis queues and notifications, and screens beyond the first path (setup, bookings with invoice and payment, today's numbers). Shops need point-of-sale selling, which is not built yet. The tax rate (14%) and medical-service exemption need an accountant's confirmation before launch.
+
+### Operations
+
+- Tasks keep an append-only history (created, status, comment, assignment). A task can only go to someone with `ops.work` in its branch. A sensitive task cannot be closed without a note (also a database CHECK). Done and cancelled are final, and cancelled tasks never count as done.
+- Recurring rules (daily, weekly, monthly, with skip dates) create tasks when the operations screens load. A unique (rule, date) key means running it again never duplicates.
+- Inspection checklists are versioned: saving the same name makes a new version and archives the old one. A failed item or a number outside its limits fails the inspection and opens a high-priority follow-up task. Closing an incomplete inspection needs `ops.manage` and a reason.
+- Incidents must be operational, safety or security. Resolving one needs a resolution.
+- Maintenance work orders take the equipment out of service. The technician requests parts; only someone with `inventory.manage` issues them, which takes stock out at average cost and posts Dr 5107 maintenance / Cr 1301 inventory, once per part. A work order cannot be finished while parts are still waiting.

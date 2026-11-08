@@ -5,6 +5,7 @@ import { todaySummary } from "@/modules/dashboard/service";
 import { attentionItems, branchComparison } from "@/modules/dashboard/overview";
 import { crmSummary } from "@/modules/crm/service";
 import { inventoryValue, reorderAlerts } from "@/modules/inventory/service";
+import { opsSummary } from "@/modules/operations/service";
 import { SYSTEMS } from "@/modules/products/registry";
 import { clock, count, money, requireSession } from "./lib";
 
@@ -23,15 +24,17 @@ export default async function DashboardPage() {
       stock: ctx.access.grants.has("inventory.view")
         ? { value: await inventoryValue(tx, ctx), low: (await reorderAlerts(tx, ctx)).length }
         : null,
+      ops: ctx.access.grants.has("ops.view") ? await opsSummary(tx, ctx) : null,
       allowed: new Set(SYSTEMS.filter((s) => !s.permission || ctx.access.grants.has(s.permission)).map((s) => s.key)),
     };
   });
-  const { summary, ready, alerts, branches, crm, stock, allowed } = data;
+  const { summary, ready, alerts, branches, crm, stock, ops, allowed } = data;
 
   const kpi: Record<string, string | null> = {
     booking: summary ? `${count(summary.bookings)} حجز النهاردة · ${money(summary.revenue)} إيراد` : null,
     crm: crm ? `${count(crm.openLeads)} عميل محتمل · فرص مفتوحة ${money(crm.pipelineValue)}` : null,
     erp: stock ? `مخزون بـ ${money(stock.value)}${stock.low ? ` · ${count(stock.low)} صنف قرّب يخلص` : ""}` : null,
+    operations: ops ? `${count(ops.openTasks)} مهمة مفتوحة${ops.overdueTasks ? ` · ${count(ops.overdueTasks)} متأخرة` : ""}` : null,
   };
 
   return (
