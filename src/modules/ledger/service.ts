@@ -15,16 +15,25 @@ export const STARTER_CHART = [
   { code: "1102", nameAr: "البنك", nameEn: "Bank", type: "asset" },
   { code: "1201", nameAr: "العملاء", nameEn: "Accounts receivable", type: "asset" },
   { code: "1301", nameAr: "المخزون", nameEn: "Inventory", type: "asset" },
+  { code: "1302", nameAr: "إنتاج تحت التشغيل", nameEn: "Work in progress", type: "asset" },
   { code: "1401", nameAr: "ضريبة القيمة المضافة على المشتريات", nameEn: "VAT receivable", type: "asset" },
+  { code: "1501", nameAr: "الأصول الثابتة", nameEn: "Fixed assets", type: "asset" },
+  { code: "1502", nameAr: "مجمع الإهلاك", nameEn: "Accumulated depreciation", type: "asset" },
   { code: "2101", nameAr: "الموردين", nameEn: "Accounts payable", type: "liability" },
   { code: "2102", nameAr: "بضاعة مستلمة لم تصل فاتورتها", nameEn: "Goods received not billed", type: "liability" },
   { code: "2201", nameAr: "ضريبة القيمة المضافة المستحقة", nameEn: "VAT payable", type: "liability" },
+  { code: "2301", nameAr: "رواتب مستحقة", nameEn: "Salaries payable", type: "liability" },
+  { code: "2302", nameAr: "استقطاعات رواتب مستحقة", nameEn: "Payroll deductions payable", type: "liability" },
   { code: "3101", nameAr: "رأس المال", nameEn: "Owner's capital", type: "equity" },
   { code: "4101", nameAr: "إيرادات الخدمات", nameEn: "Service revenue", type: "revenue" },
   { code: "4102", nameAr: "إيرادات المبيعات", nameEn: "Sales revenue", type: "revenue" },
   { code: "5101", nameAr: "مصروفات عامة", nameEn: "General expenses", type: "expense" },
   { code: "5102", nameAr: "تكلفة البضاعة المباعة", nameEn: "Cost of goods sold", type: "expense" },
   { code: "5103", nameAr: "فروقات الجرد", nameEn: "Stock count differences", type: "expense" },
+  { code: "5104", nameAr: "عجز وزيادة الخزينة", nameEn: "Cash over and short", type: "expense" },
+  { code: "5105", nameAr: "هالك التصنيع", nameEn: "Manufacturing scrap", type: "expense" },
+  { code: "5106", nameAr: "مصروف الإهلاك", nameEn: "Depreciation expense", type: "expense" },
+  { code: "5201", nameAr: "الرواتب والأجور", nameEn: "Salaries and wages", type: "expense" },
 ] as const;
 
 export const ACCOUNT = {
@@ -40,10 +49,20 @@ export const ACCOUNT = {
   salesRevenue: "4102",
   costOfSales: "5102",
   countDifferences: "5103",
+  workInProgress: "1302",
+  fixedAssets: "1501",
+  accumulatedDepreciation: "1502",
+  salariesPayable: "2301",
+  payrollDeductions: "2302",
+  cashOverShort: "5104",
+  scrap: "5105",
+  depreciation: "5106",
+  salaries: "5201",
 } as const;
 
 export type SystemSource =
-  | "invoice" | "payment" | "goods_receipt" | "vendor_bill" | "supplier_payment" | "delivery" | "stock_adjustment";
+  | "invoice" | "payment" | "goods_receipt" | "vendor_bill" | "supplier_payment" | "delivery" | "stock_adjustment"
+  | "pos_sale" | "pos_close" | "payroll" | "payroll_payment" | "mo_start" | "mo_complete" | "fixed_asset" | "depreciation";
 
 export async function seedChart(tx: Tx, orgId: string): Promise<void> {
   for (const a of STARTER_CHART) {

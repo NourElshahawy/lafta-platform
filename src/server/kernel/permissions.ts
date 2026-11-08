@@ -23,6 +23,12 @@ export const PERMISSIONS = [
   "purchase.approve",
   "sales.manage",
   "reports.view",
+  "pos.sell",
+  "pos.manage",
+  "payroll.manage",
+  "payroll.approve",
+  "manufacturing.manage",
+  "assets.manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -44,7 +50,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       "members.manage", "branches.manage", "catalog.manage", "booking.view", "booking.manage",
       "payment.collect", "invoice.issue", "journal.view", "dashboard.view", "audit.view",
       "crm.view", "crm.manage", "inventory.view", "inventory.manage", "purchase.manage", "purchase.approve",
-      "sales.manage", "reports.view",
+      "sales.manage", "reports.view", "pos.sell", "pos.manage", "payroll.manage", "manufacturing.manage", "assets.manage",
     ],
   },
   {
@@ -52,7 +58,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     nameAr: "مدير فرع",
     nameEn: "Branch manager",
     permissions: ["catalog.manage", "booking.view", "booking.manage", "payment.collect", "invoice.issue", "dashboard.view", "crm.view", "crm.manage",
-      "inventory.view", "inventory.manage", "purchase.manage", "sales.manage"],
+      "inventory.view", "inventory.manage", "purchase.manage", "sales.manage", "pos.sell", "pos.manage", "manufacturing.manage"],
   },
   {
     key: "accountant",
@@ -60,14 +66,14 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     nameEn: "Accountant",
     permissions: [
       "invoice.issue", "journal.view", "journal.create", "journal.approve", "dashboard.view",
-      "inventory.view", "purchase.manage", "reports.view",
+      "inventory.view", "purchase.manage", "reports.view", "payroll.manage", "assets.manage",
     ],
   },
   {
     key: "receptionist",
     nameAr: "استقبال",
     nameEn: "Receptionist",
-    permissions: ["booking.view", "booking.manage", "payment.collect", "invoice.issue", "crm.view", "crm.manage"],
+    permissions: ["booking.view", "booking.manage", "payment.collect", "invoice.issue", "crm.view", "crm.manage", "pos.sell"],
   },
   { key: "provider", nameAr: "مقدّم خدمة", nameEn: "Service provider", permissions: ["booking.view"] },
 ];
