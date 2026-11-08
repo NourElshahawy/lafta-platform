@@ -1,47 +1,39 @@
-import { redirect } from "next/navigation";
-import { withOrg, withUser } from "@/server/kernel/db";
-import { currentUser } from "@/server/kernel/http";
+import Link from "next/link";
+import { withOrg } from "@/server/kernel/db";
 import { can } from "@/server/kernel/access";
-import { listMyOrganizations } from "@/modules/orgs/service";
 import { todaySummary } from "@/modules/dashboard/service";
-import { LogoutButton } from "./logout-button";
-
-export const dynamic = "force-dynamic";
-
-const money = (piasters: number, currency: string) =>
-  new Intl.NumberFormat("ar-EG", { style: "currency", currency, maximumFractionDigits: 2 }).format(piasters / 100);
-
-const time = (iso: string, timeZone: string) =>
-  new Intl.DateTimeFormat("ar-EG", { timeStyle: "short", timeZone }).format(new Date(iso));
+import { clock, count, money, requireSession } from "./lib";
 
 export default async function DashboardPage() {
-  const user = await currentUser();
-  if (!user) redirect("/login");
-
-  const orgs = await withUser(user.id, (tx) => listMyOrganizations(tx, user.id));
-  const org = orgs[0];
-  if (!org) {
-    return (
-      <main>
-        <h1>أهلًا {user.name}</h1>
-        <p className="muted">إنت لسه مش عضو في أي منظمة.</p>
-      </main>
+  const { user, org } = await requireSession();
+  const data = await withOrg(user.id, org.id, async (tx, ctx) => {
+    const setup = await tx.query<{ services: number; providers: number }>(
+      "SELECT (SELECT count(*)::int FROM services) AS services, (SELECT count(*)::int FROM providers) AS providers",
     );
-  }
-
-  const summary = await withOrg(user.id, org.id, async (tx, ctx) =>
-    can(ctx.access, "dashboard.view") ? todaySummary(tx, ctx) : null,
-  );
+    return {
+      summary: can(ctx.access, "dashboard.view") ? await todaySummary(tx, ctx) : null,
+      ready: setup.rows[0]!.services > 0 && setup.rows[0]!.providers > 0,
+    };
+  });
+  const { summary, ready } = data;
 
   return (
-    <main>
-      <div className="topbar">
-        <div>
-          <h1>{org.name}</h1>
-          <p className="muted">أهلًا {user.name}</p>
+    <>
+      {summary && summary.bookings === 0 && summary.collected === 0 && (
+        <div className="card next-step">
+          {ready ? (
+            <>
+              <p><strong>مفيش حجوزات النهاردة لسه.</strong> الأرقام هتتحرك أول ما تعمل حجز وتصدر فاتورته وتحصّلها.</p>
+              <Link className="button" href="/app/bookings">اعمل أول حجز</Link>
+            </>
+          ) : (
+            <>
+              <p><strong>ابدأ من هنا.</strong> ضيف خدمة بسعرها ومقدّم خدمة (دكتور أو كوافير)، وبعدها تقدر تحجز.</p>
+              <Link className="button" href="/app/setup">ضيف الخدمات</Link>
+            </>
+          )}
         </div>
-        <LogoutButton />
-      </div>
+      )}
 
       <h2>النهاردة</h2>
       {summary ? (
@@ -49,22 +41,24 @@ export default async function DashboardPage() {
           <div className="stats">
             <div className="card stat main">
               <div className="label">الإيراد (قبل الضريبة)</div>
-              <div className="value">{money(summary.revenue, summary.currency)}</div>
+              <div className="value">{money(summary.revenue)}</div>
             </div>
             <div className="card stat">
               <div className="label">المحصّل</div>
-              <div className="value">{money(summary.collected, summary.currency)}</div>
+              <div className="value">{money(summary.collected)}</div>
             </div>
             <div className="card stat">
               <div className="label">الحجوزات</div>
-              <div className="value">{summary.bookings.toLocaleString("ar-EG")}</div>
+              <div className="value">{count(summary.bookings)}</div>
             </div>
           </div>
-          <p className="muted">آخر تحديث: {time(summary.asOf, summary.timezone)}. الإيراد محسوب من القيود المحاسبية المرحّلة.</p>
+          <p className="muted">
+            آخر تحديث: {clock(summary.asOf, summary.timezone)}. الإيراد بيتحسب من القيود المحاسبية لما الفاتورة تطلع، والمحصّل لما الفلوس تتسجّل.
+          </p>
         </>
       ) : (
         <p className="muted">مالكش صلاحية تشوف أرقام الداشبورد.</p>
       )}
-    </main>
+    </>
   );
 }

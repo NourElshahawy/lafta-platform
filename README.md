@@ -96,4 +96,4 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 
 ## Not in this first step
 
-Phone OTP and password reset, inviting by email (an added member without a password is stored as `invited`), online payments (Paymob), deposits and cancellation fees, credit notes, Redis queues and notifications, and screens beyond sign up, sign in and the dashboard. The tax rate (14%) and medical-service exemption need an accountant's confirmation before launch.
+Phone OTP and password reset, inviting by email (an added member without a password is stored as `invited`), online payments (Paymob), deposits and cancellation fees, credit notes, Redis queues and notifications, and screens beyond the first path (setup, bookings with invoice and payment, today's numbers). Shops need point-of-sale selling, which is not built yet. The tax rate (14%) and medical-service exemption need an accountant's confirmation before launch.

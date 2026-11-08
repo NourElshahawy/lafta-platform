@@ -78,16 +78,19 @@ export interface BookingView {
   status: BookingStatus;
   price: number;
   taxBp: number;
+  invoice: { id: string; number: string; total: number; paid: number } | null;
 }
 
 /** Bookings between two instants, only in branches the member can see. */
 export async function listBookings(tx: Tx, ctx: Ctx, from: string, to: string): Promise<BookingView[]> {
   const scope = branchesFor(ctx.access, "booking.view");
   if (scope !== "*" && scope.length === 0) requirePermission(ctx.access, "booking.view");
-  const r = await tx.query<{ id: string; branch_id: string; customer: string; service: string; provider: string; starts_at: Date; ends_at: Date; status: BookingStatus; price: string; tax_bp: number }>(
+  const r = await tx.query<{ id: string; branch_id: string; customer: string; service: string; provider: string; starts_at: Date; ends_at: Date; status: BookingStatus; price: string; tax_bp: number; invoice_id: string | null; invoice_number: string | null; invoice_total: string | null; invoice_paid: string | null }>(
     `SELECT b.id, b.branch_id, c.name AS customer, s.name AS service, p.name AS provider,
-            b.starts_at, b.ends_at, b.status, b.price, b.tax_bp
+            b.starts_at, b.ends_at, b.status, b.price, b.tax_bp,
+            i.id AS invoice_id, i.number AS invoice_number, i.total AS invoice_total, i.paid AS invoice_paid
        FROM bookings b
+       LEFT JOIN invoices i ON i.booking_id = b.id
        JOIN customers c ON c.id = b.customer_id
        JOIN services s ON s.id = b.service_id
        JOIN providers p ON p.id = b.provider_id
@@ -107,5 +110,8 @@ export async function listBookings(tx: Tx, ctx: Ctx, from: string, to: string): 
     status: b.status,
     price: toMinor(b.price),
     taxBp: b.tax_bp,
+    invoice: b.invoice_id
+      ? { id: b.invoice_id, number: b.invoice_number!, total: toMinor(b.invoice_total), paid: toMinor(b.invoice_paid) }
+      : null,
   }));
 }
