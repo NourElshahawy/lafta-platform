@@ -1,0 +1,99 @@
+# LAFTA platform
+
+منصة لفتة: الأساس (المنظمات، المستخدمين، الأدوار، الفروع، عزل بيانات كل منظمة) + أول شريحة للعيادات والصالونات: حجز ← فاتورة ← دفع ← قيد محاسبي ← رقم في الداشبورد.
+
+The LAFTA product codebase. One TypeScript app (Next.js) split into modules, on PostgreSQL 16 with row level security.
+
+## Run it locally
+
+Needs Node 22 and PostgreSQL 16.
+
+```bash
+npm install
+cp .env.example .env.local          # adjust if your Postgres differs
+npm run db:bootstrap                 # creates roles lafta_owner + lafta_app and database lafta
+npm run db:migrate                   # applies db/migrations/*.sql as lafta_owner
+npm run dev                          # http://localhost:3000 → sign up
+```
+
+`npm test` creates a separate `lafta_test` database from scratch each run (needs a superuser at `ADMIN_DATABASE_URL`, default `postgres:postgres@localhost`).
+
+## How it is built
+
+```
+src/
+  server/kernel/     shared rules every module uses
+    db.ts            withOrg(): one transaction per request, sets app.org_id / app.user_id
+    access.ts        what the member may do, org-wide or per branch
+    permissions.ts   the permission list and the system roles
+    http.ts          route wrappers: session, JSON-only writes, error mapping
+    audit.ts         append-only audit log
+  modules/
+    identity/        users, passwords (scrypt), sessions (only a hash of the token is stored)
+    orgs/            organizations, branches, members, role assignments
+    catalog/         services, providers, customers
+    booking/         appointments with a provider
+    billing/         invoices and payments
+    ledger/          chart of accounts, journal entries, trial balance, closed periods
+    dashboard/       today's numbers
+  app/               Next.js pages and /api routes
+db/migrations/       plain SQL, applied in name order
+tests/               run against a real Postgres
+```
+
+A module talks to another module through its exported functions, never by reading its tables.
+
+### Tenant isolation
+
+- The app connects as `lafta_app`: not a superuser, no `BYPASSRLS`, owns no tables.
+- Every table with an `org_id` has `ENABLE` + `FORCE ROW LEVEL SECURITY` and a policy `org_id = app_current_org()`. A test fails if a new table with `org_id` is added without it.
+- `withOrg(userId, orgId, fn)` opens a transaction, sets `app.org_id` and `app.user_id` with `set_config(..., true)` (gone at commit), then checks the user is an active member before `fn` runs.
+- Foreign keys between organization tables are composite `(org_id, id)`, so a row cannot point at another organization's row.
+- `users` and `sessions` are not per organization (one person can belong to many) and have no RLS.
+
+### Permissions
+
+Code checks permissions such as `invoice.issue`, never role names. A role can be given for the whole organization or for one branch. System roles: owner, admin, branch manager, accountant, receptionist, service provider. The last owner cannot be removed.
+
+### Money and the books
+
+- Amounts are whole piasters (`bigint`). Tax rates are basis points (1400 = 14%).
+- Issuing an invoice posts Dr 1201 receivables / Cr 4101 revenue / Cr 2201 VAT. A payment posts Dr 1101 cash or 1102 bank / Cr 1201. Both in the same transaction as the invoice or payment.
+- The database refuses: an unbalanced posted entry, any change to a posted entry, posting into a closed period, and a manual entry approved by its own author.
+- Invoice numbers are gap-free per organization per year: `INV-2026-000001`.
+- The dashboard revenue is read from posted journal lines, so it cannot disagree with the books.
+
+### Bookings
+
+A Postgres exclusion constraint refuses two live bookings for the same provider that overlap in time, even when the requests arrive together.
+
+## API
+
+All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks cross-site requests). Money in piasters.
+
+| Method | Path | Permission |
+| --- | --- | --- |
+| POST | `/api/auth/signup` `{name, email, password, organization: {name, businessType}}` | none |
+| POST | `/api/auth/login`, `/api/auth/logout` | none |
+| GET | `/api/me` | signed in |
+| POST | `/api/orgs` | signed in |
+| GET | `/api/orgs/:orgId` | member |
+| GET/POST | `/api/orgs/:orgId/branches` | `branches.manage` to create |
+| GET/POST | `/api/orgs/:orgId/members` `{email, name, roleKey, branchId?}` | `members.manage` |
+| GET/POST | `/api/orgs/:orgId/services` `{name, durationMin, price, taxBp?}` | `catalog.manage` to create |
+| GET/POST | `/api/orgs/:orgId/providers` `{name, branchId}` | `catalog.manage` |
+| GET/POST | `/api/orgs/:orgId/customers` | `booking.manage` to create |
+| GET | `/api/orgs/:orgId/bookings?from=&to=` | `booking.view` (filtered to your branches) |
+| POST | `/api/orgs/:orgId/bookings` `{branchId, customerId, serviceId, providerId, startsAt}` | `booking.manage` |
+| POST | `/api/orgs/:orgId/bookings/:id/status` `{status}` | `booking.manage` |
+| POST | `/api/orgs/:orgId/bookings/:id/invoice` | `invoice.issue` |
+| POST | `/api/orgs/:orgId/payments` `{invoiceId, amount, method}` + optional `Idempotency-Key` header | `payment.collect` |
+| GET/POST | `/api/orgs/:orgId/journal` | `journal.view` / `journal.create` |
+| POST | `/api/orgs/:orgId/journal/:id/approve` | `journal.approve`, not the author |
+| GET | `/api/orgs/:orgId/trial-balance` | `journal.view` |
+| GET | `/api/orgs/:orgId/dashboard` | `dashboard.view` |
+| GET | `/api/orgs/:orgId/audit` | `audit.view` |
+
+## Not in this first step
+
+Phone OTP and password reset, inviting by email (an added member without a password is stored as `invited`), online payments (Paymob), deposits and cancellation fees, credit notes, Redis queues and notifications, and screens beyond sign up, sign in and the dashboard. The tax rate (14%) and medical-service exemption need an accountant's confirmation before launch.

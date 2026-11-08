@@ -1,0 +1,65 @@
+:root {
+  /* Brand tokens from the LAFTA site: paper, ink, highlighter. */
+  --paper: #f3eee3;
+  --ink: #1c1b19;
+  --ink-soft: #5b574f;
+  --line: #d9d1c1;
+  --highlight: #d4f04a;
+  --danger: #b3261e;
+  --radius: 12px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Readex Pro", system-ui, sans-serif;
+  line-height: 1.6;
+}
+
+main { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
+
+h1 { font-size: 28px; font-weight: 600; margin: 0 0 8px; }
+h2 { font-size: 18px; font-weight: 600; margin: 32px 0 12px; }
+p.muted, .muted { color: var(--ink-soft); }
+
+form.card { display: grid; gap: 14px; max-width: 420px; }
+.card { background: #fffdf8; border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+
+label { display: grid; gap: 6px; font-size: 14px; }
+input, select {
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+}
+input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+}
+button:disabled { opacity: 0.6; cursor: wait; }
+
+.error { color: var(--danger); font-size: 14px; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.stat .value { font-size: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat .label { color: var(--ink-soft); font-size: 14px; }
+.stat.main .value { background: linear-gradient(transparent 55%, var(--highlight) 55%); display: inline; }
+
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+a { color: var(--ink); }

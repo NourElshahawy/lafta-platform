@@ -1,0 +1,229 @@
+// Organizations, branches, members and their roles.
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { Ctx, Tx } from "@/server/kernel/db";
+import { requirePermission } from "@/server/kernel/access";
+import { audit } from "@/server/kernel/audit";
+import { AppError, invalid, notFound } from "@/server/kernel/errors";
+import { SYSTEM_ROLES } from "@/server/kernel/permissions";
+import { createUser, findUserByEmail } from "@/modules/identity/service";
+import { seedChart } from "@/modules/ledger/service";
+
+export const newOrgSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  businessType: z.enum(["clinic", "salon", "other"]),
+  branchName: z.string().trim().min(1).max(120).default("الفرع الرئيسي"),
+});
+
+export const newOrgId = () => randomUUID();
+
+/**
+ * Creates an organization with everything it needs to work: system roles,
+ * a first branch, the starter chart of accounts, and the creator as owner.
+ * Must run inside withNewOrg(userId, orgId).
+ */
+export async function createOrganization(
+  tx: Tx,
+  userId: string,
+  orgId: string,
+  input: z.input<typeof newOrgSchema>,
+): Promise<{ orgId: string; branchId: string }> {
+  const data = newOrgSchema.parse(input);
+  await tx.query("INSERT INTO organizations (id, name, business_type) VALUES ($1, $2, $3)", [
+    orgId,
+    data.name,
+    data.businessType,
+  ]);
+
+  const roleIds = new Map<string, string>();
+  for (const role of SYSTEM_ROLES) {
+    const r = await tx.query<{ id: string }>(
+      `INSERT INTO roles (org_id, key, name_ar, name_en, is_system) VALUES ($1, $2, $3, $4, true) RETURNING id`,
+      [orgId, role.key, role.nameAr, role.nameEn],
+    );
+    const roleId = r.rows[0]!.id;
+    roleIds.set(role.key, roleId);
+    for (const p of role.permissions) {
+      await tx.query("INSERT INTO role_permissions (org_id, role_id, permission) VALUES ($1, $2, $3)", [orgId, roleId, p]);
+    }
+  }
+
+  const b = await tx.query<{ id: string }>("INSERT INTO branches (org_id, name) VALUES ($1, $2) RETURNING id", [
+    orgId,
+    data.branchName,
+  ]);
+  const branchId = b.rows[0]!.id;
+
+  const m = await tx.query<{ id: string }>(
+    "INSERT INTO memberships (org_id, user_id, status) VALUES ($1, $2, 'active') RETURNING id",
+    [orgId, userId],
+  );
+  await tx.query("INSERT INTO role_assignments (org_id, membership_id, role_id) VALUES ($1, $2, $3)", [
+    orgId,
+    m.rows[0]!.id,
+    roleIds.get("owner"),
+  ]);
+
+  await seedChart(tx, orgId);
+  await audit(tx, { orgId, userId }, "org.create", "organization", orgId, { name: data.name });
+  return { orgId, branchId };
+}
+
+export interface OrgSummary {
+  id: string;
+  name: string;
+  businessType: string;
+}
+
+/** Organizations the user is an active member of. Runs inside withUser(). */
+export async function listMyOrganizations(tx: Tx, userId: string): Promise<OrgSummary[]> {
+  const r = await tx.query<{ id: string; name: string; business_type: string }>(
+    `SELECT o.id, o.name, o.business_type FROM organizations o
+       JOIN memberships m ON m.org_id = o.id
+      WHERE m.user_id = $1 AND m.status = 'active'
+      ORDER BY o.created_at`,
+    [userId],
+  );
+  return r.rows.map((x) => ({ id: x.id, name: x.name, businessType: x.business_type }));
+}
+
+export async function getOrganization(tx: Tx) {
+  const r = await tx.query<{ id: string; name: string; business_type: string; currency: string; timezone: string; default_tax_bp: number }>(
+    "SELECT id, name, business_type, currency, timezone, default_tax_bp FROM organizations WHERE id = app_current_org()",
+  );
+  const o = r.rows[0];
+  if (!o) throw notFound("organization");
+  return { id: o.id, name: o.name, businessType: o.business_type, currency: o.currency, timezone: o.timezone, defaultTaxBp: o.default_tax_bp };
+}
+
+// ----------------------------------------------------------------- branches
+
+export const branchSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  address: z.string().trim().max(300).nullable().default(null),
+});
+
+export async function createBranch(tx: Tx, ctx: Ctx, input: z.input<typeof branchSchema>): Promise<string> {
+  requirePermission(ctx.access, "branches.manage");
+  const data = branchSchema.parse(input);
+  const r = await tx.query<{ id: string }>(
+    "INSERT INTO branches (org_id, name, address) VALUES ($1, $2, $3) RETURNING id",
+    [ctx.orgId, data.name, data.address],
+  );
+  const id = r.rows[0]!.id;
+  await audit(tx, ctx, "branch.create", "branch", id, { name: data.name });
+  return id;
+}
+
+export async function listBranches(tx: Tx) {
+  const r = await tx.query<{ id: string; name: string; address: string | null; is_active: boolean }>(
+    "SELECT id, name, address, is_active FROM branches ORDER BY created_at",
+  );
+  return r.rows.map((b) => ({ id: b.id, name: b.name, address: b.address, isActive: b.is_active }));
+}
+
+// ------------------------------------------------------------------ members
+
+export const addMemberSchema = z.object({
+  email: z.email(),
+  name: z.string().trim().min(1).max(120),
+  roleKey: z.string(),
+  branchId: z.uuid().nullable().default(null),
+});
+
+/**
+ * Adds a person to the organization with one role, org-wide or for one
+ * branch. If the person has no LAFTA account yet, one is created without a
+ * password and the membership starts as "invited".
+ */
+export async function addMember(tx: Tx, ctx: Ctx, input: z.input<typeof addMemberSchema>): Promise<string> {
+  requirePermission(ctx.access, "members.manage");
+  const data = addMemberSchema.parse(input);
+  const roleId = await roleIdByKey(tx, data.roleKey);
+  if (data.roleKey === "owner") requirePermission(ctx.access, "org.manage");
+
+  let user = await findUserByEmail(tx, data.email);
+  const isNew = !user;
+  if (!user) user = await createUser(tx, { email: data.email, name: data.name, password: null });
+
+  const m = await tx.query<{ id: string }>(
+    `INSERT INTO memberships (org_id, user_id, status) VALUES ($1, $2, $3)
+     ON CONFLICT (org_id, user_id) DO UPDATE SET status = memberships.status
+     RETURNING id`,
+    [ctx.orgId, user.id, isNew ? "invited" : "active"],
+  );
+  const membershipId = m.rows[0]!.id;
+  await tx.query(
+    `INSERT INTO role_assignments (org_id, membership_id, role_id, branch_id) VALUES ($1, $2, $3, $4)
+     ON CONFLICT DO NOTHING`,
+    [ctx.orgId, membershipId, roleId, data.branchId],
+  );
+  await audit(tx, ctx, "member.add", "membership", membershipId, { roleKey: data.roleKey, branchId: data.branchId });
+  return membershipId;
+}
+
+export async function removeRole(
+  tx: Tx,
+  ctx: Ctx,
+  input: { membershipId: string; roleKey: string; branchId?: string | null },
+): Promise<void> {
+  requirePermission(ctx.access, "members.manage");
+  const roleId = await roleIdByKey(tx, input.roleKey);
+  if (input.roleKey === "owner") {
+    requirePermission(ctx.access, "org.manage");
+    // Lock the owner assignments so two removals at once cannot both pass.
+    const owners = await tx.query(
+      `SELECT ra.id FROM role_assignments ra JOIN memberships m ON m.id = ra.membership_id
+        WHERE ra.role_id = $1 AND ra.branch_id IS NULL AND m.status = 'active' FOR UPDATE OF ra`,
+      [roleId],
+    );
+    if ((owners.rowCount ?? 0) <= 1) {
+      throw new AppError(409, "last_owner", "an organization must keep at least one owner");
+    }
+  }
+  const r = await tx.query(
+    "DELETE FROM role_assignments WHERE membership_id = $1 AND role_id = $2 AND branch_id IS NOT DISTINCT FROM $3",
+    [input.membershipId, roleId, input.branchId ?? null],
+  );
+  if (!r.rowCount) throw notFound("role assignment");
+  await audit(tx, ctx, "member.remove_role", "membership", input.membershipId, { roleKey: input.roleKey });
+}
+
+export async function setMemberStatus(tx: Tx, ctx: Ctx, membershipId: string, status: "active" | "suspended"): Promise<void> {
+  requirePermission(ctx.access, "members.manage");
+  if (membershipId === ctx.access.membershipId) throw invalid("you cannot change your own status");
+  const r = await tx.query("UPDATE memberships SET status = $2 WHERE id = $1", [membershipId, status]);
+  if (!r.rowCount) throw notFound("membership");
+  await audit(tx, ctx, `member.${status === "active" ? "activate" : "suspend"}`, "membership", membershipId);
+}
+
+export async function listMembers(tx: Tx, ctx: Ctx) {
+  requirePermission(ctx.access, "members.manage");
+  const r = await tx.query<{ id: string; status: string; name: string; email: string; roles: { key: string; branchId: string | null }[] }>(
+    `SELECT m.id, m.status, u.name, u.email,
+            coalesce(json_agg(json_build_object('key', r.key, 'branchId', ra.branch_id)) FILTER (WHERE r.id IS NOT NULL), '[]') AS roles
+       FROM memberships m
+       JOIN users u ON u.id = m.user_id
+       LEFT JOIN role_assignments ra ON ra.membership_id = m.id
+       LEFT JOIN roles r ON r.id = ra.role_id
+      WHERE m.org_id = app_current_org()
+      GROUP BY m.id, u.id
+      ORDER BY m.created_at`,
+  );
+  return r.rows;
+}
+
+async function roleIdByKey(tx: Tx, key: string): Promise<string> {
+  const r = await tx.query<{ id: string }>("SELECT id FROM roles WHERE key = $1", [key]);
+  if (!r.rows[0]) throw invalid(`unknown role ${key}`);
+  return r.rows[0].id;
+}
+
+export async function listAudit(tx: Tx, ctx: Ctx, limit = 100) {
+  requirePermission(ctx.access, "audit.view");
+  const r = await tx.query(
+    "SELECT id, actor_user_id, action, entity_type, entity_id, data, at FROM audit_log ORDER BY id DESC LIMIT $1",
+    [limit],
+  );
+  return r.rows;
+}
