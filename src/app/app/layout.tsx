@@ -16,8 +16,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <LogoutButton />
       </header>
       <nav className="tabs" aria-label="أقسام">
-        <Link href="/app">النهاردة</Link>
+        <Link href="/app">لوحة الشركة</Link>
         <Link href="/app/bookings">الحجوزات</Link>
+        <Link href="/app/crm">CRM</Link>
         <Link href="/app/setup">الخدمات والعملاء</Link>
       </nav>
       {children}

@@ -15,6 +15,8 @@ export const PERMISSIONS = [
   "journal.approve",
   "dashboard.view",
   "audit.view",
+  "crm.view",
+  "crm.manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -35,13 +37,14 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     permissions: [
       "members.manage", "branches.manage", "catalog.manage", "booking.view", "booking.manage",
       "payment.collect", "invoice.issue", "journal.view", "dashboard.view", "audit.view",
+      "crm.view", "crm.manage",
     ],
   },
   {
     key: "branch_manager",
     nameAr: "مدير فرع",
     nameEn: "Branch manager",
-    permissions: ["catalog.manage", "booking.view", "booking.manage", "payment.collect", "invoice.issue", "dashboard.view"],
+    permissions: ["catalog.manage", "booking.view", "booking.manage", "payment.collect", "invoice.issue", "dashboard.view", "crm.view", "crm.manage"],
   },
   {
     key: "accountant",
@@ -53,7 +56,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     key: "receptionist",
     nameAr: "استقبال",
     nameEn: "Receptionist",
-    permissions: ["booking.view", "booking.manage", "payment.collect", "invoice.issue"],
+    permissions: ["booking.view", "booking.manage", "payment.collect", "invoice.issue", "crm.view", "crm.manage"],
   },
   { key: "provider", nameAr: "مقدّم خدمة", nameEn: "Service provider", permissions: ["booking.view"] },
 ];

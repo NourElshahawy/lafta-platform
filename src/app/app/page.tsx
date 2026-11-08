@@ -2,6 +2,9 @@ import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
 import { can } from "@/server/kernel/access";
 import { todaySummary } from "@/modules/dashboard/service";
+import { attentionItems, branchComparison } from "@/modules/dashboard/overview";
+import { crmSummary } from "@/modules/crm/service";
+import { SYSTEMS } from "@/modules/products/registry";
 import { clock, count, money, requireSession } from "./lib";
 
 export default async function DashboardPage() {
@@ -13,25 +16,25 @@ export default async function DashboardPage() {
     return {
       summary: can(ctx.access, "dashboard.view") ? await todaySummary(tx, ctx) : null,
       ready: setup.rows[0]!.services > 0 && setup.rows[0]!.providers > 0,
+      alerts: await attentionItems(tx, ctx),
+      branches: await branchComparison(tx, ctx),
+      crm: ctx.access.grants.has("crm.view") ? await crmSummary(tx, ctx) : null,
+      allowed: new Set(SYSTEMS.filter((s) => !s.permission || ctx.access.grants.has(s.permission)).map((s) => s.key)),
     };
   });
-  const { summary, ready } = data;
+  const { summary, ready, alerts, branches, crm, allowed } = data;
+
+  const kpi: Record<string, string | null> = {
+    booking: summary ? `${count(summary.bookings)} حجز النهاردة · ${money(summary.revenue)} إيراد` : null,
+    crm: crm ? `${count(crm.openLeads)} عميل محتمل · فرص مفتوحة ${money(crm.pipelineValue)}` : null,
+  };
 
   return (
     <>
-      {summary && summary.bookings === 0 && summary.collected === 0 && (
+      {summary && !ready && (
         <div className="card next-step">
-          {ready ? (
-            <>
-              <p><strong>مفيش حجوزات النهاردة لسه.</strong> الأرقام هتتحرك أول ما تعمل حجز وتصدر فاتورته وتحصّلها.</p>
-              <Link className="button" href="/app/bookings">اعمل أول حجز</Link>
-            </>
-          ) : (
-            <>
-              <p><strong>ابدأ من هنا.</strong> ضيف خدمة بسعرها ومقدّم خدمة (دكتور أو كوافير)، وبعدها تقدر تحجز.</p>
-              <Link className="button" href="/app/setup">ضيف الخدمات</Link>
-            </>
-          )}
+          <p><strong>ابدأ من هنا.</strong> ضيف خدمة بسعرها ومقدّم خدمة (دكتور أو كوافير)، وبعدها تقدر تحجز.</p>
+          <Link className="button" href="/app/setup">ضيف الخدمات</Link>
         </div>
       )}
 
@@ -52,12 +55,66 @@ export default async function DashboardPage() {
               <div className="value">{count(summary.bookings)}</div>
             </div>
           </div>
-          <p className="muted">
-            آخر تحديث: {clock(summary.asOf, summary.timezone)}. الإيراد بيتحسب من القيود المحاسبية لما الفاتورة تطلع، والمحصّل لما الفلوس تتسجّل.
+          <p className="muted small">
+            آخر تحديث: {clock(summary.asOf, summary.timezone)}. الإيراد من القيود المحاسبية لما الفاتورة تطلع، والمحصّل لما الفلوس تتسجّل.
           </p>
         </>
       ) : (
-        <p className="muted">مالكش صلاحية تشوف أرقام الداشبورد.</p>
+        <p className="muted">مالكش صلاحية تشوف أرقام الشركة.</p>
+      )}
+
+      <h2>محتاج انتباهك</h2>
+      {alerts.length === 0 ? (
+        <p className="muted">مفيش حاجة مستنياك دلوقتي.</p>
+      ) : (
+        <ul className="alerts">
+          {alerts.map((a) => (
+            <li key={a.key} className={`card alert ${a.tone}`}>
+              <Link href={a.href}>
+                <strong>{count(a.count)}</strong> {a.textAr}
+                {a.amount !== undefined ? <> · <bdi>{money(a.amount)}</bdi></> : null}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h2>الأنظمة</h2>
+      <div className="systems">
+        {SYSTEMS.map((s) => {
+          const open = s.status === "live" && allowed.has(s.key);
+          const body = (
+            <>
+              <div className="system-head">
+                <strong>{s.nameAr}</strong>
+                <span className={`badge ${s.status === "live" ? "completed" : ""}`}>{s.status === "live" ? "شغال" : "قيد البناء"}</span>
+              </div>
+              <p className="muted small">{s.summaryAr}</p>
+              {open && kpi[s.key] ? <p className="small">{kpi[s.key]}</p> : null}
+            </>
+          );
+          return open ? (
+            <Link key={s.key} href={s.href} className="card system">{body}</Link>
+          ) : (
+            <div key={s.key} className="card system off" aria-disabled="true">{body}</div>
+          );
+        })}
+      </div>
+
+      {branches && branches.length > 0 && (
+        <>
+          <h2>الفروع هذا الشهر</h2>
+          <table className="table">
+            <thead>
+              <tr><th>الفرع</th><th>الإيراد</th><th>الحجوزات</th></tr>
+            </thead>
+            <tbody>
+              {branches.map((b) => (
+                <tr key={b.branchId}><td>{b.name}</td><td>{money(b.revenue)}</td><td>{count(b.bookings)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
     </>
   );
