@@ -1,0 +1,77 @@
+// Company dashboard pieces beyond today's numbers (DASHB-02, DASHB-04):
+// things that need attention, and a comparison across branches. Each alert
+// links to the system that owns it; reading an alert changes nothing.
+import type { Ctx, Tx } from "@/server/kernel/db";
+import { branchesFor, can } from "@/server/kernel/access";
+import { toMinor } from "@/server/kernel/money";
+import { localDate } from "@/server/kernel/time";
+
+export interface Alert {
+  key: string;
+  textAr: string;
+  count: number;
+  amount?: number;
+  href: string;
+  tone: "warning" | "critical" | "info";
+}
+
+export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
+  const alerts: Alert[] = [];
+  const scope = branchesFor(ctx.access, "invoice.issue");
+  if (scope === "*" || scope.length > 0) {
+    const r = await tx.query<{ n: number; due: string }>(
+      `SELECT count(*)::int AS n, coalesce(sum(total - paid), 0) AS due FROM invoices
+        WHERE status = 'issued' AND ($1::uuid[] IS NULL OR branch_id = ANY($1))`,
+      [scope === "*" ? null : scope],
+    );
+    const x = r.rows[0]!;
+    if (x.n > 0) alerts.push({ key: "unpaid", textAr: "فواتير لسه ماتحصّلتش", count: x.n, amount: toMinor(x.due), href: "/app/bookings", tone: "warning" });
+  }
+  if (can(ctx.access, "journal.approve")) {
+    const r = await tx.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM journal_entries WHERE source_type = 'manual' AND status = 'draft' AND created_by <> $1",
+      [ctx.userId],
+    );
+    if (r.rows[0]!.n > 0) alerts.push({ key: "approve", textAr: "قيود يدوية مستنية موافقتك", count: r.rows[0]!.n, href: "#", tone: "info" });
+  }
+  if (ctx.access.grants.has("crm.view")) {
+    const r = await tx.query<{ urgent: number; overdue: number }>(
+      `SELECT (SELECT count(*)::int FROM crm_tickets WHERE status IN ('open', 'in_progress') AND priority IN ('high', 'urgent')) AS urgent,
+              (SELECT count(*)::int FROM crm_activities WHERE done_at IS NULL AND due_at < now()) AS overdue`,
+    );
+    const x = r.rows[0]!;
+    if (x.urgent > 0) alerts.push({ key: "tickets", textAr: "تذاكر دعم مهمة مفتوحة", count: x.urgent, href: "/app/crm/tickets", tone: "critical" });
+    if (x.overdue > 0) alerts.push({ key: "followups", textAr: "متابعات فات ميعادها", count: x.overdue, href: "/app/crm", tone: "warning" });
+  }
+  return alerts;
+}
+
+export interface BranchRow {
+  branchId: string;
+  name: string;
+  revenue: number;
+  bookings: number;
+}
+
+/** This month's revenue (from the ledger) and bookings per branch, only for branches the member may see. */
+export async function branchComparison(tx: Tx, ctx: Ctx): Promise<BranchRow[] | null> {
+  const scope = branchesFor(ctx.access, "dashboard.view");
+  if (scope !== "*" && scope.length === 0) return null;
+  const o = await tx.query<{ timezone: string }>("SELECT timezone FROM organizations WHERE id = app_current_org()");
+  const tz = o.rows[0]!.timezone;
+  const monthStart = localDate(new Date(), tz).slice(0, 8) + "01";
+  const r = await tx.query<{ id: string; name: string; revenue: string; bookings: number }>(
+    `SELECT b.id, b.name,
+            (SELECT coalesce(sum(l.credit - l.debit), 0) FROM journal_lines l
+               JOIN journal_entries e ON e.id = l.entry_id JOIN accounts a ON a.id = l.account_id
+              WHERE e.branch_id = b.id AND e.status = 'posted' AND a.type = 'revenue' AND e.entry_date >= $1::date) AS revenue,
+            (SELECT count(*)::int FROM bookings k
+              WHERE k.branch_id = b.id AND k.status IN ('confirmed', 'completed')
+                AND (k.starts_at AT TIME ZONE $2)::date >= $1::date) AS bookings
+       FROM branches b
+      WHERE b.is_active AND ($3::uuid[] IS NULL OR b.id = ANY($3))
+      ORDER BY b.created_at`,
+    [monthStart, tz, scope === "*" ? null : scope],
+  );
+  return r.rows.map((b) => ({ branchId: b.id, name: b.name, revenue: toMinor(b.revenue), bookings: b.bookings }));
+}

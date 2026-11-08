@@ -1,0 +1,39 @@
+// The LAFTA systems an organization works with (decision D-UX-001: one
+// company dashboard, and a separate area for each product). The dashboard
+// shows a card for each; a system is "live" once its module ships.
+import type { Permission } from "@/server/kernel/permissions";
+
+export interface SystemInfo {
+  key: string;
+  nameAr: string;
+  summaryAr: string;
+  href: string;
+  status: "live" | "building";
+  /** Permission needed to open it. */
+  permission: Permission | null;
+}
+
+export const SYSTEMS: readonly SystemInfo[] = [
+  {
+    key: "booking",
+    nameAr: "إدارة الحجوزات",
+    summaryAr: "الخدمات ومقدّمو الخدمة والحجوزات والفواتير والتحصيل",
+    href: "/app/bookings",
+    status: "live",
+    permission: "booking.view",
+  },
+  {
+    key: "crm",
+    nameAr: "CRM والعملاء",
+    summaryAr: "العملاء المحتملين وفرص البيع والمتابعات وتذاكر الدعم",
+    href: "/app/crm",
+    status: "live",
+    permission: "crm.view",
+  },
+  { key: "erp", nameAr: "ERP والمخازن والحسابات", summaryAr: "الأصناف والمخازن والمشتريات والمبيعات والقيود", href: "#", status: "building", permission: null },
+  { key: "operations", nameAr: "التشغيل", summaryAr: "المهام والتفتيش والصيانة", href: "#", status: "building", permission: null },
+  { key: "store", nameAr: "المتجر الإلكتروني", summaryAr: "منتجات وسلة ودفع وطلبات مربوطة بالمخزون", href: "#", status: "building", permission: null },
+  { key: "website", nameAr: "Website Builder", summaryAr: "صفحات ونشر ونطاق خاص وبوابة العميل", href: "#", status: "building", permission: null },
+  { key: "marketplace", nameAr: "Marketplace", summaryAr: "ظهور نشاطك في دليل لفتة", href: "#", status: "building", permission: null },
+  { key: "ai", nameAr: "AI والتحليلات", summaryAr: "قراءة الفواتير والإيصالات وتقارير الأداء", href: "#", status: "building", permission: null },
+];

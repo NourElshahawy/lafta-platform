@@ -35,7 +35,9 @@ src/
     booking/         appointments with a provider
     billing/         invoices and payments
     ledger/          chart of accounts, journal entries, trial balance, closed periods
-    dashboard/       today's numbers
+    dashboard/       today's numbers, what needs attention, branch comparison
+    crm/             leads, deals (pipeline), follow-ups, support tickets, customer timeline
+    products/        the list of LAFTA systems shown on the company dashboard
   app/               Next.js pages and /api routes
 db/migrations/       plain SQL, applied in name order
 tests/               run against a real Postgres
@@ -93,6 +95,18 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 | GET | `/api/orgs/:orgId/trial-balance` | `journal.view` |
 | GET | `/api/orgs/:orgId/dashboard` | `dashboard.view` |
 | GET | `/api/orgs/:orgId/audit` | `audit.view` |
+| GET | `/api/orgs/:orgId/crm/summary` | `crm.view` |
+| GET/POST | `/api/orgs/:orgId/crm/leads` `{name, phone?, email?, source?, interest?}` (same open phone/email returns the existing lead) | `crm.view` / `crm.manage` |
+| POST | `/api/orgs/:orgId/crm/leads/:id` `{action: "qualify" \| "lose" \| "convert", reason?, opportunity?}` | `crm.manage` |
+| GET/POST | `/api/orgs/:orgId/crm/opportunities` `{customerId, title, value, expectedClose?}` | `crm.view` / `crm.manage` |
+| POST | `/api/orgs/:orgId/crm/opportunities/:id` `{stage, reason?}` (won/lost need a reason and are final) | `crm.manage` |
+| GET/POST | `/api/orgs/:orgId/crm/activities`, POST `/crm/activities/:id` marks it done | `crm.view` / `crm.manage` |
+| GET/POST | `/api/orgs/:orgId/crm/tickets`, POST `/crm/tickets/:id` `{status, resolution?}` | `crm.view` / `crm.manage` |
+| GET | `/api/orgs/:orgId/crm/customers/:id` customer timeline | `crm.view` |
+
+### CRM
+
+A won deal never creates an invoice by itself: selling goes through booking or (later) a sales order. Closing a deal or a ticket needs a written reason or resolution. The accountant role has no CRM access.
 
 ## Not in this first step
 
