@@ -1,0 +1,89 @@
+// Shared helpers for the signed-in screens under /app.
+import { redirect } from "next/navigation";
+import { ZodError } from "zod";
+import { withUser } from "@/server/kernel/db";
+import { currentUser } from "@/server/kernel/http";
+import { AppError } from "@/server/kernel/errors";
+import { listMyOrganizations, type OrgSummary } from "@/modules/orgs/service";
+import type { User } from "@/modules/identity/service";
+
+/** The signed-in user and the organization they are working in (their first one for now). */
+export async function requireSession(): Promise<{ user: User; org: OrgSummary }> {
+  const user = await currentUser();
+  if (!user) redirect("/login");
+  const orgs = await withUser(user.id, (tx) => listMyOrganizations(tx, user.id));
+  const org = orgs[0];
+  if (!org) redirect("/login");
+  return { user, org };
+}
+
+const numberFmt = (fraction: number) =>
+  new Intl.NumberFormat("ar-EG", { minimumFractionDigits: fraction, maximumFractionDigits: fraction });
+
+/** Piasters to "١٬١٤٠ جنيه" (decimals only when there are piasters). */
+export function money(piasters: number): string {
+  const fraction = piasters % 100 === 0 ? 0 : 2;
+  return `${numberFmt(fraction).format(piasters / 100)} جنيه`;
+}
+
+export function count(n: number): string {
+  return numberFmt(0).format(n);
+}
+
+/** "12:30" style time in the organization's time zone. */
+export function clock(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("ar-EG", { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(iso));
+}
+
+/** Pounds typed in a form ("150" or "150.5") to piasters. */
+export function poundsToPiasters(v: FormDataEntryValue | null): number {
+  const n = Number(String(v ?? "").replace(",", "."));
+  if (!Number.isFinite(n) || n < 0) throw new AppError(400, "invalid", "السعر لازم يكون رقم موجب");
+  return Math.round(n * 100);
+}
+
+/**
+ * A date (YYYY-MM-DD) and a wall-clock time (HH:MM) in a time zone, as a UTC
+ * ISO string. Works across daylight-saving changes by asking Intl for the
+ * zone's offset at that moment.
+ */
+export function zonedToIso(date: string, time: string, timeZone: string): string {
+  const [y, mo, d] = date.split("-").map(Number);
+  const [h, mi] = time.split(":").map(Number);
+  const asUtc = Date.UTC(y!, mo! - 1, d!, h!, mi!);
+  const offsetAt = (ms: number) => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).formatToParts(new Date(ms));
+    const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+    return Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute")) - ms;
+  };
+  const guess = asUtc - offsetAt(asUtc);
+  return new Date(asUtc - offsetAt(guess)).toISOString();
+}
+
+/** A short Arabic message for an error thrown by a service. */
+export function errorMessage(e: unknown): string {
+  if (e instanceof ZodError) return "راجع البيانات اللي كتبتها.";
+  if (e instanceof AppError) {
+    switch (e.code) {
+      case "slot_taken": return "مقدّم الخدمة عنده حجز تاني في نفس الوقت.";
+      case "forbidden": return "مالكش صلاحية تعمل ده.";
+      case "already_invoiced": return "الحجز ده عليه فاتورة بالفعل.";
+      case "already_paid": return "الفاتورة دي اتدفعت بالكامل.";
+      case "not_billable": return "الحجز الملغي أو اللي ماحضرش مايتعملوش فاتورة.";
+      case "bad_transition": return "مينفعش تغيّر حالة الحجز ده.";
+      case "invalid":
+        if (e.message.includes("more than what is due")) return "المبلغ أكبر من المتبقي على الفاتورة.";
+        return e.message.match(/[؀-ۿ]/) ? e.message : "راجع البيانات اللي كتبتها.";
+      default: return "حصلت مشكلة، جرّب تاني.";
+    }
+  }
+  return "حصلت مشكلة، جرّب تاني.";
+}

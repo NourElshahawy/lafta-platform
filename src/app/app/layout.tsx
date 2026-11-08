@@ -1,0 +1,26 @@
+import Link from "next/link";
+import { LogoutButton } from "./logout-button";
+import { requireSession } from "./lib";
+
+export const dynamic = "force-dynamic";
+
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const { user, org } = await requireSession();
+  return (
+    <main>
+      <header className="topbar">
+        <div>
+          <h1>{org.name}</h1>
+          <p className="muted">أهلًا {user.name}</p>
+        </div>
+        <LogoutButton />
+      </header>
+      <nav className="tabs" aria-label="أقسام">
+        <Link href="/app">النهاردة</Link>
+        <Link href="/app/bookings">الحجوزات</Link>
+        <Link href="/app/setup">الخدمات والعملاء</Link>
+      </nav>
+      {children}
+    </main>
+  );
+}

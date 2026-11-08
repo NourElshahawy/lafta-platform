@@ -1,0 +1,72 @@
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { afterAll } from "vitest";
+import { setPool, withNewOrg, withOrg, withUser, type Ctx, type Tx } from "@/server/kernel/db";
+import { createUser, type User } from "@/modules/identity/service";
+import { addMember, createOrganization, newOrgId } from "@/modules/orgs/service";
+import { createCustomer, createProvider, createService } from "@/modules/catalog/service";
+
+const host = process.env.PGHOST ?? "localhost";
+const port = process.env.PGPORT ?? "5432";
+export const APP_URL = `postgres://lafta_app:lafta_app@${host}:${port}/lafta_test`;
+export const OWNER_URL = `postgres://lafta_owner:lafta_owner@${host}:${port}/lafta_test`;
+
+const appPool = new Pool({ connectionString: APP_URL, max: 5 });
+setPool(appPool);
+export const ownerPool = new Pool({ connectionString: OWNER_URL, max: 2 });
+
+afterAll(async () => {
+  await appPool.end();
+  await ownerPool.end();
+});
+
+export const uniqueEmail = (tag = "u") => `${tag}-${randomUUID().slice(0, 8)}@example.com`;
+
+export async function newUser(name = "Test User"): Promise<User> {
+  return withUser(null, (tx) => createUser(tx, { email: uniqueEmail(), name, password: "correct-horse-1" }));
+}
+
+export interface TestOrg {
+  orgId: string;
+  branchId: string;
+  owner: User;
+}
+
+export async function newOrg(name = "عيادة الاختبار", businessType: "clinic" | "salon" = "clinic"): Promise<TestOrg> {
+  const owner = await newUser("Owner");
+  const orgId = newOrgId();
+  const { branchId } = await withNewOrg(owner.id, orgId, (tx) =>
+    createOrganization(tx, owner.id, orgId, { name, businessType }),
+  );
+  return { orgId, branchId, owner };
+}
+
+/** Runs fn as this user inside this organization, the same way a request does. */
+export function as<T>(user: User, orgId: string, fn: (tx: Tx, ctx: Ctx) => Promise<T>): Promise<T> {
+  return withOrg(user.id, orgId, fn);
+}
+
+/** Adds a member with a password-holding account and returns that user. */
+export async function addTeamMember(org: TestOrg, roleKey: string, branchId: string | null = null): Promise<User> {
+  const user = await newUser(roleKey);
+  await as(org.owner, org.orgId, (tx, ctx) =>
+    addMember(tx, ctx, { email: user.email, name: user.name, roleKey, branchId }),
+  );
+  return user;
+}
+
+/** A service (1,000 EGP + 14%), a provider in the main branch, and a customer. */
+export async function seedCatalog(org: TestOrg) {
+  return as(org.owner, org.orgId, async (tx, ctx) => {
+    const serviceId = await createService(tx, ctx, { name: "كشف", durationMin: 30, price: 100000, taxBp: 1400 });
+    const providerId = await createProvider(tx, ctx, { name: "د. سارة", branchId: org.branchId });
+    const customerId = await createCustomer(tx, ctx, { name: "أحمد", phone: "01000000000" });
+    return { serviceId, providerId, customerId };
+  });
+}
+
+/** A fixed future instant, offset by whole hours, for booking tests that must not collide with "now". */
+export function futureSlot(dayOffset: number, hour: number, minute = 0): string {
+  const d = new Date(Date.UTC(2031, 0, 1 + dayOffset, hour, minute));
+  return d.toISOString();
+}
