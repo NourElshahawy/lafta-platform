@@ -1,0 +1,247 @@
+// The cashier. A register belongs to a branch and sells from one warehouse.
+// A cashier opens a session with the cash in the drawer, sells (each sale
+// takes stock out at average cost and posts one entry: cash or card / sales
+// revenue / VAT, and cost of sales / inventory), then closes the session by
+// counting the drawer; any difference posts to "cash over and short".
+// A register can have only one open session (enforced by a unique index).
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { Ctx, Tx } from "@/server/kernel/db";
+import { branchesFor, requirePermission } from "@/server/kernel/access";
+import { audit } from "@/server/kernel/audit";
+import { AppError, invalid, notFound } from "@/server/kernel/errors";
+import { taxOf, toMinor } from "@/server/kernel/money";
+import { nextNumber, orgToday } from "@/server/kernel/numbers";
+import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
+import { isStockItem, stockOut, warehouseBranch } from "@/modules/inventory/service";
+
+export const registerSchema = z.object({ name: z.string().trim().min(1).max(80), warehouseId: z.uuid() });
+
+export async function createRegister(tx: Tx, ctx: Ctx, input: z.input<typeof registerSchema>): Promise<string> {
+  const d = registerSchema.parse(input);
+  const branchId = await warehouseBranch(tx, d.warehouseId);
+  requirePermission(ctx.access, "pos.manage", branchId);
+  const r = await tx.query<{ id: string }>(
+    "INSERT INTO pos_registers (org_id, branch_id, warehouse_id, name) VALUES ($1, $2, $3, $4) RETURNING id",
+    [ctx.orgId, branchId, d.warehouseId, d.name],
+  );
+  await audit(tx, ctx, "pos.register.create", "pos_register", r.rows[0]!.id, { name: d.name });
+  return r.rows[0]!.id;
+}
+
+export interface RegisterView {
+  id: string;
+  name: string;
+  branchId: string;
+  warehouseId: string;
+  warehouseName: string;
+  openSession: { id: string; openedAt: string; openingCash: number; sales: number; cashSales: number; cardSales: number; count: number } | null;
+}
+
+export async function listRegisters(tx: Tx, ctx: Ctx): Promise<RegisterView[]> {
+  const scope = branchesFor(ctx.access, "pos.sell");
+  if (scope !== "*" && scope.length === 0) requirePermission(ctx.access, "pos.sell");
+  const r = await tx.query<{ id: string; name: string; branch_id: string; warehouse_id: string; warehouse: string; session_id: string | null; opened_at: Date | null; opening_cash: string | null; cash: string; card: string; n: number }>(
+    `SELECT g.id, g.name, g.branch_id, g.warehouse_id, w.name AS warehouse,
+            s.id AS session_id, s.opened_at, s.opening_cash,
+            COALESCE((SELECT sum(total) FROM pos_sales p WHERE p.session_id = s.id AND p.method = 'cash'), 0) AS cash,
+            COALESCE((SELECT sum(total) FROM pos_sales p WHERE p.session_id = s.id AND p.method = 'card'), 0) AS card,
+            (SELECT count(*)::int FROM pos_sales p WHERE p.session_id = s.id) AS n
+       FROM pos_registers g JOIN warehouses w ON w.id = g.warehouse_id
+       LEFT JOIN pos_sessions s ON s.register_id = g.id AND s.status = 'open'
+      WHERE g.is_active AND ($1::uuid[] IS NULL OR g.branch_id = ANY($1))
+      ORDER BY g.name`,
+    [scope === "*" ? null : scope],
+  );
+  return r.rows.map((g) => ({
+    id: g.id, name: g.name, branchId: g.branch_id, warehouseId: g.warehouse_id, warehouseName: g.warehouse,
+    openSession: g.session_id
+      ? {
+          id: g.session_id, openedAt: g.opened_at!.toISOString(), openingCash: toMinor(g.opening_cash),
+          cashSales: toMinor(g.cash), cardSales: toMinor(g.card), sales: toMinor(g.cash) + toMinor(g.card), count: g.n,
+        }
+      : null,
+  }));
+}
+
+/** What a cashier can sell: active items with their price (no costs or stock values). */
+export async function sellableItems(tx: Tx, ctx: Ctx): Promise<{ id: string; name: string; salePrice: number }[]> {
+  const scope = branchesFor(ctx.access, "pos.sell");
+  if (scope !== "*" && scope.length === 0) requirePermission(ctx.access, "pos.sell");
+  const r = await tx.query<{ id: string; name: string; sale_price: string }>("SELECT id, name, sale_price FROM items WHERE is_active ORDER BY name");
+  return r.rows.map((i) => ({ id: i.id, name: i.name, salePrice: toMinor(i.sale_price) }));
+}
+
+async function registerOf(tx: Tx, registerId: string) {
+  const r = await tx.query<{ branch_id: string; warehouse_id: string; name: string }>(
+    "SELECT branch_id, warehouse_id, name FROM pos_registers WHERE id = $1 AND is_active FOR UPDATE",
+    [registerId],
+  );
+  if (!r.rows[0]) throw notFound("register");
+  return r.rows[0];
+}
+
+export async function openSession(tx: Tx, ctx: Ctx, registerId: string, openingCash: number): Promise<string> {
+  if (!Number.isSafeInteger(openingCash) || openingCash < 0) throw invalid("opening cash must be zero or more");
+  const reg = await registerOf(tx, registerId);
+  requirePermission(ctx.access, "pos.sell", reg.branch_id);
+  const open = await tx.query("SELECT 1 FROM pos_sessions WHERE register_id = $1 AND status = 'open'", [registerId]);
+  if (open.rowCount) throw new AppError(409, "session_open", "this register already has an open session");
+  const r = await tx.query<{ id: string }>(
+    "INSERT INTO pos_sessions (org_id, register_id, opening_cash, opened_by) VALUES ($1, $2, $3, $4) RETURNING id",
+    [ctx.orgId, registerId, openingCash, ctx.userId],
+  );
+  await audit(tx, ctx, "pos.session.open", "pos_session", r.rows[0]!.id, { registerId, openingCash });
+  return r.rows[0]!.id;
+}
+
+async function lockSession(tx: Tx, sessionId: string) {
+  const r = await tx.query<{ status: string; register_id: string; opening_cash: string }>(
+    "SELECT status, register_id, opening_cash FROM pos_sessions WHERE id = $1 FOR UPDATE",
+    [sessionId],
+  );
+  const s = r.rows[0];
+  if (!s) throw notFound("session");
+  return { ...s, register: await registerOf(tx, s.register_id) };
+}
+
+export const saleSchema = z.object({
+  sessionId: z.uuid(),
+  method: z.enum(["cash", "card"]),
+  customerId: z.uuid().nullable().default(null),
+  lines: z.array(z.object({
+    itemId: z.uuid(),
+    qty: z.number().int().positive(),
+    /** Defaults to the item's sale price. */
+    unitPrice: z.number().int().nonnegative().optional(),
+    /** Discount on the whole line, in piasters, before tax. */
+    discount: z.number().int().nonnegative().default(0),
+  })).min(1),
+  /** Same key again (a retried request) returns the first sale instead of selling twice. */
+  idempotencyKey: z.string().min(8).max(100).optional(),
+});
+
+export interface SaleResult { id: string; number: string; subtotal: number; discount: number; tax: number; total: number; cost: number }
+
+export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>): Promise<SaleResult> {
+  const d = saleSchema.parse(input);
+  if (d.idempotencyKey) {
+    const prior = await tx.query<{ id: string; number: string; subtotal: string; discount: string; tax: string; total: string; cost: string }>(
+      "SELECT id, number, subtotal, discount, tax, total, cost FROM pos_sales WHERE idempotency_key = $1",
+      [d.idempotencyKey],
+    );
+    const p = prior.rows[0];
+    if (p) return { id: p.id, number: p.number, subtotal: toMinor(p.subtotal), discount: toMinor(p.discount), tax: toMinor(p.tax), total: toMinor(p.total), cost: toMinor(p.cost) };
+  }
+  const s = await lockSession(tx, d.sessionId);
+  requirePermission(ctx.access, "pos.sell", s.register.branch_id);
+  if (s.status !== "open") throw new AppError(409, "session_closed", "this session is closed");
+
+  const saleId = randomUUID();
+  const ref = { kind: "pos" as const, refType: "pos_sale", refId: saleId };
+  const lines = [];
+  for (const l of d.lines) {
+    const it = await tx.query<{ sale_price: string; tax_bp: number }>("SELECT sale_price, tax_bp FROM items WHERE id = $1 AND is_active", [l.itemId]);
+    if (!it.rows[0]) throw notFound("item");
+    const unitPrice = l.unitPrice ?? toMinor(it.rows[0].sale_price);
+    const gross = unitPrice * l.qty;
+    if (l.discount > gross) throw invalid("a discount cannot be more than the line");
+    const tax = taxOf(gross - l.discount, it.rows[0].tax_bp);
+    const cost = (await isStockItem(tx, l.itemId))
+      ? await stockOut(tx, ctx, l.itemId, s.register.warehouse_id, l.qty, ref)
+      : 0;
+    lines.push({ ...l, unitPrice, gross, tax, taxBp: it.rows[0].tax_bp, cost });
+  }
+  const subtotal = lines.reduce((a, l) => a + l.gross, 0);
+  const discount = lines.reduce((a, l) => a + l.discount, 0);
+  const tax = lines.reduce((a, l) => a + l.tax, 0);
+  const cost = lines.reduce((a, l) => a + l.cost, 0);
+  const total = subtotal - discount + tax;
+
+  const today = await orgToday(tx);
+  const number = await nextNumber(tx, ctx.orgId, "POS", today);
+  await tx.query(
+    `INSERT INTO pos_sales (id, org_id, session_id, number, customer_id, method, subtotal, discount, tax, total, cost, idempotency_key, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+    [saleId, ctx.orgId, d.sessionId, number, d.customerId, d.method, subtotal, discount, tax, total, cost, d.idempotencyKey ?? null, ctx.userId],
+  );
+  for (const l of lines) {
+    await tx.query(
+      `INSERT INTO pos_sale_lines (org_id, sale_id, item_id, qty, unit_price, discount, tax_bp, tax, cost)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [ctx.orgId, saleId, l.itemId, l.qty, l.unitPrice, l.discount, l.taxBp, l.tax, l.cost],
+    );
+  }
+  const entry: LineInput[] = [];
+  if (total > 0) entry.push({ accountCode: d.method === "cash" ? ACCOUNT.cash : ACCOUNT.bank, debit: total });
+  if (subtotal - discount > 0) entry.push({ accountCode: ACCOUNT.salesRevenue, credit: subtotal - discount });
+  if (tax > 0) entry.push({ accountCode: ACCOUNT.vatPayable, credit: tax });
+  if (cost > 0) entry.push({ accountCode: ACCOUNT.costOfSales, debit: cost }, { accountCode: ACCOUNT.inventory, credit: cost });
+  if (entry.length >= 2) {
+    const entryId = await postSystemEntry(tx, ctx, {
+      date: today, branchId: s.register.branch_id, memo: `كاشير ${number}`, sourceType: "pos_sale", sourceId: saleId, lines: entry,
+    });
+    await tx.query("UPDATE pos_sales SET journal_entry_id = $2 WHERE id = $1", [saleId, entryId]);
+  }
+  await audit(tx, ctx, "pos.sale", "pos_sale", saleId, { number, total, method: d.method });
+  return { id: saleId, number, subtotal, discount, tax, total, cost };
+}
+
+/**
+ * Closes the session with the cash counted in the drawer. Expected cash is
+ * the opening cash plus cash sales; a difference posts against "cash over
+ * and short".
+ */
+export async function closeSession(
+  tx: Tx, ctx: Ctx, sessionId: string, countedCash: number,
+): Promise<{ expected: number; counted: number; difference: number }> {
+  if (!Number.isSafeInteger(countedCash) || countedCash < 0) throw invalid("counted cash must be zero or more");
+  const s = await lockSession(tx, sessionId);
+  requirePermission(ctx.access, "pos.sell", s.register.branch_id);
+  if (s.status !== "open") throw new AppError(409, "session_closed", "this session is already closed");
+  const c = await tx.query<{ cash: string }>(
+    "SELECT COALESCE(sum(total), 0) AS cash FROM pos_sales WHERE session_id = $1 AND method = 'cash'",
+    [sessionId],
+  );
+  const expected = toMinor(s.opening_cash) + toMinor(c.rows[0]!.cash);
+  const difference = countedCash - expected;
+  let entryId: string | null = null;
+  if (difference !== 0) {
+    const amount = Math.abs(difference);
+    entryId = await postSystemEntry(tx, ctx, {
+      date: await orgToday(tx), branchId: s.register.branch_id,
+      memo: difference < 0 ? `عجز خزينة ${s.register.name}` : `زيادة خزينة ${s.register.name}`,
+      sourceType: "pos_close", sourceId: sessionId,
+      lines: difference < 0
+        ? [{ accountCode: ACCOUNT.cashOverShort, debit: amount }, { accountCode: ACCOUNT.cash, credit: amount }]
+        : [{ accountCode: ACCOUNT.cash, debit: amount }, { accountCode: ACCOUNT.cashOverShort, credit: amount }],
+    });
+  }
+  await tx.query(
+    `UPDATE pos_sessions SET status = 'closed', expected_cash = $2, counted_cash = $3, closed_by = $4, closed_at = now(), journal_entry_id = $5
+      WHERE id = $1`,
+    [sessionId, expected, countedCash, ctx.userId, entryId],
+  );
+  await audit(tx, ctx, "pos.session.close", "pos_session", sessionId, { expected, countedCash, difference });
+  return { expected, counted: countedCash, difference };
+}
+
+export interface ClosedSessionView {
+  id: string; registerName: string; openedAt: string; closedAt: string; expected: number; counted: number; difference: number;
+}
+
+export async function recentClosedSessions(tx: Tx, ctx: Ctx): Promise<ClosedSessionView[]> {
+  const scope = branchesFor(ctx.access, "pos.sell");
+  if (scope !== "*" && scope.length === 0) requirePermission(ctx.access, "pos.sell");
+  const r = await tx.query<{ id: string; name: string; opened_at: Date; closed_at: Date; expected_cash: string; counted_cash: string }>(
+    `SELECT s.id, g.name, s.opened_at, s.closed_at, s.expected_cash, s.counted_cash
+       FROM pos_sessions s JOIN pos_registers g ON g.id = s.register_id
+      WHERE s.status = 'closed' AND ($1::uuid[] IS NULL OR g.branch_id = ANY($1))
+      ORDER BY s.closed_at DESC LIMIT 20`,
+    [scope === "*" ? null : scope],
+  );
+  return r.rows.map((s) => ({
+    id: s.id, registerName: s.name, openedAt: s.opened_at.toISOString(), closedAt: s.closed_at.toISOString(),
+    expected: toMinor(s.expected_cash), counted: toMinor(s.counted_cash), difference: toMinor(s.counted_cash) - toMinor(s.expected_cash),
+  }));
+}

@@ -42,6 +42,10 @@ src/
     purchasing/      suppliers, purchase orders, goods receipts, supplier bills and payments
     sales/           quotes and sales orders: confirm (reserve) → deliver → invoice
     reports/         income statement, balance sheet, receivables and payables ageing
+    pos/             cashier registers, sessions, sales, closing with a cash count
+    payroll/         employees, monthly payroll runs, approval and payment
+    manufacturing/   recipes (versioned BOMs) and production orders
+    assets/          fixed assets, monthly straight-line depreciation, disposal
   app/               Next.js pages and /api routes
 db/migrations/       plain SQL, applied in name order
 tests/               run against a real Postgres
@@ -119,6 +123,13 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 | GET/POST | `/api/orgs/:orgId/sales-orders` `{customerId, warehouseId, opportunityId?, lines: [{itemId, qty, unitPrice?}]}` | `sales.manage` |
 | POST | `/api/orgs/:orgId/sales-orders/:id` `{action: "confirm" \| "deliver" \| "invoice" \| "cancel"}` | `sales.manage` (+ `invoice.issue`) |
 | GET | `/api/orgs/:orgId/reports/income-statement?from=&to=`, `balance-sheet?asOf=`, `receivables`, `payables` | `reports.view` |
+| GET/POST | `/api/orgs/:orgId/pos/registers` `{name, warehouseId}`; POST `/pos/registers/:id` `{openingCash}` opens a session | `pos.manage` / `pos.sell` |
+| POST | `/api/orgs/:orgId/pos/sessions/:id` `{action: "sell", method, lines: [{itemId, qty, unitPrice?, discount?}]}` (+ `Idempotency-Key`) or `{action: "close", countedCash}` | `pos.sell` |
+| GET/POST | `/api/orgs/:orgId/employees`, `/payroll` `{period: "2026-11"}` | `payroll.manage` |
+| POST | `/api/orgs/:orgId/payroll-lines/:id` `{daysWorked, allowances, deductions}`; `/payroll/:id` `{action: "approve"}` (`payroll.approve`) or `{action: "pay", method}` | `payroll.manage` |
+| GET/POST | `/api/orgs/:orgId/boms` `{itemId, outputQty, lines}`, `/manufacturing-orders` `{bomId, warehouseId, qty}` | `manufacturing.manage` |
+| POST | `/api/orgs/:orgId/manufacturing-orders/:id` `{action: "start" \| "complete" \| "cancel", producedQty?, scrapQty?}` | `manufacturing.manage` |
+| GET/POST | `/api/orgs/:orgId/assets` `{name, branchId, cost, salvage?, lifeMonths, startDate, paidFrom}`; POST `/assets/depreciation` `{period}`; POST `/assets/:id` disposes | `assets.manage` |
 
 ### CRM
 
@@ -129,7 +140,11 @@ A won deal never creates an invoice by itself: selling goes through booking or (
 - Stock is valued at weighted average cost per item and warehouse. Every change is an append-only `stock_moves` row; `stock_levels` holds the running quantity, value and reserved quantity. The database refuses negative stock and reserving more than is on hand.
 - Postings: goods receipt Dr 1301 inventory / Cr 2102 goods received not billed; supplier bill Dr 2102 + Dr 1401 input VAT / Cr 2101 suppliers; supplier payment Dr 2101 / Cr cash or bank; delivery Dr 5102 cost of goods sold / Cr 1301; sales invoice Dr 1201 / Cr 4102 sales revenue / Cr 2201 VAT; stock count differences against 5103.
 - A supplier bill can only cover goods already received, at the order's prices, and the same supplier invoice number cannot be entered twice.
-- Quantities are whole units for now. Price differences on supplier bills, returns, credit notes and bank reconciliation are not built yet.
+- Quantities are whole units for now. Project costing, price differences on supplier bills, returns, credit notes and bank reconciliation are not built yet.
+- Cashier: one open session per register (unique index). A sale posts cash or card / sales revenue / VAT and cost of sales / inventory in one entry; closing compares counted cash with opening cash plus cash sales and posts the difference to 5104.
+- Payroll: gross = base × days ÷ 30 + allowances; approval needs `payroll.approve` (owner) and refuses negative pay, then posts Dr 5201 / Cr 2301 net and 2302 deductions. Income tax and social insurance are not computed yet; they are entered as deductions until an accountant confirms the rules.
+- Manufacturing: an order copies its recipe's components when created; starting moves components to work in progress (1302) once; completing puts good units into stock at material cost and the scrapped share into 5105.
+- Fixed assets: straight-line monthly depreciation, one row per asset and month, never into a closed period; disposal writes off the remaining book value.
 - Migrations that fill data for existing organizations must lift `FORCE ROW LEVEL SECURITY` on every table they read, including `organizations`; `tests/upgrade.test.ts` checks this.
 
 ## Not in this first step

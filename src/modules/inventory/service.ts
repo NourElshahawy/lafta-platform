@@ -122,7 +122,7 @@ async function lockLevel(tx: Tx, orgId: string, itemId: string, warehouseId: str
 }
 
 interface MoveRef {
-  kind: "receipt" | "delivery" | "transfer" | "adjustment";
+  kind: "receipt" | "delivery" | "transfer" | "adjustment" | "pos" | "consume" | "produce";
   refType?: string;
   refId?: string;
   note?: string;

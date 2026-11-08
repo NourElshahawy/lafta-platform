@@ -84,9 +84,19 @@ export function errorMessage(e: unknown): string {
       case "nothing_to_bill": return "مفيش بضاعة مستلمة لسه ماتفوترتش.";
       case "duplicate_bill": return "فاتورة المورد دي متسجّلة قبل كده.";
       case "closed": return "ده اتقفل خلاص ومينفعش يتغيّر.";
+      case "session_open": return "الكاشير ده عليه وردية مفتوحة بالفعل.";
+      case "session_closed": return "الوردية دي اتقفلت.";
+      case "rejected":
+        if (e.message.includes("is closed")) return "الفترة المحاسبية دي مقفولة.";
+        return "البيانات دي مرفوضة من قواعد الحسابات.";
+      case "duplicate": return "ده متسجّل قبل كده.";
+      case "payroll_exists": return "الشهر ده عليه كشف رواتب بالفعل.";
       case "invalid":
         if (e.message.includes("more than what is due")) return "المبلغ أكبر من المتبقي على الفاتورة.";
         if (e.message.includes("still due on this line")) return "الكمية أكبر من اللي لسه ماتستلمش.";
+        if (e.message.includes("deductions are more than the pay")) return "الخصومات أكبر من المرتب لموظف في الكشف.";
+        if (e.message.includes("must be a multiple of")) return "الكمية لازم تكون مضاعفات حجم الدفعة في الوصفة.";
+        if (e.message.includes("future month")) return "مينفعش تقيّد إهلاك لشهر لسه ماجاش.";
         if (e.message.includes("cost of the units found")) return "اكتب تكلفة الوحدة، لأن المخزن كان فاضي من الصنف ده.";
         return e.message.match(/[؀-ۿ]/) ? e.message : "راجع البيانات اللي كتبتها.";
       default: return "حصلت مشكلة، جرّب تاني.";
