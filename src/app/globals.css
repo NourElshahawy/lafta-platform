@@ -164,3 +164,26 @@ label.row { display: flex; align-items: center; gap: 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 label.row { grid-template-columns: none; justify-content: flex-start; }
 label.row input[type="radio"], label.row input[type="checkbox"] { padding: 0; margin: 0; width: 18px; height: 18px; flex: none; }
+
+/* Published websites */
+.site { --accent: #d4f04a; max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+.site-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.site-name { font-size: 22px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.site-head nav { display: flex; gap: 16px; flex-wrap: wrap; }
+.site-head nav a { color: var(--ink); }
+.site-main { padding: 8px 0 32px; }
+.site-main section { margin: 40px 0; }
+.s-hero { padding: 48px 24px; border-radius: var(--radius); background: var(--accent); }
+.s-hero h1 { font-size: clamp(28px, 6vw, 44px); line-height: 1.2; margin: 0 0 12px; }
+.s-hero p { font-size: 18px; max-width: 640px; margin: 0 0 20px; }
+.s-text p { max-width: 720px; }
+.s-list ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.s-list li { display: grid; gap: 4px; padding: 16px; }
+.s-list img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; }
+.s-faq details { border-bottom: 1px solid var(--line); padding: 12px 0; }
+.s-faq summary { cursor: pointer; font-weight: 600; }
+.s-contact form { max-width: 480px; }
+.contact-lines { list-style: none; padding: 0; }
+textarea { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+.hp { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.site-foot { border-top: 1px solid var(--line); padding: 20px 0 40px; display: grid; gap: 4px; font-size: 14px; }

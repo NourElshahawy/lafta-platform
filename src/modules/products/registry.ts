@@ -54,7 +54,14 @@ export const SYSTEMS: readonly SystemInfo[] = [
     status: "live",
     permission: "store.view",
   },
-  { key: "website", nameAr: "Website Builder", summaryAr: "صفحات ونشر ونطاق خاص وبوابة العميل", href: "#", status: "building", permission: null },
+  {
+    key: "website",
+    nameAr: "Website Builder",
+    summaryAr: "موقع بصفحات وأقسام ونشر بنسخ، فورم تواصل بيروح CRM، وبوابة للعميل",
+    href: "/app/website",
+    status: "live",
+    permission: "site.view",
+  },
   { key: "marketplace", nameAr: "Marketplace", summaryAr: "ظهور نشاطك في دليل لفتة", href: "#", status: "building", permission: null },
   { key: "ai", nameAr: "AI والتحليلات", summaryAr: "قراءة الفواتير والإيصالات وتقارير الأداء", href: "#", status: "building", permission: null },
 ];

@@ -3,6 +3,7 @@
 // links to the system that owns it; reading an alert changes nothing.
 import { opsSummary } from "@/modules/operations/service";
 import { storeSummary } from "@/modules/store/service";
+import { siteSummary } from "@/modules/website/service";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchesFor, can } from "@/server/kernel/access";
 import { toMinor } from "@/server/kernel/money";
@@ -71,6 +72,16 @@ export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
     const st = await storeSummary(tx, ctx);
     if (st.waiting > 0) alerts.push({ key: "store_new", textAr: "طلبات أونلاين جديدة مستنية تأكيد", count: st.waiting, href: "/app/store", tone: "critical" });
     if (st.toShip > 0) alerts.push({ key: "store_ship", textAr: "طلبات أونلاين مستنية تخرج للتوصيل", count: st.toShip, href: "/app/store", tone: "warning" });
+  }
+  if (ctx.access.grants.has("crm.view")) {
+    const r = await tx.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM crm_tickets WHERE channel = 'website' AND created_by IS NULL AND status = 'open'",
+    );
+    if (r.rows[0]!.n > 0) alerts.push({ key: "portal_tickets", textAr: "طلبات من بوابة العملاء لسه ماحدش رد عليها", count: r.rows[0]!.n, href: "/app/crm/tickets", tone: "warning" });
+  }
+  if (ctx.access.grants.has("site.manage")) {
+    const st = await siteSummary(tx, ctx);
+    if (st.hasSite && st.unpublishedChanges > 0) alerts.push({ key: "site_drafts", textAr: "صفحات في الموقع فيها تعديلات مش منشورة", count: st.unpublishedChanges, href: "/app/website", tone: "info" });
   }
   return alerts;
 }

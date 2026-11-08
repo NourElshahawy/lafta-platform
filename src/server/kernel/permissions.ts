@@ -34,6 +34,8 @@ export const PERMISSIONS = [
   "ops.manage",
   "store.view",
   "store.manage",
+  "site.view",
+  "site.manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -56,7 +58,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       "payment.collect", "invoice.issue", "journal.view", "dashboard.view", "audit.view",
       "crm.view", "crm.manage", "inventory.view", "inventory.manage", "purchase.manage", "purchase.approve",
       "sales.manage", "reports.view", "pos.sell", "pos.manage", "payroll.manage", "manufacturing.manage", "assets.manage",
-      "ops.view", "ops.work", "ops.manage", "store.view", "store.manage",
+      "ops.view", "ops.work", "ops.manage", "store.view", "store.manage", "site.view", "site.manage",
     ],
   },
   {
@@ -65,7 +67,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     nameEn: "Branch manager",
     permissions: ["catalog.manage", "booking.view", "booking.manage", "payment.collect", "invoice.issue", "dashboard.view", "crm.view", "crm.manage",
       "inventory.view", "inventory.manage", "purchase.manage", "sales.manage", "pos.sell", "pos.manage", "manufacturing.manage",
-      "ops.view", "ops.work", "ops.manage", "store.view", "store.manage"],
+      "ops.view", "ops.work", "ops.manage", "store.view", "store.manage", "site.view"],
   },
   {
     key: "accountant",

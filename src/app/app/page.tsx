@@ -7,6 +7,7 @@ import { crmSummary } from "@/modules/crm/service";
 import { inventoryValue, reorderAlerts } from "@/modules/inventory/service";
 import { opsSummary } from "@/modules/operations/service";
 import { storeSummary } from "@/modules/store/service";
+import { siteSummary } from "@/modules/website/service";
 import { SYSTEMS } from "@/modules/products/registry";
 import { clock, count, money, requireSession } from "./lib";
 
@@ -27,16 +28,18 @@ export default async function DashboardPage() {
         : null,
       ops: ctx.access.grants.has("ops.view") ? await opsSummary(tx, ctx) : null,
       store: ctx.access.grants.has("store.view") ? await storeSummary(tx, ctx) : null,
+      site: ctx.access.grants.has("site.view") ? await siteSummary(tx, ctx) : null,
       allowed: new Set(SYSTEMS.filter((s) => !s.permission || ctx.access.grants.has(s.permission)).map((s) => s.key)),
     };
   });
-  const { summary, ready, alerts, branches, crm, stock, ops, store, allowed } = data;
+  const { summary, ready, alerts, branches, crm, stock, ops, store, site, allowed } = data;
 
   const kpi: Record<string, string | null> = {
     booking: summary ? `${count(summary.bookings)} حجز النهاردة · ${money(summary.revenue)} إيراد` : null,
     crm: crm ? `${count(crm.openLeads)} عميل محتمل · فرص مفتوحة ${money(crm.pipelineValue)}` : null,
     erp: stock ? `مخزون بـ ${money(stock.value)}${stock.low ? ` · ${count(stock.low)} صنف قرّب يخلص` : ""}` : null,
     store: store ? (store.hasStore ? `${count(store.monthOrders)} طلب الشهر ده · ${money(store.monthSales)} اتسلّم${store.published ? "" : " · مش منشور"}` : "لسه ماعملتش المتجر") : null,
+    website: site ? (site.hasSite ? `${site.published ? "منشور" : "مش منشور"} · ${count(site.pages)} صفحة · ${count(site.leads30d)} رسالة آخر 30 يوم` : "لسه ماعملتش الموقع") : null,
     operations: ops ? `${count(ops.openTasks)} مهمة مفتوحة${ops.overdueTasks ? ` · ${count(ops.overdueTasks)} متأخرة` : ""}` : null,
   };
 

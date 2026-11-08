@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { withOrg, type Ctx, type Tx } from "@/server/kernel/db";
 import {
@@ -8,6 +9,7 @@ import {
 } from "@/modules/crm/service";
 import { errorMessage, poundsToPiasters, requireSession, zonedToIso } from "../lib";
 import { getOrganization } from "@/modules/orgs/service";
+import { createPortalLink, revokePortalLinks } from "@/modules/portal/service";
 
 async function run(back: string, ok: string | ((r: unknown) => string), fn: (tx: Tx, ctx: Ctx) => Promise<unknown>): Promise<never> {
   const { user, org } = await requireSession();
@@ -103,4 +105,34 @@ export async function ticketStatusAction(f: FormData) {
   await run(back(f, "/app/crm/tickets"), "اتحدّثت التذكرة.", (tx, ctx) =>
     setTicketStatus(tx, ctx, text(f, "ticketId"), text(f, "status") as never, text(f, "resolution") || undefined),
   );
+}
+
+export async function portalLinkAction(f: FormData) {
+  const customerId = String(f.get("customerId") ?? "");
+  const back = `/app/crm/customers/${customerId}`;
+  const { user, org } = await requireSession();
+  let target = back;
+  try {
+    const link = await withOrg(user.id, org.id, (tx, ctx) => createPortalLink(tx, ctx, customerId));
+    // Shown once on the customer page, then the cookie expires; the secret never goes in a URL here.
+    (await cookies()).set("portal_link_once", link.token, { httpOnly: true, sameSite: "strict", path: back, maxAge: 120, secure: process.env.NODE_ENV === "production" });
+    target = `${back}?ok=${encodeURIComponent("اتعمل لينك البوابة. انسخه وابعته للعميل، صالح 30 يوم.")}`;
+  } catch (e) {
+    target = `${back}?error=${encodeURIComponent(errorMessage(e))}`;
+  }
+  redirect(target);
+}
+
+export async function revokePortalAction(f: FormData) {
+  const customerId = String(f.get("customerId") ?? "");
+  const back = `/app/crm/customers/${customerId}`;
+  const { user, org } = await requireSession();
+  let target = back;
+  try {
+    const n = await withOrg(user.id, org.id, (tx, ctx) => revokePortalLinks(tx, ctx, customerId));
+    target = `${back}?ok=${encodeURIComponent(n ? "اتلغت كل لينكات البوابة للعميل ده." : "مفيش لينكات شغالة.")}`;
+  } catch (e) {
+    target = `${back}?error=${encodeURIComponent(errorMessage(e))}`;
+  }
+  redirect(target);
 }
