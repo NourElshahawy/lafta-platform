@@ -78,9 +78,16 @@ export function errorMessage(e: unknown): string {
       case "already_invoiced": return "الحجز ده عليه فاتورة بالفعل.";
       case "already_paid": return "الفاتورة دي اتدفعت بالكامل.";
       case "not_billable": return "الحجز الملغي أو اللي ماحضرش مايتعملوش فاتورة.";
-      case "bad_transition": return "مينفعش تغيّر حالة الحجز ده.";
+      case "bad_transition": return "مينفعش تعمل الخطوة دي في الحالة الحالية.";
+      case "insufficient_stock": return "الكمية المتاحة في المخزن مش كفاية.";
+      case "reserved_stock": return "العدد أقل من الكمية المحجوزة لأوامر بيع.";
+      case "nothing_to_bill": return "مفيش بضاعة مستلمة لسه ماتفوترتش.";
+      case "duplicate_bill": return "فاتورة المورد دي متسجّلة قبل كده.";
+      case "closed": return "ده اتقفل خلاص ومينفعش يتغيّر.";
       case "invalid":
         if (e.message.includes("more than what is due")) return "المبلغ أكبر من المتبقي على الفاتورة.";
+        if (e.message.includes("still due on this line")) return "الكمية أكبر من اللي لسه ماتستلمش.";
+        if (e.message.includes("cost of the units found")) return "اكتب تكلفة الوحدة، لأن المخزن كان فاضي من الصنف ده.";
         return e.message.match(/[؀-ۿ]/) ? e.message : "راجع البيانات اللي كتبتها.";
       default: return "حصلت مشكلة، جرّب تاني.";
     }

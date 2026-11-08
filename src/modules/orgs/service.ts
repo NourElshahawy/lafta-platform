@@ -65,6 +65,7 @@ export async function createOrganization(
   ]);
 
   await seedChart(tx, orgId);
+  await tx.query("INSERT INTO warehouses (org_id, branch_id, name) VALUES ($1, $2, 'المخزن الرئيسي')", [orgId, branchId]);
   await audit(tx, { orgId, userId }, "org.create", "organization", orgId, { name: data.name });
   return { orgId, branchId };
 }

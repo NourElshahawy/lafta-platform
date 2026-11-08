@@ -103,6 +103,67 @@ export async function issueInvoiceForBooking(tx: Tx, ctx: Ctx, bookingId: string
   return getInvoice(tx, invoiceId);
 }
 
+export interface InvoiceLineInput {
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  taxBp: number;
+}
+
+/**
+ * Issues an invoice for a sales order (lines priced by the order) and posts
+ * Dr receivables / Cr sales revenue / Cr VAT. The sales module calls this;
+ * billing never reads sales tables.
+ */
+export async function issueInvoiceForSalesOrder(
+  tx: Tx,
+  ctx: Ctx,
+  so: { salesOrderId: string; branchId: string; customerId: string; orderNumber: string; lines: InvoiceLineInput[] },
+): Promise<InvoiceView> {
+  requirePermission(ctx.access, "invoice.issue", so.branchId);
+  if (so.lines.length === 0) throw invalid("an invoice needs at least one line");
+  const existing = await tx.query("SELECT 1 FROM invoices WHERE sales_order_id = $1", [so.salesOrderId]);
+  if (existing.rowCount) throw new AppError(409, "already_invoiced", "this order already has an invoice");
+
+  const { timezone, currency } = await orgSettings(tx);
+  const issueDate = localDate(new Date(), timezone);
+  const year = Number(issueDate.slice(0, 4));
+  const { seq, number } = await nextInvoiceNumber(tx, ctx.orgId, year);
+
+  const priced = so.lines.map((l) => {
+    const sub = l.unitPrice * l.quantity;
+    return { ...l, sub, tax: taxOf(sub, l.taxBp) };
+  });
+  const subtotal = priced.reduce((s, l) => s + l.sub, 0);
+  const tax = priced.reduce((s, l) => s + l.tax, 0);
+  const total = subtotal + tax;
+
+  const inv = await tx.query<{ id: string }>(
+    `INSERT INTO invoices (org_id, branch_id, number, year, seq, customer_id, sales_order_id, issue_date, currency, subtotal, tax, total, status, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CASE WHEN $12::bigint = 0 THEN 'paid' ELSE 'issued' END, $13) RETURNING id`,
+    [ctx.orgId, so.branchId, number, year, seq, so.customerId, so.salesOrderId, issueDate, currency, subtotal, tax, total, ctx.userId],
+  );
+  const invoiceId = inv.rows[0]!.id;
+  for (const l of priced) {
+    await tx.query(
+      `INSERT INTO invoice_lines (org_id, invoice_id, description, quantity, unit_price, tax_bp, subtotal, tax)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [ctx.orgId, invoiceId, l.description, l.quantity, l.unitPrice, l.taxBp, l.sub, l.tax],
+    );
+  }
+  if (total > 0) {
+    const lines: LineInput[] = [{ accountCode: ACCOUNT.receivable, debit: total }];
+    if (subtotal > 0) lines.push({ accountCode: ACCOUNT.salesRevenue, credit: subtotal });
+    if (tax > 0) lines.push({ accountCode: ACCOUNT.vatPayable, credit: tax });
+    const entryId = await postSystemEntry(tx, ctx, {
+      date: issueDate, branchId: so.branchId, memo: `فاتورة ${number} لأمر ${so.orderNumber}`, sourceType: "invoice", sourceId: invoiceId, lines,
+    });
+    await tx.query("UPDATE invoices SET journal_entry_id = $2 WHERE id = $1", [invoiceId, entryId]);
+  }
+  await audit(tx, ctx, "invoice.issue", "invoice", invoiceId, { number, total, salesOrderId: so.salesOrderId });
+  return getInvoice(tx, invoiceId);
+}
+
 export async function getInvoice(tx: Tx, invoiceId: string): Promise<InvoiceView> {
   const r = await tx.query<{ id: string; number: string; issue_date: string; currency: string; subtotal: string; tax: string; total: string; paid: string; status: "issued" | "paid"; journal_entry_id: string }>(
     `SELECT id, number, to_char(issue_date, 'YYYY-MM-DD') AS issue_date, currency, subtotal, tax, total, paid, status, journal_entry_id

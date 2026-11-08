@@ -43,6 +43,19 @@ export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
     if (x.urgent > 0) alerts.push({ key: "tickets", textAr: "تذاكر دعم مهمة مفتوحة", count: x.urgent, href: "/app/crm/tickets", tone: "critical" });
     if (x.overdue > 0) alerts.push({ key: "followups", textAr: "متابعات فات ميعادها", count: x.overdue, href: "/app/crm", tone: "warning" });
   }
+  if (ctx.access.grants.has("inventory.view")) {
+    const r = await tx.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM (
+         SELECT i.id FROM items i LEFT JOIN stock_levels l ON l.item_id = i.id
+          WHERE i.is_active AND i.kind = 'stock' AND i.reorder_level > 0
+          GROUP BY i.id HAVING COALESCE(sum(l.qty), 0) <= i.reorder_level) x`,
+    );
+    if (r.rows[0]!.n > 0) alerts.push({ key: "reorder", textAr: "أصناف قرّبت تخلص من المخزن", count: r.rows[0]!.n, href: "/app/erp", tone: "warning" });
+  }
+  if (ctx.access.grants.has("purchase.approve")) {
+    const r = await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM purchase_orders WHERE status = 'draft'");
+    if (r.rows[0]!.n > 0) alerts.push({ key: "po", textAr: "أوامر شراء مستنية اعتمادك", count: r.rows[0]!.n, href: "/app/erp/purchases", tone: "info" });
+  }
   return alerts;
 }
 

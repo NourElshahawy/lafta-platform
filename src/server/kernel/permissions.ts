@@ -17,6 +17,12 @@ export const PERMISSIONS = [
   "audit.view",
   "crm.view",
   "crm.manage",
+  "inventory.view",
+  "inventory.manage",
+  "purchase.manage",
+  "purchase.approve",
+  "sales.manage",
+  "reports.view",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -37,20 +43,25 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     permissions: [
       "members.manage", "branches.manage", "catalog.manage", "booking.view", "booking.manage",
       "payment.collect", "invoice.issue", "journal.view", "dashboard.view", "audit.view",
-      "crm.view", "crm.manage",
+      "crm.view", "crm.manage", "inventory.view", "inventory.manage", "purchase.manage", "purchase.approve",
+      "sales.manage", "reports.view",
     ],
   },
   {
     key: "branch_manager",
     nameAr: "مدير فرع",
     nameEn: "Branch manager",
-    permissions: ["catalog.manage", "booking.view", "booking.manage", "payment.collect", "invoice.issue", "dashboard.view", "crm.view", "crm.manage"],
+    permissions: ["catalog.manage", "booking.view", "booking.manage", "payment.collect", "invoice.issue", "dashboard.view", "crm.view", "crm.manage",
+      "inventory.view", "inventory.manage", "purchase.manage", "sales.manage"],
   },
   {
     key: "accountant",
     nameAr: "محاسب",
     nameEn: "Accountant",
-    permissions: ["invoice.issue", "journal.view", "journal.create", "journal.approve", "dashboard.view"],
+    permissions: [
+      "invoice.issue", "journal.view", "journal.create", "journal.approve", "dashboard.view",
+      "inventory.view", "purchase.manage", "reports.view",
+    ],
   },
   {
     key: "receptionist",

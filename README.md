@@ -38,6 +38,10 @@ src/
     dashboard/       today's numbers, what needs attention, branch comparison
     crm/             leads, deals (pipeline), follow-ups, support tickets, customer timeline
     products/        the list of LAFTA systems shown on the company dashboard
+    inventory/       items, warehouses, stock at weighted average cost, transfers, stock counts, reorder alerts
+    purchasing/      suppliers, purchase orders, goods receipts, supplier bills and payments
+    sales/           quotes and sales orders: confirm (reserve) → deliver → invoice
+    reports/         income statement, balance sheet, receivables and payables ageing
   app/               Next.js pages and /api routes
 db/migrations/       plain SQL, applied in name order
 tests/               run against a real Postgres
@@ -103,10 +107,30 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 | GET/POST | `/api/orgs/:orgId/crm/activities`, POST `/crm/activities/:id` marks it done | `crm.view` / `crm.manage` |
 | GET/POST | `/api/orgs/:orgId/crm/tickets`, POST `/crm/tickets/:id` `{status, resolution?}` | `crm.view` / `crm.manage` |
 | GET | `/api/orgs/:orgId/crm/customers/:id` customer timeline | `crm.view` |
+| GET/POST | `/api/orgs/:orgId/items` `{name, sku?, unit?, kind?, salePrice?, taxBp?, reorderLevel?}` | `inventory.view` / `inventory.manage` |
+| GET/POST | `/api/orgs/:orgId/warehouses` `{name, branchId}` | `inventory.view` / `inventory.manage` |
+| GET | `/api/orgs/:orgId/stock` levels and reorder alerts | `inventory.view` |
+| POST | `/api/orgs/:orgId/stock/transfer` `{itemId, fromWarehouseId, toWarehouseId, qty}` | `inventory.manage` (both branches) |
+| POST | `/api/orgs/:orgId/stock/count` `{warehouseId, reason, lines: [{itemId, counted, unitCost?}]}` | `inventory.manage` |
+| GET/POST | `/api/orgs/:orgId/suppliers` | `purchase.manage` |
+| GET/POST | `/api/orgs/:orgId/purchase-orders` `{supplierId, warehouseId, lines: [{itemId, qty, unitCost}]}` | `purchase.manage` |
+| POST | `/api/orgs/:orgId/purchase-orders/:id` `{action: "approve"}` (`purchase.approve`), `"cancel"`, `"receive"` `{lines: [{lineId, qty}], idempotencyKey?}`, `"bill"` `{supplierRef}` | `purchase.manage` |
+| POST | `/api/orgs/:orgId/vendor-bills/:id/payments` `{amount, method}` + optional `Idempotency-Key` | `purchase.manage` |
+| GET/POST | `/api/orgs/:orgId/sales-orders` `{customerId, warehouseId, opportunityId?, lines: [{itemId, qty, unitPrice?}]}` | `sales.manage` |
+| POST | `/api/orgs/:orgId/sales-orders/:id` `{action: "confirm" \| "deliver" \| "invoice" \| "cancel"}` | `sales.manage` (+ `invoice.issue`) |
+| GET | `/api/orgs/:orgId/reports/income-statement?from=&to=`, `balance-sheet?asOf=`, `receivables`, `payables` | `reports.view` |
 
 ### CRM
 
 A won deal never creates an invoice by itself: selling goes through booking or (later) a sales order. Closing a deal or a ticket needs a written reason or resolution. The accountant role has no CRM access.
+
+### ERP
+
+- Stock is valued at weighted average cost per item and warehouse. Every change is an append-only `stock_moves` row; `stock_levels` holds the running quantity, value and reserved quantity. The database refuses negative stock and reserving more than is on hand.
+- Postings: goods receipt Dr 1301 inventory / Cr 2102 goods received not billed; supplier bill Dr 2102 + Dr 1401 input VAT / Cr 2101 suppliers; supplier payment Dr 2101 / Cr cash or bank; delivery Dr 5102 cost of goods sold / Cr 1301; sales invoice Dr 1201 / Cr 4102 sales revenue / Cr 2201 VAT; stock count differences against 5103.
+- A supplier bill can only cover goods already received, at the order's prices, and the same supplier invoice number cannot be entered twice.
+- Quantities are whole units for now. Price differences on supplier bills, returns, credit notes and bank reconciliation are not built yet.
+- Migrations that fill data for existing organizations must lift `FORCE ROW LEVEL SECURITY` on every table they read, including `organizations`; `tests/upgrade.test.ts` checks this.
 
 ## Not in this first step
 

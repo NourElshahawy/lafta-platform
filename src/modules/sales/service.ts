@@ -1,0 +1,188 @@
+// Selling items: quote → confirmed order (stock reserved) → delivered (stock
+// out at average cost, Dr cost of goods sold / Cr inventory) → invoiced
+// (through billing, Dr receivables / Cr sales revenue / Cr VAT). Payment is
+// collected with billing's recordPayment, like any invoice. A quote can come
+// from a CRM deal (opportunityId).
+import { z } from "zod";
+import type { Ctx, Tx } from "@/server/kernel/db";
+import { requireInAnyBranch, requirePermission } from "@/server/kernel/access";
+import { audit } from "@/server/kernel/audit";
+import { AppError, notFound } from "@/server/kernel/errors";
+import { taxOf, toMinor } from "@/server/kernel/money";
+import { nextNumber, orgToday } from "@/server/kernel/numbers";
+import { ACCOUNT, postSystemEntry } from "@/modules/ledger/service";
+import { isStockItem, release, reserve, stockOut, warehouseBranch } from "@/modules/inventory/service";
+import { issueInvoiceForSalesOrder, type InvoiceView } from "@/modules/billing/service";
+
+export type SoStatus = "quote" | "confirmed" | "delivered" | "invoiced" | "cancelled";
+
+export const quoteSchema = z.object({
+  customerId: z.uuid(),
+  warehouseId: z.uuid(),
+  opportunityId: z.uuid().nullable().default(null),
+  validUntil: z.iso.date().nullable().default(null),
+  notes: z.string().max(1000).default(""),
+  lines: z.array(z.object({
+    itemId: z.uuid(),
+    qty: z.number().int().positive(),
+    /** Defaults to the item's sale price. */
+    unitPrice: z.number().int().nonnegative().optional(),
+    taxBp: z.number().int().min(0).max(10000).optional(),
+  })).min(1),
+});
+
+export async function createQuote(tx: Tx, ctx: Ctx, input: z.input<typeof quoteSchema>): Promise<{ id: string; number: string }> {
+  const d = quoteSchema.parse(input);
+  const branchId = await warehouseBranch(tx, d.warehouseId);
+  requirePermission(ctx.access, "sales.manage", branchId);
+  const c = await tx.query("SELECT 1 FROM customers WHERE id = $1", [d.customerId]);
+  if (!c.rowCount) throw notFound("customer");
+
+  const number = await nextNumber(tx, ctx.orgId, "SO", await orgToday(tx));
+  const r = await tx.query<{ id: string }>(
+    `INSERT INTO sales_orders (org_id, branch_id, number, customer_id, warehouse_id, opportunity_id, valid_until, notes, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [ctx.orgId, branchId, number, d.customerId, d.warehouseId, d.opportunityId, d.validUntil, d.notes, ctx.userId],
+  );
+  const id = r.rows[0]!.id;
+  for (const l of d.lines) {
+    const it = await tx.query<{ sale_price: string; tax_bp: number }>("SELECT sale_price, tax_bp FROM items WHERE id = $1 AND is_active", [l.itemId]);
+    if (!it.rows[0]) throw notFound("item");
+    await tx.query(
+      "INSERT INTO sales_order_lines (org_id, so_id, item_id, qty, unit_price, tax_bp) VALUES ($1, $2, $3, $4, $5, $6)",
+      [ctx.orgId, id, l.itemId, l.qty, l.unitPrice ?? toMinor(it.rows[0].sale_price), l.taxBp ?? it.rows[0].tax_bp],
+    );
+  }
+  await audit(tx, ctx, "so.quote", "sales_order", id, { number });
+  return { id, number };
+}
+
+async function lockSo(tx: Tx, id: string) {
+  const r = await tx.query<{ status: SoStatus; branch_id: string; warehouse_id: string; customer_id: string; number: string }>(
+    "SELECT status, branch_id, warehouse_id, customer_id, number FROM sales_orders WHERE id = $1 FOR UPDATE",
+    [id],
+  );
+  if (!r.rows[0]) throw notFound("sales order");
+  return r.rows[0];
+}
+
+async function soLines(tx: Tx, id: string) {
+  const r = await tx.query<{ item_id: string; name: string; qty: number; unit_price: string; tax_bp: number }>(
+    `SELECT l.item_id, i.name, l.qty, l.unit_price, l.tax_bp FROM sales_order_lines l JOIN items i ON i.id = l.item_id
+      WHERE l.so_id = $1 ORDER BY l.item_id`,
+    [id],
+  );
+  return r.rows;
+}
+
+/** The customer accepted: reserve the stock. Refused when there is not enough available. */
+export async function confirmSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  const so = await lockSo(tx, id);
+  requirePermission(ctx.access, "sales.manage", so.branch_id);
+  if (so.status !== "quote") throw new AppError(409, "bad_transition", `a ${so.status} order cannot be confirmed`);
+  for (const l of await soLines(tx, id)) {
+    if (await isStockItem(tx, l.item_id)) await reserve(tx, ctx, l.item_id, so.warehouse_id, l.qty);
+  }
+  await tx.query("UPDATE sales_orders SET status = 'confirmed' WHERE id = $1", [id]);
+  await audit(tx, ctx, "so.confirm", "sales_order", id);
+}
+
+export async function cancelSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  const so = await lockSo(tx, id);
+  requirePermission(ctx.access, "sales.manage", so.branch_id);
+  if (so.status !== "quote" && so.status !== "confirmed") {
+    throw new AppError(409, "bad_transition", "a delivered order cannot be cancelled");
+  }
+  if (so.status === "confirmed") {
+    for (const l of await soLines(tx, id)) {
+      if (await isStockItem(tx, l.item_id)) await release(tx, l.item_id, so.warehouse_id, l.qty);
+    }
+  }
+  await tx.query("UPDATE sales_orders SET status = 'cancelled' WHERE id = $1", [id]);
+  await audit(tx, ctx, "so.cancel", "sales_order", id);
+}
+
+/** Goods leave the warehouse: stock out at average cost and post the cost of sales. */
+export async function deliverSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<{ cost: number }> {
+  const so = await lockSo(tx, id);
+  requirePermission(ctx.access, "sales.manage", so.branch_id);
+  if (so.status !== "confirmed") throw new AppError(409, "bad_transition", `a ${so.status} order cannot be delivered`);
+  let cost = 0;
+  for (const l of await soLines(tx, id)) {
+    if (await isStockItem(tx, l.item_id)) {
+      cost += await stockOut(tx, ctx, l.item_id, so.warehouse_id, l.qty, { kind: "delivery", refType: "sales_order", refId: id }, true);
+    }
+  }
+  let entryId: string | null = null;
+  if (cost > 0) {
+    entryId = await postSystemEntry(tx, ctx, {
+      date: await orgToday(tx), branchId: so.branch_id, memo: `تسليم ${so.number}`, sourceType: "delivery", sourceId: id,
+      lines: [
+        { accountCode: ACCOUNT.costOfSales, debit: cost },
+        { accountCode: ACCOUNT.inventory, credit: cost },
+      ],
+    });
+  }
+  await tx.query("UPDATE sales_orders SET status = 'delivered', cost = $2, delivery_entry_id = $3 WHERE id = $1", [id, cost, entryId]);
+  await audit(tx, ctx, "so.deliver", "sales_order", id, { cost });
+  return { cost };
+}
+
+export async function invoiceSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<InvoiceView> {
+  const so = await lockSo(tx, id);
+  requirePermission(ctx.access, "sales.manage", so.branch_id);
+  if (so.status !== "delivered") throw new AppError(409, "bad_transition", `a ${so.status} order cannot be invoiced`);
+  const lines = await soLines(tx, id);
+  const invoice = await issueInvoiceForSalesOrder(tx, ctx, {
+    salesOrderId: id,
+    branchId: so.branch_id,
+    customerId: so.customer_id,
+    orderNumber: so.number,
+    lines: lines.map((l) => ({ description: l.name, quantity: l.qty, unitPrice: toMinor(l.unit_price), taxBp: l.tax_bp })),
+  });
+  await tx.query("UPDATE sales_orders SET status = 'invoiced' WHERE id = $1", [id]);
+  return invoice;
+}
+
+export interface SoView {
+  id: string;
+  number: string;
+  status: SoStatus;
+  customerId: string;
+  customerName: string;
+  warehouseName: string;
+  createdAt: string;
+  subtotal: number;
+  tax: number;
+  total: number;
+  cost: number;
+  lines: { itemName: string; qty: number; unitPrice: number }[];
+  invoice: { id: string; number: string; total: number; paid: number } | null;
+}
+
+export async function listSalesOrders(tx: Tx, ctx: Ctx): Promise<SoView[]> {
+  requireInAnyBranch(ctx.access, "sales.manage");
+  const r = await tx.query<{ id: string; number: string; status: SoStatus; customer_id: string; customer: string; warehouse: string; created_at: Date; cost: string; inv_id: string | null; inv_number: string | null; inv_total: string | null; inv_paid: string | null }>(
+    `SELECT s.id, s.number, s.status, s.customer_id, c.name AS customer, w.name AS warehouse, s.created_at, s.cost,
+            i.id AS inv_id, i.number AS inv_number, i.total AS inv_total, i.paid AS inv_paid
+       FROM sales_orders s JOIN customers c ON c.id = s.customer_id JOIN warehouses w ON w.id = s.warehouse_id
+       LEFT JOIN invoices i ON i.sales_order_id = s.id
+      ORDER BY s.created_at DESC LIMIT 100`,
+  );
+  const lines = await tx.query<{ so_id: string; name: string; qty: number; unit_price: string; tax_bp: number }>(
+    `SELECT l.so_id, i.name, l.qty, l.unit_price, l.tax_bp FROM sales_order_lines l JOIN items i ON i.id = l.item_id
+      WHERE l.so_id = ANY($1) ORDER BY i.name`,
+    [r.rows.map((s) => s.id)],
+  );
+  return r.rows.map((s) => {
+    const ls = lines.rows.filter((l) => l.so_id === s.id);
+    const subtotal = ls.reduce((a, l) => a + l.qty * toMinor(l.unit_price), 0);
+    const tax = ls.reduce((a, l) => a + taxOf(l.qty * toMinor(l.unit_price), l.tax_bp), 0);
+    return {
+      id: s.id, number: s.number, status: s.status, customerId: s.customer_id, customerName: s.customer, warehouseName: s.warehouse,
+      createdAt: s.created_at.toISOString(), subtotal, tax, total: subtotal + tax, cost: toMinor(s.cost),
+      lines: ls.map((l) => ({ itemName: l.name, qty: l.qty, unitPrice: toMinor(l.unit_price) })),
+      invoice: s.inv_id ? { id: s.inv_id, number: s.inv_number!, total: toMinor(s.inv_total), paid: toMinor(s.inv_paid) } : null,
+    };
+  });
+}
