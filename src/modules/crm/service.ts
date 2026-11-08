@@ -11,7 +11,7 @@ import { toMinor } from "@/server/kernel/money";
 const view = (ctx: Ctx) => requireInAnyBranch(ctx.access, "crm.view");
 const manage = (ctx: Ctx) => requireInAnyBranch(ctx.access, "crm.manage");
 
-const normPhone = (p: string | null | undefined) => (p ? p.replace(/[^\d+]/g, "") : null) || null;
+export const normPhone = (p: string | null | undefined) => (p ? p.replace(/[^\d+]/g, "") : null) || null;
 
 // -------------------------------------------------------------------- leads
 

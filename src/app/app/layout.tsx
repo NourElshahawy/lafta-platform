@@ -23,6 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Link href="/app/erp/pos">الكاشير</Link>
         <Link href="/app/ops">التشغيل</Link>
         <Link href="/app/store">المتجر</Link>
+        <Link href="/app/website">الموقع</Link>
         <Link href="/app/setup">الخدمات والعملاء</Link>
       </nav>
       {children}

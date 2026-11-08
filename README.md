@@ -146,6 +146,10 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 | GET | `/api/stores/:slug` the published store and its products | none |
 | POST | `/api/stores/:slug/orders` `{name, phone, address, city?, notes?, paymentMethod, lines: [{itemId, qty}]}` + optional `Idempotency-Key` | none |
 | GET | `/api/stores/:slug/orders/:token` the order behind the visitor's private link | none |
+| GET/POST | `/api/orgs/:orgId/website` `{name, slug, accent?, phone?, whatsapp?, address?, hours?, seoDescription?, isPublished?}` | `site.view` / `site.manage` |
+| GET/POST | `/api/orgs/:orgId/website/pages` `{title, path}` | `site.view` / `site.manage` |
+| GET/POST | `/api/orgs/:orgId/website/pages/:id` `{action: "add_section" \| "update_section" \| "move_section" \| "remove_section" \| "info" \| "publish" \| "restore" \| "delete", ...}` | `site.manage` |
+| GET/POST/DELETE | `/api/orgs/:orgId/customers/:id/portal-links` (POST returns the link secret once; DELETE revokes all) | `crm.view` / `crm.manage` |
 
 ### CRM
 
@@ -181,3 +185,11 @@ Phone OTP and password reset, inviting by email (an added member without a passw
 - Prices always come from the items; the visitor only sends item ids and quantities. Placing an order reserves the stock in the same transaction, so the last piece cannot be sold twice.
 - Staff: confirm makes a sales order (the reservation moves to it), ship delivers it (stock out at average cost, Dr 5102 / Cr 1301), delivered issues the invoice and records the payment (cash on delivery, or the bank transfer). Cancelling before shipping releases the stock. The delivery fee is a service item on the invoice.
 - Not built yet: card payments (needs a payment provider such as Paymob), returns after delivery, and rate limiting on the public order endpoint.
+
+### Website builder and customer portal
+
+- One site per organization at `/w/:slug`, with pages made of sections: hero, text, services (live prices from the catalog), store products, contact, and FAQ. Sections are checked against a schema and rendered as plain text. Links can only be https, `tel:`, an anchor, or a path inside the site.
+- Edits change the draft only. Publishing copies the draft to what visitors see and keeps an append-only numbered version; restoring an old version publishes it again as a new version. The site cannot go live before its home page is published.
+- The contact form creates a CRM lead with source "website" (once per open lead with the same phone or email). A hidden field catches simple bots.
+- Customer portal: staff make a private link from the CRM customer page. Only the SHA-256 of its secret is stored, the secret is shown once, links expire (30 days by default) and can be revoked. With the link, the customer sees only their own bookings, invoices, online orders and support tickets, and can open a ticket (at most 5 open).
+- Not built yet: custom domains (needs DNS setup), image upload (images are https links for now), and rate limiting on the public forms.

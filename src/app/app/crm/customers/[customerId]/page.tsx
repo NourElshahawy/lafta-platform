@@ -1,3 +1,4 @@
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { withOrg } from "@/server/kernel/db";
 import { isUuid } from "@/server/kernel/db";
@@ -5,7 +6,8 @@ import { customerTimeline, listOpportunities, listTickets } from "@/modules/crm/
 import { getOrganization } from "@/modules/orgs/service";
 import { Flash } from "../../../flash";
 import { clock, money, requireSession } from "../../../lib";
-import { addActivityAction, addOpportunityAction, openTicketAction } from "../../actions";
+import { addActivityAction, addOpportunityAction, openTicketAction, portalLinkAction, revokePortalAction } from "../../actions";
+import { activePortalLinks } from "@/modules/portal/service";
 import { CrmNav } from "../../crm-nav";
 import { CHANNEL_AR, KIND_AR, PRIORITY_AR, STAGE_AR, TICKET_STATUS_AR } from "../../labels";
 
@@ -38,10 +40,16 @@ export default async function CustomerPage({
       timeline: await customerTimeline(tx, ctx, customerId),
       deals: await listOpportunities(tx, ctx, { customerId }),
       tickets: await listTickets(tx, ctx, { customerId }),
+      portal: await activePortalLinks(tx, ctx, customerId),
+      canManage: ctx.access.grants.has("crm.manage"),
     };
   });
   if (!d) notFound();
   const here = `/app/crm/customers/${customerId}`;
+  const freshToken = (await cookies()).get("portal_link_once")?.value;
+  const h = await headers();
+  const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host") ?? "localhost:3000"}`;
+  const freshLink = freshToken && /^[A-Za-z0-9_-]{43}$/.test(freshToken) ? `${origin}/portal/${freshToken}` : null;
 
   const detail = (kind: string, v: string) => {
     if (kind === "invoice") return money(Number(v));
@@ -58,6 +66,20 @@ export default async function CustomerPage({
       <CrmNav />
       <Flash {...flash} />
       <h2>{d.customer.name}</h2>
+      <div className="card" style={{ marginBottom: 16 }}>
+        <strong>بوابة العميل</strong>{" "}
+        <span className="muted small">{d.portal.count ? `فيه لينك شغال لحد ${new Date(d.portal.expiresAt!).toLocaleDateString("ar-EG")}` : "مفيش لينك شغال"}</span>
+        {freshLink && (
+          <p className="small">ابعت اللينك ده للعميل (بيظهر مرة واحدة بس):<br /><input readOnly value={freshLink} dir="ltr" style={{ width: "100%" }} aria-label="لينك البوابة" /></p>
+        )}
+        {d.canManage && (
+          <div className="inline-form">
+            <form action={portalLinkAction}><input type="hidden" name="customerId" value={customerId} /><button className="secondary">اعمل لينك بوابة</button></form>
+            {d.portal.count > 0 && <form action={revokePortalAction}><input type="hidden" name="customerId" value={customerId} /><button className="secondary">الغي اللينكات</button></form>}
+          </div>
+        )}
+        <p className="muted small">العميل بيشوف من اللينك مواعيده وفواتيره وطلباته، ويقدر يبعت طلب مساعدة بيوصل في الدعم.</p>
+      </div>
       <p className="muted">{d.customer.phone ? <bdi dir="ltr">{d.customer.phone}</bdi> : "مفيش رقم"}{d.customer.email ? <> · {d.customer.email}</> : null}</p>
 
       <div className="two-col">

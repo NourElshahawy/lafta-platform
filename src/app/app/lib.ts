@@ -96,7 +96,8 @@ export function errorMessage(e: unknown): string {
       case "incomplete": return "فيه بنود في الفحص لسه مااتجاوبتش. المدير بس يقدر يقفله بسبب.";
       case "parts_waiting": return "فيه قطع غيار متطلبة لسه ماتصرفتش من المخزن.";
       case "resolution_required": return "اكتب الحادثة اتحلت إزاي.";
-      case "slug_taken": return "عنوان المتجر ده محجوز لحد تاني، اختار عنوان تاني.";
+      case "slug_taken": return "العنوان ده محجوز لحد تاني، اختار عنوان تاني.";
+      case "home_unpublished": return "انشر الصفحة الرئيسية الأول، وبعدين انشر الموقع.";
       case "reason_required": return "اكتب سبب الإلغاء.";
       case "invalid":
         if (e.message.includes("more than what is due")) return "المبلغ أكبر من المتبقي على الفاتورة.";
@@ -104,6 +105,8 @@ export function errorMessage(e: unknown): string {
         if (e.message.includes("deductions are more than the pay")) return "الخصومات أكبر من المرتب لموظف في الكشف.";
         if (e.message.includes("must be a multiple of")) return "الكمية لازم تكون مضاعفات حجم الدفعة في الوصفة.";
         if (e.message.includes("future month")) return "مينفعش تقيّد إهلاك لشهر لسه ماجاش.";
+        if (e.message.includes("home page cannot be deleted")) return "الصفحة الرئيسية مينفعش تتمسح.";
+        if (e.message.includes("at least one section")) return "ضيف جزء واحد على الأقل قبل النشر.";
         if (e.message.includes("one way to pay")) return "لازم تفعّل طريقة دفع واحدة على الأقل.";
         if (e.message.includes("how to transfer")) return "اكتب تعليمات التحويل للزبون.";
         if (e.message.includes("sale price for this item")) return "حط سعر بيع للصنف ده الأول من صفحة الأصناف.";
