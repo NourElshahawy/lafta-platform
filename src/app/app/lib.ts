@@ -99,6 +99,13 @@ export function errorMessage(e: unknown): string {
       case "slug_taken": return "العنوان ده محجوز لحد تاني، اختار عنوان تاني.";
       case "home_unpublished": return "انشر الصفحة الرئيسية الأول، وبعدين انشر الموقع.";
       case "reason_required": return "اكتب سبب الإلغاء.";
+      case "no_contact": return "ضيف رقم تليفون أو واتساب (أو انشر موقعك أو متجرك) قبل ما تظهر في الدليل.";
+      case "bad_file": return "ارفع صورة (JPG أو PNG أو WEBP) أو ملف PDF.";
+      case "too_large": return "الملف أكبر من 5 ميجا. صوّره بجودة أقل.";
+      case "ai_unavailable": return "خدمة الذكاء الاصطناعي مش متاحة دلوقتي.";
+      case "ai_busy": return "خدمة الذكاء الاصطناعي عليها ضغط، جرّب كمان دقيقة.";
+      case "ai_unreadable": return "الذكاء الاصطناعي ماعرفش يقرا ده.";
+      case "ai_refused": return "الذكاء الاصطناعي رفض الطلب ده.";
       case "invalid":
         if (e.message.includes("more than what is due")) return "المبلغ أكبر من المتبقي على الفاتورة.";
         if (e.message.includes("still due on this line")) return "الكمية أكبر من اللي لسه ماتستلمش.";
@@ -115,6 +122,9 @@ export function errorMessage(e: unknown): string {
         if (e.message.includes("pick the day of the month")) return "اختار يوم الشهر.";
         if (e.message.includes("current checklist version")) return "استخدم آخر نسخة من قائمة الفحص.";
         if (e.message.includes("cost of the units found")) return "اكتب تكلفة الوحدة، لأن المخزن كان فاضي من الصنف ده.";
+        if (e.message.includes("pick an expense account")) return "اختار نوع مصروف من القائمة.";
+        if (e.message.includes("VAT is more than")) return "الضريبة أكبر من المبلغ قبل الضريبة.";
+        if (e.message.includes("dated in the future")) return "مينفعش تسجّل مصروف بتاريخ لسه ماجاش.";
         return e.message.match(/[؀-ۿ]/) ? e.message : "راجع البيانات اللي كتبتها.";
       default: return "حصلت مشكلة، جرّب تاني.";
     }

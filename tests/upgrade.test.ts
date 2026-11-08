@@ -30,14 +30,14 @@ describe("upgrading an existing database", () => {
 
     await migrate(ownerUrl, () => {});
 
-    const accounts = await su.query("SELECT code FROM accounts WHERE org_id = $1 AND code IN ('1301', '2101', '4102', '5102', '1501', '5201', '5107')", [orgId]);
-    expect(accounts.rowCount).toBe(7);
+    const accounts = await su.query("SELECT code FROM accounts WHERE org_id = $1 AND code IN ('1301', '2101', '4102', '5102', '1501', '5201', '5107', '5108', '5109')", [orgId]);
+    expect(accounts.rowCount).toBe(9);
     const wh = await su.query("SELECT 1 FROM warehouses WHERE org_id = $1", [orgId]);
     expect(wh.rowCount).toBe(1);
     const perms = await su.query(
-      "SELECT rp.permission FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.org_id = $1 AND rp.permission IN ('inventory.view', 'reports.view', 'pos.sell', 'payroll.approve', 'ops.view', 'ops.manage', 'store.manage', 'site.manage')",
+      "SELECT rp.permission FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.org_id = $1 AND rp.permission IN ('inventory.view', 'reports.view', 'pos.sell', 'payroll.approve', 'ops.view', 'ops.manage', 'store.manage', 'site.manage', 'market.manage', 'expense.record')",
       [orgId],
     );
-    expect(perms.rowCount).toBe(8);
+    expect(perms.rowCount).toBe(10);
   });
 });

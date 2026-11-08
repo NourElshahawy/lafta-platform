@@ -4,6 +4,8 @@
 import { opsSummary } from "@/modules/operations/service";
 import { storeSummary } from "@/modules/store/service";
 import { siteSummary } from "@/modules/website/service";
+import { documentSummary } from "@/modules/ai/documents";
+import { marketSummary } from "@/modules/marketplace/service";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchesFor, can } from "@/server/kernel/access";
 import { toMinor } from "@/server/kernel/money";
@@ -82,6 +84,15 @@ export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
   if (ctx.access.grants.has("site.manage")) {
     const st = await siteSummary(tx, ctx);
     if (st.hasSite && st.unpublishedChanges > 0) alerts.push({ key: "site_drafts", textAr: "صفحات في الموقع فيها تعديلات مش منشورة", count: st.unpublishedChanges, href: "/app/website", tone: "info" });
+  }
+  if (ctx.access.grants.has("expense.record")) {
+    const d = await documentSummary(tx, ctx);
+    const n = d.toReview + d.failed;
+    if (n > 0) alerts.push({ key: "documents", textAr: "فواتير مرفوعة مستنية مراجعتك قبل ما تتسجّل", count: n, href: "/app/analytics/documents", tone: "info" });
+  }
+  if (ctx.access.grants.has("market.manage")) {
+    const m = await marketSummary(tx, ctx);
+    if (m.openLeads > 0) alerts.push({ key: "market_leads", textAr: "أسئلة من دليل لفتة لسه ماحدش رد عليها", count: m.openLeads, href: "/app/crm", tone: "warning" });
   }
   return alerts;
 }

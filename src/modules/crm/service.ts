@@ -15,7 +15,7 @@ export const normPhone = (p: string | null | undefined) => (p ? p.replace(/[^\d+
 
 // -------------------------------------------------------------------- leads
 
-export const LEAD_SOURCES = ["walk_in", "phone", "whatsapp", "website", "social", "referral", "other"] as const;
+export const LEAD_SOURCES = ["walk_in", "phone", "whatsapp", "website", "marketplace", "social", "referral", "other"] as const;
 
 export const leadSchema = z.object({
   name: z.string().trim().min(1).max(120),
