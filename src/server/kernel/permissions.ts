@@ -29,6 +29,9 @@ export const PERMISSIONS = [
   "payroll.approve",
   "manufacturing.manage",
   "assets.manage",
+  "ops.view",
+  "ops.work",
+  "ops.manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -51,6 +54,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       "payment.collect", "invoice.issue", "journal.view", "dashboard.view", "audit.view",
       "crm.view", "crm.manage", "inventory.view", "inventory.manage", "purchase.manage", "purchase.approve",
       "sales.manage", "reports.view", "pos.sell", "pos.manage", "payroll.manage", "manufacturing.manage", "assets.manage",
+      "ops.view", "ops.work", "ops.manage",
     ],
   },
   {
@@ -58,7 +62,8 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     nameAr: "مدير فرع",
     nameEn: "Branch manager",
     permissions: ["catalog.manage", "booking.view", "booking.manage", "payment.collect", "invoice.issue", "dashboard.view", "crm.view", "crm.manage",
-      "inventory.view", "inventory.manage", "purchase.manage", "sales.manage", "pos.sell", "pos.manage", "manufacturing.manage"],
+      "inventory.view", "inventory.manage", "purchase.manage", "sales.manage", "pos.sell", "pos.manage", "manufacturing.manage",
+      "ops.view", "ops.work", "ops.manage"],
   },
   {
     key: "accountant",
@@ -73,9 +78,9 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
     key: "receptionist",
     nameAr: "استقبال",
     nameEn: "Receptionist",
-    permissions: ["booking.view", "booking.manage", "payment.collect", "invoice.issue", "crm.view", "crm.manage", "pos.sell"],
+    permissions: ["booking.view", "booking.manage", "payment.collect", "invoice.issue", "crm.view", "crm.manage", "pos.sell", "ops.view", "ops.work"],
   },
-  { key: "provider", nameAr: "مقدّم خدمة", nameEn: "Service provider", permissions: ["booking.view"] },
+  { key: "provider", nameAr: "مقدّم خدمة", nameEn: "Service provider", permissions: ["booking.view", "ops.view", "ops.work"] },
 ];
 
 export function isPermission(p: string): p is Permission {

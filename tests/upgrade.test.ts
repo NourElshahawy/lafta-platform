@@ -18,7 +18,7 @@ describe("upgrading an existing database", () => {
   const su = new Client({ connectionString: superUrl });
   afterAll(() => su.end());
 
-  it("ERP migrations backfill accounts, a warehouse and permissions for organizations that already exist", async () => {
+  it("ERP and operations migrations backfill accounts, a warehouse and permissions for organizations that already exist", async () => {
     await bootstrap({ adminUrl, dbName, ownerPassword: "lafta_owner", appPassword: "lafta_app", reset: true });
     await migrate(ownerUrl, () => {}, "0003_crm.sql");
 
@@ -30,14 +30,14 @@ describe("upgrading an existing database", () => {
 
     await migrate(ownerUrl, () => {});
 
-    const accounts = await su.query("SELECT code FROM accounts WHERE org_id = $1 AND code IN ('1301', '2101', '4102', '5102', '1501', '5201')", [orgId]);
-    expect(accounts.rowCount).toBe(6);
+    const accounts = await su.query("SELECT code FROM accounts WHERE org_id = $1 AND code IN ('1301', '2101', '4102', '5102', '1501', '5201', '5107')", [orgId]);
+    expect(accounts.rowCount).toBe(7);
     const wh = await su.query("SELECT 1 FROM warehouses WHERE org_id = $1", [orgId]);
     expect(wh.rowCount).toBe(1);
     const perms = await su.query(
-      "SELECT rp.permission FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.org_id = $1 AND rp.permission IN ('inventory.view', 'reports.view', 'pos.sell', 'payroll.approve')",
+      "SELECT rp.permission FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.org_id = $1 AND rp.permission IN ('inventory.view', 'reports.view', 'pos.sell', 'payroll.approve', 'ops.view', 'ops.manage')",
       [orgId],
     );
-    expect(perms.rowCount).toBe(4);
+    expect(perms.rowCount).toBe(6);
   });
 });

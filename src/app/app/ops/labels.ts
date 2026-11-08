@@ -1,0 +1,9 @@
+export const PRIORITY: Record<string, string> = { low: "عادية جدًا", normal: "عادية", high: "مهمة", urgent: "عاجلة" };
+export const TASK_STATUS: Record<string, string> = { todo: "لسه", in_progress: "شغالين فيها", done: "خلصت", cancelled: "اتلغت" };
+export const CATEGORY: Record<string, string> = { operational: "تشغيلية", safety: "سلامة", security: "أمن" };
+export const SEVERITY: Record<string, string> = { low: "بسيطة", medium: "متوسطة", high: "كبيرة", critical: "خطيرة" };
+export const INCIDENT_STATUS: Record<string, string> = { open: "مفتوحة", investigating: "بنحقق فيها", resolved: "اتحلت" };
+export const WO_STATUS: Record<string, string> = { open: "مفتوح", in_progress: "شغالين فيه", done: "خلص", cancelled: "اتلغى" };
+export const PART_STATUS: Record<string, string> = { requested: "متطلبة", issued: "اتصرفت", cancelled: "اتلغت" };
+export const FREQUENCY: Record<string, string> = { daily: "كل يوم", weekly: "كل أسبوع", monthly: "كل شهر" };
+export const WEEKDAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];

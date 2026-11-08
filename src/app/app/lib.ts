@@ -91,12 +91,20 @@ export function errorMessage(e: unknown): string {
         return "البيانات دي مرفوضة من قواعد الحسابات.";
       case "duplicate": return "ده متسجّل قبل كده.";
       case "payroll_exists": return "الشهر ده عليه كشف رواتب بالفعل.";
+      case "assignee_branch": return "الشخص ده مش بيشتغل في الفرع ده.";
+      case "note_required": return "المهمة دي حساسة، اكتب عملت إيه قبل ما تقفلها.";
+      case "incomplete": return "فيه بنود في الفحص لسه مااتجاوبتش. المدير بس يقدر يقفله بسبب.";
+      case "parts_waiting": return "فيه قطع غيار متطلبة لسه ماتصرفتش من المخزن.";
+      case "resolution_required": return "اكتب الحادثة اتحلت إزاي.";
       case "invalid":
         if (e.message.includes("more than what is due")) return "المبلغ أكبر من المتبقي على الفاتورة.";
         if (e.message.includes("still due on this line")) return "الكمية أكبر من اللي لسه ماتستلمش.";
         if (e.message.includes("deductions are more than the pay")) return "الخصومات أكبر من المرتب لموظف في الكشف.";
         if (e.message.includes("must be a multiple of")) return "الكمية لازم تكون مضاعفات حجم الدفعة في الوصفة.";
         if (e.message.includes("future month")) return "مينفعش تقيّد إهلاك لشهر لسه ماجاش.";
+        if (e.message.includes("pick the day of the week")) return "اختار يوم الأسبوع.";
+        if (e.message.includes("pick the day of the month")) return "اختار يوم الشهر.";
+        if (e.message.includes("current checklist version")) return "استخدم آخر نسخة من قائمة الفحص.";
         if (e.message.includes("cost of the units found")) return "اكتب تكلفة الوحدة، لأن المخزن كان فاضي من الصنف ده.";
         return e.message.match(/[؀-ۿ]/) ? e.message : "راجع البيانات اللي كتبتها.";
       default: return "حصلت مشكلة، جرّب تاني.";

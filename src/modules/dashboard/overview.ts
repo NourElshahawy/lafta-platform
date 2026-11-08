@@ -1,6 +1,7 @@
 // Company dashboard pieces beyond today's numbers (DASHB-02, DASHB-04):
 // things that need attention, and a comparison across branches. Each alert
 // links to the system that owns it; reading an alert changes nothing.
+import { opsSummary } from "@/modules/operations/service";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchesFor, can } from "@/server/kernel/access";
 import { toMinor } from "@/server/kernel/money";
@@ -55,6 +56,15 @@ export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
   if (ctx.access.grants.has("purchase.approve")) {
     const r = await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM purchase_orders WHERE status = 'draft'");
     if (r.rows[0]!.n > 0) alerts.push({ key: "po", textAr: "أوامر شراء مستنية اعتمادك", count: r.rows[0]!.n, href: "/app/erp/purchases", tone: "info" });
+  }
+  if (ctx.access.grants.has("ops.view")) {
+    const o = await opsSummary(tx, ctx);
+    if (o.seriousIncidents > 0) alerts.push({ key: "incidents", textAr: "حوادث كبيرة لسه مفتوحة", count: o.seriousIncidents, href: "/app/ops/incidents", tone: "critical" });
+    if (o.overdueTasks > 0) alerts.push({ key: "ops_overdue", textAr: "مهام تشغيل متأخرة", count: o.overdueTasks, href: "/app/ops", tone: "warning" });
+    if (o.failedInspections > 0) alerts.push({ key: "inspections", textAr: "فحوصات ماعدتش آخر 7 أيام", count: o.failedInspections, href: "/app/ops/inspections", tone: "warning" });
+    if (o.partsWaiting > 0 && ctx.access.grants.has("inventory.manage")) {
+      alerts.push({ key: "parts", textAr: "قطع غيار مستنية تتصرف من المخزن", count: o.partsWaiting, href: "/app/ops/maintenance", tone: "info" });
+    }
   }
   return alerts;
 }
