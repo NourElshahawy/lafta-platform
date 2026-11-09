@@ -506,7 +506,7 @@ async function main() {
     expected: "A branch manager sees only their own branch",
     actual: `Stock list shows branch B: ${mgrSeesB ? "YES" : "no"}. Cashier registers list shows branch B: ${cashierSeesB ? "YES" : "no"}. Sales order list shows branch B's order ${soB.number}: ${mgrSeesBSo ? "YES" : "no"}. Purchase order list shows branch B's order ${poB.number}: ${mgrSeesBPo ? "YES" : "no"} (supplier bills use the same unfiltered query). Acting on them is refused (E-05); only reading leaks.`,
     status: !mgrSeesB && !mgrSeesBSo && !mgrSeesBPo && !cashierSeesB ? "PASS" : "FAIL", kind: mgrSeesBSo || mgrSeesBPo ? "bug" : null,
-    decision: "Stock and cashier lists are filtered by branch; sales and purchase lists are not. Confirm that branch staff should see only their branch (the access code says lists are filtered).",
+    decision: mgrSeesBSo || mgrSeesBPo ? "Sales or purchase lists show another branch." : null,
     tables: ["sales_orders", "purchase_orders", "vendor_bills"], files: ["src/modules/sales/service.ts (listSalesOrders)", "src/modules/purchasing/service.ts (listPurchaseOrders, listBills)"], evidence: { mgrSeesB, cashierSeesB, mgrSeesBSo, mgrSeesBPo },
   });
 
