@@ -3,11 +3,12 @@
 import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { requirePermission } from "@/server/kernel/access";
+import { can, requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
-import { AppError, invalid, notFound } from "@/server/kernel/errors";
+import { AppError, forbidden, invalid, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
 import { localDate } from "@/server/kernel/time";
+import { docParties, type DocLine, type DocSnapshot, type DocumentView } from "@/server/kernel/document";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
 
 async function orgSettings(tx: Tx): Promise<{ timezone: string; currency: string }> {
@@ -67,10 +68,14 @@ export async function issueInvoiceForBooking(tx: Tx, ctx: Ctx, bookingId: string
   const tax = taxOf(subtotal, booking.tax_bp);
   const total = subtotal + tax;
 
+  const snapshot = await invoiceSnapshot(tx, {
+    number, issueDate, branchId: booking.branch_id, customerId: booking.customer_id, source: null,
+    lines: [{ description: booking.service, sku: null, unit: null, qty: 1, unitPrice: subtotal, discount: 0, taxBp: booking.tax_bp, tax, total }],
+  });
   const inv = await tx.query<{ id: string }>(
-    `INSERT INTO invoices (org_id, branch_id, number, year, seq, customer_id, booking_id, issue_date, currency, subtotal, tax, total, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
-    [ctx.orgId, booking.branch_id, number, year, seq, booking.customer_id, bookingId, issueDate, currency, subtotal, tax, total, ctx.userId],
+    `INSERT INTO invoices (org_id, branch_id, number, year, seq, customer_id, booking_id, issue_date, currency, subtotal, tax, total, created_by, snapshot)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+    [ctx.orgId, booking.branch_id, number, year, seq, booking.customer_id, bookingId, issueDate, currency, subtotal, tax, total, ctx.userId, JSON.stringify(snapshot)],
   );
   const invoiceId = inv.rows[0]!.id;
   await tx.query(
@@ -106,6 +111,8 @@ export async function issueInvoiceForBooking(tx: Tx, ctx: Ctx, bookingId: string
 
 export interface InvoiceLineInput {
   description: string;
+  sku?: string | null;
+  unit?: string | null;
   quantity: number;
   unitPrice: number;
   taxBp: number;
@@ -139,10 +146,17 @@ export async function issueInvoiceForSalesOrder(
   const tax = priced.reduce((s, l) => s + l.tax, 0);
   const total = subtotal + tax;
 
+  const snapshot = await invoiceSnapshot(tx, {
+    number, issueDate, branchId: so.branchId, customerId: so.customerId, source: so.orderNumber,
+    lines: priced.map((l) => ({
+      description: l.description, sku: l.sku ?? null, unit: l.unit ?? null, qty: l.quantity, unitPrice: l.unitPrice, discount: 0,
+      taxBp: l.taxBp, tax: l.tax, total: l.sub + l.tax,
+    })),
+  });
   const inv = await tx.query<{ id: string }>(
-    `INSERT INTO invoices (org_id, branch_id, number, year, seq, customer_id, sales_order_id, issue_date, currency, subtotal, tax, total, status, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CASE WHEN $12::bigint = 0 THEN 'paid' ELSE 'issued' END, $13) RETURNING id`,
-    [ctx.orgId, so.branchId, number, year, seq, so.customerId, so.salesOrderId, issueDate, currency, subtotal, tax, total, ctx.userId],
+    `INSERT INTO invoices (org_id, branch_id, number, year, seq, customer_id, sales_order_id, issue_date, currency, subtotal, tax, total, status, created_by, snapshot)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CASE WHEN $12::bigint = 0 THEN 'paid' ELSE 'issued' END, $13, $14) RETURNING id`,
+    [ctx.orgId, so.branchId, number, year, seq, so.customerId, so.salesOrderId, issueDate, currency, subtotal, tax, total, ctx.userId, JSON.stringify(snapshot)],
   );
   const invoiceId = inv.rows[0]!.id;
   for (const l of priced) {
@@ -163,6 +177,76 @@ export async function issueInvoiceForSalesOrder(
   }
   await audit(tx, ctx, "invoice.issue", "invoice", invoiceId, { number, total, salesOrderId: so.salesOrderId });
   return getInvoice(tx, invoiceId);
+}
+
+async function invoiceSnapshot(
+  tx: Tx,
+  d: { number: string; issueDate: string; branchId: string; customerId: string; source: string | null; lines: DocLine[] },
+): Promise<DocSnapshot> {
+  const now = (await tx.query<{ t: Date }>("SELECT now() AS t")).rows[0]!.t;
+  const subtotal = d.lines.reduce((a, l) => a + l.qty * l.unitPrice, 0);
+  const tax = d.lines.reduce((a, l) => a + l.tax, 0);
+  return {
+    version: 1, kind: "invoice", number: d.number, issuedAt: now.toISOString(), date: d.issueDate,
+    ...(await docParties(tx, d.branchId, d.customerId)),
+    method: null, source: d.source, lines: d.lines, subtotal, discount: 0, tax, total: subtotal + tax,
+  };
+}
+
+export interface InvoiceDocument extends DocumentView {
+  /** Live state, not part of the printed copy: what was paid so far and how. */
+  paid: number;
+  status: "issued" | "paid";
+  payments: { amount: number; method: string; receivedAt: string }[];
+}
+
+/** May this person open invoices of this branch. */
+function canSeeBranchInvoices(ctx: Ctx, branchId: string): boolean {
+  return (["invoice.issue", "payment.collect", "sales.manage", "journal.view", "reports.view"] as const).some((p) => can(ctx.access, p, branchId));
+}
+
+/**
+ * An invoice as it was issued, for its view and print page. Invoices issued
+ * before fixed copies were kept are rebuilt from their own lines and today's
+ * names, and say so.
+ */
+export async function getInvoiceDocument(tx: Tx, ctx: Ctx, invoiceId: string): Promise<InvoiceDocument> {
+  if (!z.uuid().safeParse(invoiceId).success) throw notFound("invoice");
+  const r = await tx.query<{ id: string; branch_id: string; customer_id: string; number: string; issue_date: string; created_at: Date; subtotal: string; tax: string; total: string; paid: string; status: "issued" | "paid"; snapshot: DocSnapshot | null }>(
+    `SELECT id, branch_id, customer_id, number, to_char(issue_date, 'YYYY-MM-DD') AS issue_date, created_at, subtotal, tax, total, paid, status, snapshot
+       FROM invoices WHERE id = $1`,
+    [invoiceId],
+  );
+  const i = r.rows[0];
+  if (!i) throw notFound("invoice");
+  if (!canSeeBranchInvoices(ctx, i.branch_id)) throw forbidden("invoice.issue");
+  const pays = await tx.query<{ amount: string; method: string; received_at: Date }>(
+    "SELECT amount, method, received_at FROM payments WHERE invoice_id = $1 ORDER BY received_at",
+    [invoiceId],
+  );
+  const live = {
+    paid: toMinor(i.paid), status: i.status,
+    payments: pays.rows.map((p) => ({ amount: toMinor(p.amount), method: p.method, receivedAt: p.received_at.toISOString() })),
+  };
+  if (i.snapshot) return { id: i.id, snapshot: i.snapshot, rebuilt: false, ...live };
+
+  const ls = await tx.query<{ description: string; quantity: number; unit_price: string; tax_bp: number; subtotal: string; tax: string }>(
+    "SELECT description, quantity, unit_price, tax_bp, subtotal, tax FROM invoice_lines WHERE invoice_id = $1 ORDER BY id",
+    [invoiceId],
+  );
+  const parties = await docParties(tx, i.branch_id, i.customer_id);
+  return {
+    id: i.id, rebuilt: true, ...live,
+    snapshot: {
+      version: 1, kind: "invoice", number: i.number, issuedAt: i.created_at.toISOString(), date: i.issue_date, ...parties,
+      method: null, source: null,
+      lines: ls.rows.map((l) => ({
+        description: l.description, sku: null, unit: null, qty: l.quantity, unitPrice: toMinor(l.unit_price), discount: 0,
+        taxBp: l.tax_bp, tax: toMinor(l.tax), total: toMinor(l.subtotal) + toMinor(l.tax),
+      })),
+      subtotal: toMinor(i.subtotal), discount: 0, tax: toMinor(i.tax), total: toMinor(i.total),
+    },
+  };
 }
 
 export async function getInvoice(tx: Tx, invoiceId: string): Promise<InvoiceView> {

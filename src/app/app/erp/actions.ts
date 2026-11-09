@@ -4,7 +4,7 @@
 // withOrg(), then back to the page with a short Arabic message.
 import { redirect } from "next/navigation";
 import { withOrg, type Ctx, type Tx } from "@/server/kernel/db";
-import { countStock, createItem, createWarehouse, transferStock } from "@/modules/inventory/service";
+import { changeItemPrice, countStock, createItem, createWarehouse, transferStock } from "@/modules/inventory/service";
 import {
   approvePurchaseOrder, cancelPurchaseOrder, createPurchaseOrder, createSupplier, createVendorBill, paySupplier, receivePurchaseOrder,
 } from "@/modules/purchasing/service";
@@ -38,6 +38,13 @@ export async function addItemAction(f: FormData) {
       taxBp: Math.round(Number(text(f, "taxPercent") || "14") * 100),
       reorderLevel: formQty(f, "reorderLevel", { allowZero: true, label: "حد إعادة الطلب" }),
     }),
+  );
+}
+
+export async function changePriceAction(f: FormData) {
+  const itemId = text(f, "itemId");
+  await run(`/app/erp/items/${encodeURIComponent(itemId)}`, "اتغيّر السعر. البيع الجديد بس هيتحسب بيه، والفواتير القديمة زي ما هي.", (tx, ctx) =>
+    changeItemPrice(tx, ctx, { itemId, newPrice: poundsToPiasters(f.get("newPrice")), reason: text(f, "reason") }),
   );
 }
 

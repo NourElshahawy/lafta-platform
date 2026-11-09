@@ -34,8 +34,63 @@ export async function createItem(tx: Tx, ctx: Ctx, input: z.input<typeof itemSch
     [ctx.orgId, d.sku, d.name, d.unit, d.kind, d.salePrice, d.taxBp, d.reorderLevel],
   );
   const id = r.rows[0]!.id;
+  await tx.query(
+    "INSERT INTO item_price_changes (org_id, item_id, old_price, new_price, reason, changed_by) VALUES ($1, $2, NULL, $3, $4, $5)",
+    [ctx.orgId, id, d.salePrice, "سعر الصنف أول ما اتضاف", ctx.userId],
+  );
   await audit(tx, ctx, "item.create", "item", id, { name: d.name });
   return id;
+}
+
+// ----------------------------------------------------------------- prices --
+// An item has one sale price for the whole company. Changing it needs
+// price.manage (owner and admin by default) and a reason, and is kept in the
+// item's price history. The new price applies to new sales and quotes only:
+// every sale, quote and invoice already made keeps the price written on it.
+// Prices per branch, scheduled prices and who else may change prices are open
+// decisions; until then only this single company-wide price exists.
+
+export const priceChangeSchema = z.object({
+  itemId: z.uuid(),
+  newPrice: z.number().int().nonnegative(),
+  reason: z.string().trim().max(300),
+});
+
+export async function changeItemPrice(
+  tx: Tx, ctx: Ctx, input: z.input<typeof priceChangeSchema>,
+): Promise<{ oldPrice: number; newPrice: number }> {
+  // Company-wide, because the price is the same in every branch.
+  requirePermission(ctx.access, "price.manage");
+  const d = priceChangeSchema.parse(input);
+  if (d.reason.length < 3) throw new AppError(400, "price_reason", "write why the price changed");
+  const r = await tx.query<{ sale_price: string }>("SELECT sale_price FROM items WHERE id = $1 AND is_active FOR UPDATE", [d.itemId]);
+  if (!r.rows[0]) throw notFound("item");
+  const oldPrice = toMinor(r.rows[0].sale_price);
+  if (oldPrice === d.newPrice) throw new AppError(409, "same_price", "this is already the item's price");
+  await tx.query("UPDATE items SET sale_price = $2 WHERE id = $1", [d.itemId, d.newPrice]);
+  await tx.query(
+    "INSERT INTO item_price_changes (org_id, item_id, old_price, new_price, reason, changed_by) VALUES ($1, $2, $3, $4, $5, $6)",
+    [ctx.orgId, d.itemId, oldPrice, d.newPrice, d.reason, ctx.userId],
+  );
+  await audit(tx, ctx, "item.price_change", "item", d.itemId, { oldPrice, newPrice: d.newPrice, reason: d.reason });
+  return { oldPrice, newPrice: d.newPrice };
+}
+
+export interface PriceChangeView { oldPrice: number | null; newPrice: number; reason: string; changedBy: string; changedAt: string }
+
+export async function itemPriceHistory(tx: Tx, ctx: Ctx, itemId: string): Promise<PriceChangeView[]> {
+  requireInAnyBranch(ctx.access, "inventory.view");
+  if (!z.uuid().safeParse(itemId).success) throw notFound("item");
+  const r = await tx.query<{ old_price: string | null; new_price: string; reason: string; name: string; changed_at: Date }>(
+    `SELECT h.old_price, h.new_price, h.reason, u.name, h.changed_at
+       FROM item_price_changes h JOIN users u ON u.id = h.changed_by
+      WHERE h.item_id = $1 ORDER BY h.changed_at DESC, h.id`,
+    [itemId],
+  );
+  return r.rows.map((h) => ({
+    oldPrice: h.old_price === null ? null : toMinor(h.old_price), newPrice: toMinor(h.new_price), reason: h.reason,
+    changedBy: h.name, changedAt: h.changed_at.toISOString(),
+  }));
 }
 
 export interface ItemView {

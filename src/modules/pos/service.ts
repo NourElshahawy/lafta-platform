@@ -7,12 +7,14 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { branchesFor, requirePermission } from "@/server/kernel/access";
+import { branchesFor, can, requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
-import { AppError, invalid, notFound } from "@/server/kernel/errors";
+import { AppError, forbidden, invalid, notFound } from "@/server/kernel/errors";
+import { localDate } from "@/server/kernel/time";
 import { taxOf, toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
+import { docParties, type DocSnapshot, type DocumentView } from "@/server/kernel/document";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
 import { isStockItem, stockOut, warehouseBranch } from "@/modules/inventory/service";
 
@@ -147,7 +149,9 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
   const ref = { kind: "pos" as const, refType: "pos_sale", refId: saleId };
   const lines = [];
   for (const l of d.lines) {
-    const it = await tx.query<{ sale_price: string; tax_bp: number }>("SELECT sale_price, tax_bp FROM items WHERE id = $1 AND is_active", [l.itemId]);
+    const it = await tx.query<{ sale_price: string; tax_bp: number; name: string; sku: string | null; unit: string }>(
+      "SELECT sale_price, tax_bp, name, sku, unit FROM items WHERE id = $1 AND is_active", [l.itemId],
+    );
     if (!it.rows[0]) throw notFound("item");
     const listPrice = toMinor(it.rows[0].sale_price);
     const unitPrice = l.unitPrice ?? listPrice;
@@ -161,7 +165,7 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
     const cost = (await isStockItem(tx, l.itemId))
       ? await stockOut(tx, ctx, l.itemId, s.register.warehouse_id, l.qty, ref)
       : 0;
-    lines.push({ ...l, unitPrice, listPrice, gross, tax, taxBp: it.rows[0].tax_bp, cost });
+    lines.push({ ...l, unitPrice, listPrice, gross, tax, taxBp: it.rows[0].tax_bp, cost, name: it.rows[0].name, sku: it.rows[0].sku, unit: it.rows[0].unit });
   }
   const subtotal = lines.reduce((a, l) => a + l.gross, 0);
   const discount = lines.reduce((a, l) => a + l.discount, 0);
@@ -171,10 +175,23 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
 
   const today = await orgToday(tx);
   const number = await nextNumber(tx, ctx.orgId, "POS", today);
+  // The receipt as printed now; later changes to names or prices do not touch it.
+  const now = (await tx.query<{ t: Date }>("SELECT now() AS t")).rows[0]!.t;
+  const cashier = await tx.query<{ name: string }>("SELECT name FROM users WHERE id = $1", [ctx.userId]);
+  const snapshot: DocSnapshot = {
+    version: 1, kind: "pos_receipt", number, issuedAt: now.toISOString(), date: today,
+    ...(await docParties(tx, s.register.branch_id, d.customerId)),
+    register: s.register.name, cashier: cashier.rows[0]?.name ?? "", method: d.method, source: null,
+    lines: lines.map((l) => ({
+      description: l.name, sku: l.sku, unit: l.unit, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount,
+      taxBp: l.taxBp, tax: l.tax, total: l.gross - l.discount + l.tax,
+    })),
+    subtotal, discount, tax, total,
+  };
   await tx.query(
-    `INSERT INTO pos_sales (id, org_id, session_id, number, customer_id, method, subtotal, discount, tax, total, cost, idempotency_key, created_by, request_hash)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-    [saleId, ctx.orgId, d.sessionId, number, d.customerId, d.method, subtotal, discount, tax, total, cost, d.idempotencyKey ?? null, ctx.userId, d.idempotencyKey ? hash : null],
+    `INSERT INTO pos_sales (id, org_id, session_id, number, customer_id, method, subtotal, discount, tax, total, cost, idempotency_key, created_by, request_hash, snapshot)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+    [saleId, ctx.orgId, d.sessionId, number, d.customerId, d.method, subtotal, discount, tax, total, cost, d.idempotencyKey ?? null, ctx.userId, d.idempotencyKey ? hash : null, JSON.stringify(snapshot)],
   );
   for (const l of lines) {
     await tx.query(
@@ -261,5 +278,81 @@ export async function recentClosedSessions(tx: Tx, ctx: Ctx): Promise<ClosedSess
   return r.rows.map((s) => ({
     id: s.id, registerName: s.name, openedAt: s.opened_at.toISOString(), closedAt: s.closed_at.toISOString(),
     expected: toMinor(s.expected_cash), counted: toMinor(s.counted_cash), difference: toMinor(s.counted_cash) - toMinor(s.expected_cash),
+  }));
+}
+
+// ---------------------------------------------------------------- receipts --
+
+/** May this person open receipts of this branch: the cashier, the manager, or whoever reads its books. */
+function canSeeBranchSales(ctx: Ctx, branchId: string): boolean {
+  return (["pos.sell", "pos.manage", "reports.view", "journal.view"] as const).some((p) => can(ctx.access, p, branchId));
+}
+
+/**
+ * A cashier receipt as it was printed. Sales made before fixed copies were
+ * kept are rebuilt from the sale's own amounts with today's names, and say so.
+ */
+export async function getReceipt(tx: Tx, ctx: Ctx, saleId: string): Promise<DocumentView> {
+  if (!z.uuid().safeParse(saleId).success) throw notFound("sale");
+  const r = await tx.query<{ id: string; branch_id: string; snapshot: DocSnapshot | null }>(
+    `SELECT p.id, g.branch_id, p.snapshot
+       FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id JOIN pos_registers g ON g.id = s.register_id
+      WHERE p.id = $1`,
+    [saleId],
+  );
+  const sale = r.rows[0];
+  if (!sale) throw notFound("sale");
+  if (!canSeeBranchSales(ctx, sale.branch_id)) throw forbidden("pos.sell");
+  if (sale.snapshot) return { id: sale.id, snapshot: sale.snapshot, rebuilt: false };
+
+  const h = await tx.query<{ number: string; created_at: Date; customer_id: string | null; method: string; subtotal: string; discount: string; tax: string; total: string; register: string; cashier: string }>(
+    `SELECT p.number, p.created_at, p.customer_id, p.method, p.subtotal, p.discount, p.tax, p.total, g.name AS register, u.name AS cashier
+       FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id JOIN pos_registers g ON g.id = s.register_id
+       JOIN users u ON u.id = p.created_by WHERE p.id = $1`,
+    [saleId],
+  );
+  const p = h.rows[0]!;
+  const ls = await tx.query<{ name: string; sku: string | null; unit: string; qty: number; unit_price: string; discount: string; tax_bp: number; tax: string }>(
+    `SELECT i.name, i.sku, i.unit, l.qty, l.unit_price, l.discount, l.tax_bp, l.tax
+       FROM pos_sale_lines l JOIN items i ON i.id = l.item_id WHERE l.sale_id = $1 ORDER BY l.id`,
+    [saleId],
+  );
+  const parties = await docParties(tx, sale.branch_id, p.customer_id);
+  return {
+    id: sale.id,
+    rebuilt: true,
+    snapshot: {
+      version: 1, kind: "pos_receipt", number: p.number, issuedAt: p.created_at.toISOString(),
+      date: localDate(p.created_at, parties.timezone), ...parties,
+      register: p.register, cashier: p.cashier, method: p.method, source: null,
+      lines: ls.rows.map((l) => {
+        const gross = l.qty * toMinor(l.unit_price);
+        return {
+          description: l.name, sku: l.sku, unit: l.unit, qty: l.qty, unitPrice: toMinor(l.unit_price), discount: toMinor(l.discount),
+          taxBp: l.tax_bp, tax: toMinor(l.tax), total: gross - toMinor(l.discount) + toMinor(l.tax),
+        };
+      }),
+      subtotal: toMinor(p.subtotal), discount: toMinor(p.discount), tax: toMinor(p.tax), total: toMinor(p.total),
+    },
+  };
+}
+
+export interface RecentSaleView { id: string; number: string; registerName: string; createdAt: string; method: string; total: number; customerName: string | null }
+
+/** The latest cashier sales in the branches this person sells in or manages. */
+export async function recentSales(tx: Tx, ctx: Ctx, limit = 20): Promise<RecentSaleView[]> {
+  const scope = branchesFor(ctx.access, "pos.sell");
+  if (scope !== "*" && scope.length === 0) return [];
+  const r = await tx.query<{ id: string; number: string; register: string; created_at: Date; method: string; total: string; customer: string | null }>(
+    `SELECT p.id, p.number, g.name AS register, p.created_at, p.method, p.total, c.name AS customer
+       FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id JOIN pos_registers g ON g.id = s.register_id
+       LEFT JOIN customers c ON c.id = p.customer_id
+      WHERE ($1::uuid[] IS NULL OR g.branch_id = ANY($1))
+      ORDER BY p.created_at DESC, p.number DESC LIMIT $2`,
+    [scope === "*" ? null : scope, limit],
+  );
+  return r.rows.map((p) => ({
+    id: p.id, number: p.number, registerName: p.register, createdAt: p.created_at.toISOString(), method: p.method,
+    total: toMinor(p.total), customerName: p.customer,
   }));
 }

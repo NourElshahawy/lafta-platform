@@ -1,0 +1,60 @@
+// One printable page for a cashier receipt or a customer invoice, drawn from
+// the copy kept when the document was issued.
+import type { DocSnapshot } from "@/server/kernel/document";
+import { count, money } from "../lib";
+
+const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل" };
+
+const qty = (n: number) => (Number.isInteger(n) ? count(n) : new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 3 }).format(n));
+const percent = (bp: number) => `${new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 2 }).format(bp / 100)}٪`;
+
+export function DocumentSheet({ doc, rebuilt, children }: { doc: DocSnapshot; rebuilt: boolean; children?: React.ReactNode }) {
+  const when = new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeStyle: "short", timeZone: doc.timezone }).format(new Date(doc.issuedAt));
+  return (
+    <article className="doc-sheet">
+      <header className="doc-head">
+        <div>
+          <h2>{doc.company.name}</h2>
+          <p>{doc.branch.name}{doc.branch.address ? ` · ${doc.branch.address}` : ""}</p>
+        </div>
+        <div className="doc-meta">
+          <strong>{doc.kind === "pos_receipt" ? "إيصال بيع" : "فاتورة"}</strong>
+          <p>رقم <bdi dir="ltr">{doc.number}</bdi></p>
+          <p>{when}</p>
+        </div>
+      </header>
+      <dl className="doc-parties">
+        {doc.customer && <><dt>العميل</dt><dd>{doc.customer.name}{doc.customer.phone ? <> · <bdi dir="ltr">{doc.customer.phone}</bdi></> : null}</dd></>}
+        {doc.register && <><dt>الكاشير</dt><dd>{doc.register}{doc.cashier ? ` · ${doc.cashier}` : ""}</dd></>}
+        {doc.source && <><dt>عن</dt><dd>أمر بيع <bdi dir="ltr">{doc.source}</bdi></dd></>}
+        <dt>طريقة الدفع</dt><dd>{doc.method ? METHOD[doc.method] ?? doc.method : "آجل (على حساب العميل)"}</dd>
+      </dl>
+      <table className="table doc-lines">
+        <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th></tr></thead>
+        <tbody>
+          {doc.lines.map((l, i) => (
+            <tr key={i}>
+              <td>{l.description}{l.sku ? <span className="muted small"> · <bdi dir="ltr">{l.sku}</bdi></span> : null}</td>
+              <td>{qty(l.qty)}{l.unit ? ` ${l.unit}` : ""}</td>
+              <td>{money(l.unitPrice)}</td>
+              <td>{l.discount ? money(l.discount) : "-"}</td>
+              <td>{money(l.tax)} <span className="muted small">({percent(l.taxBp)})</span></td>
+              <td>{money(l.total)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <dl className="doc-totals">
+        <dt>قبل الضريبة</dt><dd>{money(doc.subtotal)}</dd>
+        {doc.discount > 0 && <><dt>الخصم</dt><dd>- {money(doc.discount)}</dd></>}
+        <dt>الضريبة</dt><dd>{money(doc.tax)}</dd>
+        <dt><strong>الإجمالي</strong></dt><dd><strong>{money(doc.total)}</strong></dd>
+      </dl>
+      {children}
+      <p className="doc-note small">مستند داخلي من نظام لفتة للشركة، وليس فاتورة ضريبية إلكترونية رسمية.</p>
+      {rebuilt && (
+        <p className="doc-note small">المستند ده اتعمل قبل ما لفتة تحفظ نسخة ثابتة من كل مستند. الكميات والأسعار والمبالغ من المستند الأصلي، والأسماء معروضة زي ما هي دلوقتي.</p>
+      )}
+    </article>
+  );
+}

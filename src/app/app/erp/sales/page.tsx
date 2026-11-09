@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { withOrg } from "@/server/kernel/db";
 import { listItems, listWarehouses } from "@/modules/inventory/service";
@@ -51,7 +52,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                     <form action={soStepAction}><input type="hidden" name="soId" value={so.id} /><input type="hidden" name="step" value="cancel" /><button className="secondary">إلغاء</button></form>
                   )}
                   {so.invoice && (
-                    <span className="small">فاتورة <bdi dir="ltr">{so.invoice.number}</bdi> · {due > 0 ? `متبقي ${money(due)}` : "اتدفعت"}</span>
+                    <span className="small">فاتورة <Link href={`/app/erp/invoices/${so.invoice.id}`}><bdi dir="ltr">{so.invoice.number}</bdi></Link> · {due > 0 ? `متبقي ${money(due)}` : "اتدفعت"}</span>
                   )}
                   {so.invoice && due > 0 && (
                     <form action={collectSaleAction} className="pay">
