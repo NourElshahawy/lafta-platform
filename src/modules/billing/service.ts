@@ -204,8 +204,11 @@ export interface InvoiceDocument extends DocumentView {
 }
 
 /** May this person open invoices of this branch. */
+/** Who may read the invoices of a branch (also used by search). */
+export const INVOICE_READ_PERMISSIONS = ["invoice.issue", "payment.collect", "sales.manage", "journal.view", "reports.view"] as const;
+
 function canSeeBranchInvoices(ctx: Ctx, branchId: string): boolean {
-  return (["invoice.issue", "payment.collect", "sales.manage", "journal.view", "reports.view"] as const).some((p) => can(ctx.access, p, branchId));
+  return INVOICE_READ_PERMISSIONS.some((p) => can(ctx.access, p, branchId));
 }
 
 /**

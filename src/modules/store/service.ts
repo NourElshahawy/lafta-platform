@@ -24,6 +24,7 @@ import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
+import { productEnabled } from "@/modules/products/activation";
 import { isStockItem, release, reserveForOrg, warehouseBranch } from "@/modules/inventory/service";
 import { cancelSalesOrder, confirmSalesOrder, createQuote, deliverSalesOrder, invoiceSalesOrder } from "@/modules/sales/service";
 import { recordPayment } from "@/modules/billing/service";
@@ -191,6 +192,7 @@ export async function openPublicStore(tx: Tx, enterOrg: (orgId: string) => Promi
   const dir = await tx.query<{ org_id: string }>("SELECT org_id FROM store_directory WHERE slug = $1 AND is_published", [slug.toLowerCase()]);
   if (!dir.rows[0]) return null;
   await enterOrg(dir.rows[0].org_id);
+  if (!(await productEnabled(tx, "store"))) return null;
   const s = await readStore(tx);
   if (!s || !s.isPublished) return null;
   const o = await tx.query<{ currency: string }>("SELECT currency FROM organizations WHERE id = app_current_org()");

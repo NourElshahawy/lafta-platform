@@ -7,6 +7,7 @@ import { withNewOrg, withOrg } from "@/server/kernel/db";
 import { inviteMember, resendInvitation, revokeInvitation } from "@/modules/identity/accounts";
 import { createBranch, createOrganization, newOrgId, setActivities, setMemberStatus, type Activity } from "@/modules/orgs/service";
 import { addException, removeException } from "@/modules/orgs/exceptions";
+import { setProductEnabled } from "@/modules/products/activation";
 import { activateBranch, assignBranch, deactivateBranch, isBranchProduct, unassignBranch } from "@/modules/products/branches";
 import { invalid } from "@/server/kernel/errors";
 import { removeIntegration, saveWhatsApp, savePaymob, verifyIntegration, type Provider } from "@/modules/integrations/service";
@@ -183,4 +184,18 @@ export async function productBranchAction(f: FormData) {
     else if (op === "unassign") await unassignBranch(tx, ctx, product, branchId);
     else throw invalid("unknown step");
   });
+}
+
+/** Switches one product on or off for the company (org.manage; data is kept). */
+export async function productSwitchAction(f: FormData) {
+  const { user, org } = await requireSession();
+  const enabled = text(f, "enabled") === "1";
+  const go = (kind: "ok" | "error", msg: string) => `/app/settings/systems?${kind}=${encodeURIComponent(msg)}`;
+  let target = go("ok", enabled ? "المنتج اتفعّل." : "المنتج اتقفل. بياناته محفوظة.");
+  try {
+    await withOrg(user.id, org.id, (tx, ctx) => setProductEnabled(tx, ctx, { product: text(f, "product") as never, enabled }));
+  } catch (e) {
+    target = go("error", errorMessage(e));
+  }
+  redirect(target);
 }

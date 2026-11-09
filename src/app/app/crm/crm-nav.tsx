@@ -1,11 +1,5 @@
-import Link from "next/link";
 
+/** The workspace tabs (shell/workspace.tsx) replaced this list; kept so pages need no change. */
 export function CrmNav() {
-  return (
-    <nav className="subnav" aria-label="CRM">
-      <Link href="/app/crm">الفرص والعملاء المحتملين</Link>
-      <Link href="/app/crm/customers">العملاء</Link>
-      <Link href="/app/crm/tickets">الدعم</Link>
-    </nav>
-  );
+  return null;
 }

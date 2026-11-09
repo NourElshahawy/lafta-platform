@@ -154,6 +154,15 @@ Code checks permissions such as `invoice.issue`, never role names. A role can be
 
 A Postgres exclusion constraint refuses two live bookings for the same provider that overlap in time, even when the requests arrive together.
 
+## The app frame (UX prototype, not final)
+
+- **Company dashboard** (`/app`): today's numbers for the branches the member may see (or the branch they chose), what needs attention, branches this month, and one tile per product with how complete it is. A member without company numbers (a cashier) gets their quick actions instead.
+- **Product workspaces**: each product (`/app/bookings`, `/app/crm`, `/app/erp`, `/app/ops`, `/app/store`, `/app/website`, `/app/marketplace`, `/app/analytics`) has one header, its maturity ("شغال" / "أول مسار متاح"), the tabs the member may open, and what is still missing. A page the member may not open, a product they have no role in, and a product the company switched off each show a clear state; the services refuse on their own too.
+- **Branch context**: the branch chooser in the menu lists only branches the member may see; the choice (cookie `lafta_branch`) is checked again on every read and cleared when switching company.
+- **Products on/off** (`/app/settings/systems`, `POST /api/orgs/:orgId/products`): owner only, audited, data kept. Off removes the product's permissions for every member and stops its public pages (store, site, portal, directory). Who may switch products and whether the plan decides it are open questions.
+- **Search** (`/app/search`, `GET /api/orgs/:orgId/search?q=`): customers, leads, items, suppliers, store orders, and invoices, sales and purchase orders and tasks only in the member's branches.
+- The menu is a convenience: every page, action and API checks permissions on the server. The LAFTA platform-owner console is not part of this app and was not built.
+
 ## API
 
 All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks cross-site requests). A write whose browser `Origin` names another site is refused with 403 `cross_site`; requests with no `Origin` (scheduled jobs) rely on the other checks. Money in piasters.

@@ -13,6 +13,8 @@ import type { Permission } from "./permissions";
 
 export interface Access {
   membershipId: string;
+  /** Products the company switched off; their permissions are already removed from grants. */
+  disabledProducts: Set<string>;
   /** permission -> "*" for the whole organization, or the set of branch ids (after denies) */
   grants: Map<string, "*" | Set<string>>;
   /** permission -> "*" denied everywhere, or the denied branch ids */
@@ -40,6 +42,13 @@ export async function accessForMembership(tx: PoolClient, membershipId: string):
   const grants: Grants = new Map();
   const denied: Grants = new Map();
   for (const r of rows.rows) add(r.effect === "deny" ? denied : grants, r.permission, r.branch_id);
+  // A product the company switched off takes its permissions away from everyone (products/activation.ts).
+  const off = await tx.query<{ product: string }>("SELECT product FROM product_directory WHERE org_id = app_current_org() AND NOT enabled");
+  const disabledProducts = new Set(off.rows.map((x) => x.product));
+  if (disabledProducts.size) {
+    const { PRODUCT_PERMISSIONS } = await import("@/modules/products/activation");
+    for (const p of disabledProducts) for (const perm of PRODUCT_PERMISSIONS[p as keyof typeof PRODUCT_PERMISSIONS] ?? []) grants.delete(perm);
+  }
   let allBranches: string[] | null = null;
   for (const [permission, d] of denied) {
     const g = grants.get(permission);
@@ -54,7 +63,7 @@ export async function accessForMembership(tx: PoolClient, membershipId: string):
     const left = grants.get(permission);
     if (left !== "*" && left && left.size === 0) grants.delete(permission);
   }
-  return { membershipId, grants, denied };
+  return { membershipId, grants, denied, disabledProducts };
 }
 
 export async function loadAccess(tx: PoolClient, userId: string): Promise<Access | null> {
