@@ -8,6 +8,7 @@ import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { SYSTEM_ROLES } from "@/server/kernel/permissions";
 import { createUser, findUserByEmail } from "@/modules/identity/service";
 import { seedChart } from "@/modules/ledger/service";
+import { assertWithinPlan, startTrial } from "@/modules/plans/service";
 
 export const newOrgSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -66,6 +67,7 @@ export async function createOrganization(
 
   await seedChart(tx, orgId);
   await tx.query("INSERT INTO warehouses (org_id, branch_id, name) VALUES ($1, $2, 'المخزن الرئيسي')", [orgId, branchId]);
+  await startTrial(tx, orgId);
   await audit(tx, { orgId, userId }, "org.create", "organization", orgId, { name: data.name });
   return { orgId, branchId };
 }
@@ -107,6 +109,7 @@ export const branchSchema = z.object({
 export async function createBranch(tx: Tx, ctx: Ctx, input: z.input<typeof branchSchema>): Promise<string> {
   requirePermission(ctx.access, "branches.manage");
   const data = branchSchema.parse(input);
+  await assertWithinPlan(tx, "branches");
   const r = await tx.query<{ id: string }>(
     "INSERT INTO branches (org_id, name, address) VALUES ($1, $2, $3) RETURNING id",
     [ctx.orgId, data.name, data.address],
@@ -146,6 +149,8 @@ export async function addMember(tx: Tx, ctx: Ctx, input: z.input<typeof addMembe
   let user = await findUserByEmail(tx, data.email);
   const isNew = !user;
   if (!user) user = await createUser(tx, { email: data.email, name: data.name, password: null });
+  const already = await tx.query("SELECT 1 FROM memberships WHERE org_id = $1 AND user_id = $2", [ctx.orgId, user.id]);
+  if (!already.rowCount) await assertWithinPlan(tx, "members");
 
   const m = await tx.query<{ id: string }>(
     `INSERT INTO memberships (org_id, user_id, status) VALUES ($1, $2, $3)

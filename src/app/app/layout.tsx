@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { LogoutButton } from "./logout-button";
-import { requireSession } from "./lib";
+import { withOrg } from "@/server/kernel/db";
+import { unreadCount } from "@/modules/notifications/service";
+import { count, requireSession } from "./lib";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, org } = await requireSession();
+  const unread = await withOrg(user.id, org.id, (tx, ctx) => unreadCount(tx, ctx));
   return (
     <main>
       <header className="topbar">
@@ -13,7 +16,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <h1>{org.name}</h1>
           <p className="muted">أهلًا {user.name}</p>
         </div>
-        <LogoutButton />
+        <div className="topbar-actions">
+          <Link href="/app/notifications" className="bell" aria-label={unread ? `الإشعارات، ${unread} جديدة` : "الإشعارات"}>
+            الإشعارات{unread > 0 && <span className="dot">{count(Math.min(unread, 99))}</span>}
+          </Link>
+          <LogoutButton />
+        </div>
       </header>
       <nav className="tabs" aria-label="أقسام">
         <Link href="/app">لوحة الشركة</Link>
@@ -27,6 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Link href="/app/marketplace">دليل لفتة</Link>
         <Link href="/app/analytics">AI والتحليلات</Link>
         <Link href="/app/setup">الخدمات والعملاء</Link>
+        <Link href="/app/settings">الإعدادات</Link>
       </nav>
       {children}
     </main>

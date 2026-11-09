@@ -1,0 +1,12 @@
+import Link from "next/link";
+
+export function SettingsNav() {
+  return (
+    <nav className="subnav" aria-label="الإعدادات">
+      <Link href="/app/settings">الإعدادات</Link>
+      <Link href="/app/settings/integrations">الربط مع خدمات تانية</Link>
+      <Link href="/app/settings/plan">باقة لفتة</Link>
+      <Link href="/app/notifications">الإشعارات</Link>
+    </nav>
+  );
+}

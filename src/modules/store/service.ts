@@ -26,6 +26,7 @@ import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { isStockItem, release, reserveForOrg, warehouseBranch } from "@/modules/inventory/service";
 import { cancelSalesOrder, confirmSalesOrder, createQuote, deliverSalesOrder, invoiceSalesOrder } from "@/modules/sales/service";
 import { recordPayment } from "@/modules/billing/service";
+import { notify } from "@/modules/notifications/service";
 
 export type OrderStatus = "placed" | "confirmed" | "shipped" | "delivered" | "cancelled";
 
@@ -288,6 +289,10 @@ export async function placeOrder(tx: Tx, input: z.input<typeof checkoutSchema>):
       [orgId, o.rows[0]!.id, l.itemId, l.name, l.qty, l.unitPrice, l.taxBp, l.subtotal, l.tax],
     );
   }
+  await notify(tx, {
+    kind: "store_order", permission: "store.manage", branchId: await warehouseBranch(tx, s.warehouseId),
+    title: `طلب أونلاين جديد ${number}`, body: `${d.name} · ${d.city}`, href: "/app/store",
+  });
   return { number, token, total: cart.total };
 }
 

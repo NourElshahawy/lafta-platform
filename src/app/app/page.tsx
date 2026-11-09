@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { after } from "next/server";
+import { runOrgJobs } from "@/modules/notifications/outbox";
 import { withOrg } from "@/server/kernel/db";
 import { can } from "@/server/kernel/access";
 import { todaySummary } from "@/modules/dashboard/service";
@@ -36,6 +38,9 @@ export default async function DashboardPage() {
       allowed: new Set(SYSTEMS.filter((s) => !s.permission || ctx.access.grants.has(s.permission)).map((s) => s.key)),
     };
   });
+  // Background work (reminders to customers) also runs when someone opens the
+  // dashboard, after the page is sent, in case the scheduled job is not set up.
+  after(() => runOrgJobs(org.id, fetch, { onlyIfDue: true }).catch((e) => console.error("background jobs failed", e)));
   const { summary, ready, alerts, branches, crm, stock, ops, store, site, market, month, allowed } = data;
 
   const kpi: Record<string, string | null> = {
@@ -91,7 +96,7 @@ export default async function DashboardPage() {
           {alerts.map((a) => (
             <li key={a.key} className={`card alert ${a.tone}`}>
               <Link href={a.href}>
-                <strong>{count(a.count)}</strong> {a.textAr}
+                {a.count > 0 ? <><strong>{count(a.count)}</strong> </> : null}{a.textAr}
                 {a.amount !== undefined ? <> · <bdi>{money(a.amount)}</bdi></> : null}
               </Link>
             </li>

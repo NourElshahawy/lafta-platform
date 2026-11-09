@@ -2,6 +2,7 @@
 // reads its fields, a person checks and corrects them, and only then is an
 // expense recorded. Calling the AI happens outside any database transaction,
 // so a slow answer never holds locks.
+import { assertWithinPlan } from "@/modules/plans/service";
 import { z } from "zod";
 import { withOrg, type Ctx, type Tx } from "@/server/kernel/db";
 import { branchesFor, requirePermission, requireInAnyBranch } from "@/server/kernel/access";
@@ -47,6 +48,7 @@ export async function uploadDocument(
   if (input.content.length > MAX_FILE_BYTES) throw new AppError(413, "too_large", "the file is bigger than 5 MB");
   const type = sniffType(input.content);
   if (!type) throw new AppError(415, "bad_file", "send a photo (JPG, PNG, WEBP) or a PDF");
+  await assertWithinPlan(tx, "aiDocs");
   const name = input.fileName.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 200) || "document";
   const r = await tx.query<{ id: string }>(
     `INSERT INTO ai_documents (org_id, branch_id, file_name, media_type, content, created_by)

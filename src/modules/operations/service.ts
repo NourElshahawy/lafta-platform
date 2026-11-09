@@ -19,6 +19,7 @@ import { toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry } from "@/modules/ledger/service";
 import { stockOut, warehouseBranch } from "@/modules/inventory/service";
+import { notify } from "@/modules/notifications/service";
 
 const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 type Priority = (typeof PRIORITIES)[number];
@@ -482,6 +483,12 @@ export async function reportIncident(tx: Tx, ctx: Ctx, input: z.input<typeof inc
     [ctx.orgId, d.branchId, d.title, d.description, d.category, d.severity, d.assetId, ctx.userId],
   );
   await audit(tx, ctx, "incident.report", "incident", r.rows[0]!.id, { category: d.category, severity: d.severity });
+  if (d.severity === "high" || d.severity === "critical") {
+    await notify(tx, {
+      kind: "incident_serious", permission: "ops.manage", branchId: d.branchId,
+      title: `${d.severity === "critical" ? "حادثة حرجة" : "حادثة خطيرة"}: ${d.title}`, body: d.description ?? "", href: "/app/ops/incidents",
+    });
+  }
   return r.rows[0]!.id;
 }
 
