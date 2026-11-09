@@ -256,3 +256,12 @@ textarea { font: inherit; padding: 10px 12px; border: 1px solid var(--line); bor
   body, main { background: #fff !important; padding: 0 !important; margin: 0 !important; }
   .doc-sheet { border: 0; padding: 0; max-width: none; margin: 0; }
 }
+
+/* Status of a record or a function: draft / pending / approved / posted / disabled */
+.state { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: #fff; white-space: nowrap; }
+.state.draft { background: #f1efe9; color: var(--ink-soft); }
+.state.pending { background: #fff3cd; border-color: #e7c96b; color: #6b5000; }
+.state.approved { background: #e3f0ff; border-color: #9cc2f0; color: #174a86; }
+.state.posted { background: var(--highlight); border-color: transparent; color: var(--ink); }
+.state.disabled { background: #f6e3e1; border-color: #e2b1ab; color: var(--danger); }
+.state-note p { margin: 4px 0; }

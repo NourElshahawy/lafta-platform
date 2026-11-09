@@ -93,3 +93,17 @@ export function futureSlot(dayOffset: number, hour: number, minute = 0): string 
   const d = new Date(Date.UTC(2031, 0, 1 + dayOffset, hour, minute));
   return d.toISOString();
 }
+
+/**
+ * Records, as the LAFTA platform operator would after the founder and an
+ * accountant signed the return policy, the approval that lets this company
+ * switch returns posting on (platform_policy_approvals). Tests that prove
+ * posting call this first; nothing in the app can write it.
+ */
+export async function recordReturnPolicyApproval(orgId: string): Promise<void> {
+  await ownerPool.query(
+    `INSERT INTO platform_policy_approvals (policy_key, for_org, policy_version, founder_approval, accountant_approval, reference)
+     VALUES ('returns.posting', $1, 'test', 'test founder', 'test accountant', 'test approval record')`,
+    [orgId],
+  );
+}
