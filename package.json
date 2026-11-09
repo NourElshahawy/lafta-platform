@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "db:bootstrap": "tsx scripts/bootstrap-db.ts",
     "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed-demo": "tsx scripts/seed-demo.ts",
     "test": "vitest run"
   },
   "dependencies": {

@@ -230,3 +230,13 @@ Phone OTP and password reset, inviting by email (an added member without a passw
 - The job runs from `/api/cron/run` every few minutes (set `CRON_SECRET`, at least 16 characters, and call it with `Authorization: Bearer ...`), and also after the dashboard loads. `scheduler_directory` holds only organization ids and due times, so the job can find which companies are due.
 - Plans: every new company starts a 14-day trial. Plans (starter, growth, pro) all include every system and differ in branches, members and AI-read documents per month; adding one over the limit is refused, and after the trial ends adding them is refused until the plan is renewed. Prices are not set yet. Only LAFTA changes a plan: `npx tsx scripts/set-plan.ts <org-id> <starter|growth|pro|cancel> [months]` as the database owner.
 - Not built yet: card checkout with Paymob (the store takes cash on delivery and transfers), order updates over WhatsApp, email and SMS, and paying for LAFTA inside the app.
+
+## Demo company
+
+`npm run db:seed-demo` creates **ليالي للتجميل والسبا**, a ladies' salon and spa with two branches (Nasr City, and Sheikh Zayed, which opened four months ago) and six months of history. Sign in as `demo@lafta.app` / `LaftaDemo2026`. The team (admin, two branch managers, accountant, two receptionists) uses the same password; the script prints their emails.
+
+- About 1,900 bookings with invoices and payments (cash, card, transfer), no-shows and cancellations, about 500 customers with Egyptian names and mobile numbers, and next week's bookings.
+- Rent, electricity, internet and cleaning each month; salaries as monthly journal entries, and this month's payroll waiting for approval in LAFTA.
+- Products bought from two suppliers into both warehouses, cash desk sales today, a published online store with three orders, a published website, a marketplace listing, CRM leads, deals and tickets, daily operations with an incident and a work order, and the growth plan.
+
+Everything goes through the app's services, so the books, stock and numbering follow the normal rules. To date the past correctly the script moves its own process clock to each day it replays, and moves creation times (customers, bookings, leads, payments) back as the database owner; journal entries are never edited. Run it on an empty database, or pass another email: `npm run db:seed-demo -- you@example.com YourPassword123 [days]`. It needs `DATABASE_URL` and `OWNER_DATABASE_URL`.
