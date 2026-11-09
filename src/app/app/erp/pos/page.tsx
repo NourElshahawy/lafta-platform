@@ -73,7 +73,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
                 <label>عدّيت الدرج فيه كام؟<input name="countedCash" type="number" min={0} step="0.01" required /></label>
                 <button className="secondary">اقفل الوردية</button>
               </form>
-              <p className="muted small">المفروض في الدرج: {money(g.openSession.openingCash + g.openSession.cashSales)}</p>
+              <p className="muted small">المفروض في الدرج: {money(g.openSession.openingCash + g.openSession.cashSales - g.openSession.cashRefunds)}{g.openSession.cashRefunds > 0 ? ` (بعد ${money(g.openSession.cashRefunds)} اترد للعملاء)` : ""}</p>
             </>
           )}
         </section>

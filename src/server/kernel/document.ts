@@ -20,7 +20,7 @@ export interface DocLine {
 
 export interface DocSnapshot {
   version: 1;
-  kind: "pos_receipt" | "invoice";
+  kind: "pos_receipt" | "invoice" | "credit_note" | "debit_note";
   number: string;
   /** When it was issued (ISO instant) and the company's local date then. */
   issuedAt: string;
@@ -30,6 +30,8 @@ export interface DocSnapshot {
   company: { name: string };
   branch: { name: string; address: string | null };
   customer: { name: string; phone: string | null } | null;
+  /** Supplier returns (debit notes) only. */
+  supplier?: { name: string } | null;
   /** Cashier receipts only. */
   register?: string;
   cashier?: string;
@@ -37,6 +39,10 @@ export interface DocSnapshot {
   method: string | null;
   /** What the document was issued for, e.g. a sales order number. */
   source: string | null;
+  /** What `source` is, e.g. "فاتورة" or "إيصال بيع"; defaults to a sales order. */
+  sourceLabel?: string;
+  /** Credit and debit notes: why the goods came back. */
+  reason?: string;
   lines: DocLine[];
   subtotal: number;
   discount: number;

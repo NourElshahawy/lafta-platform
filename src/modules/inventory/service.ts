@@ -206,8 +206,8 @@ async function lockLevel(tx: Tx, orgId: string, itemId: string, warehouseId: str
   return { qty: l.qty, value: toMinor(l.value), reserved: l.reserved };
 }
 
-interface MoveRef {
-  kind: "receipt" | "delivery" | "transfer" | "adjustment" | "pos" | "consume" | "produce" | "maintenance";
+export interface MoveRef {
+  kind: "receipt" | "delivery" | "transfer" | "adjustment" | "pos" | "consume" | "produce" | "maintenance" | "return";
   refType?: string;
   refId?: string;
   note?: string;

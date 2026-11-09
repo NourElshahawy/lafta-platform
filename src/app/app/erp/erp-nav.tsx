@@ -9,6 +9,7 @@ export function ErpNav() {
       <Link href="/app/erp/purchases">المشتريات</Link>
       <Link href="/app/erp/sales">المبيعات</Link>
       <Link href="/app/erp/pos">الكاشير</Link>
+      <Link href="/app/erp/returns">المرتجعات</Link>
       <Link href="/app/erp/manufacturing">التصنيع</Link>
       <Link href="/app/erp/payroll">المرتبات</Link>
       <Link href="/app/erp/assets">الأصول</Link>

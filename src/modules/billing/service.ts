@@ -199,6 +199,8 @@ export interface InvoiceDocument extends DocumentView {
   paid: number;
   status: "issued" | "paid";
   payments: { amount: number; method: string; receivedAt: string }[];
+  /** The sales order it was issued for, if any (returns start from it). */
+  salesOrderId: string | null;
 }
 
 /** May this person open invoices of this branch. */
@@ -213,8 +215,8 @@ function canSeeBranchInvoices(ctx: Ctx, branchId: string): boolean {
  */
 export async function getInvoiceDocument(tx: Tx, ctx: Ctx, invoiceId: string): Promise<InvoiceDocument> {
   if (!z.uuid().safeParse(invoiceId).success) throw notFound("invoice");
-  const r = await tx.query<{ id: string; branch_id: string; customer_id: string; number: string; issue_date: string; created_at: Date; subtotal: string; tax: string; total: string; paid: string; status: "issued" | "paid"; snapshot: DocSnapshot | null }>(
-    `SELECT id, branch_id, customer_id, number, to_char(issue_date, 'YYYY-MM-DD') AS issue_date, created_at, subtotal, tax, total, paid, status, snapshot
+  const r = await tx.query<{ id: string; branch_id: string; customer_id: string; number: string; issue_date: string; created_at: Date; subtotal: string; tax: string; total: string; paid: string; status: "issued" | "paid"; snapshot: DocSnapshot | null; sales_order_id: string | null }>(
+    `SELECT id, branch_id, customer_id, sales_order_id, number, to_char(issue_date, 'YYYY-MM-DD') AS issue_date, created_at, subtotal, tax, total, paid, status, snapshot
        FROM invoices WHERE id = $1`,
     [invoiceId],
   );
@@ -226,7 +228,7 @@ export async function getInvoiceDocument(tx: Tx, ctx: Ctx, invoiceId: string): P
     [invoiceId],
   );
   const live = {
-    paid: toMinor(i.paid), status: i.status,
+    paid: toMinor(i.paid), status: i.status, salesOrderId: i.sales_order_id,
     payments: pays.rows.map((p) => ({ amount: toMinor(p.amount), method: p.method, receivedAt: p.received_at.toISOString() })),
   };
   if (i.snapshot) return { id: i.id, snapshot: i.snapshot, rebuilt: false, ...live };

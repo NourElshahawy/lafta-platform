@@ -95,6 +95,22 @@ Code checks permissions such as `invoice.issue`, never role names. A role can be
 - Amounts never use floating point: the quantity is taken in thousandths and qty × price is computed with integers, rounded half up to the piaster (`src/server/kernel/quantity.ts`). Partial receipts are valued as the difference of rounded running totals, so they add up to the supplier bill exactly.
 - Temporary values until decided: at most 3 decimals, and the decimals are set per item, not per unit. The online store, recipes, manufacturing orders and maintenance parts still take whole quantities.
 
+### Returns
+
+- A return starts from its original document: a cashier receipt, an invoiced sales order, or a purchase order (to the supplier, for quantities the supplier billed). Its status moves draft → pending_review → approved → posted, or to rejected or cancelled.
+- No line can come back more than it was sold or billed, counting every open return, even when two requests arrive at the same moment (the original document is locked).
+- Each customer line has a condition: sellable (goes back to its original warehouse), damaged (no stock, cost to 5110), or "needs inspection" (the default). Posting waits until every item is checked.
+- Approving (`return.approve`) is separate from posting, and paying the refund (`return.refund`) is a third step. By default the approver cannot pay the refund. A cash refund of a cashier sale is taken from that register's open drawer.
+- **Posting is off for every company** (`return_settings.posting_enabled = false`) until the return policy is approved. Until then returns can be drafted, reviewed and approved, but nothing reaches stock or the books. Turning it on needs `org.manage` and is audited.
+- The treatment used once posting is on is a proposal for the accountant to confirm: the original price, discount, tax and cost, in proportion, as new entries. A customer return posts Dr 4103 sales returns, Dr 2201 VAT / Cr 2103 refunds payable; and Dr 1301 inventory (or 5110 damaged) / Cr 5102 cost of sales. A supplier return posts Dr 2101 / Cr 1401 VAT, Cr 1301 at average cost, and the difference to 5111. Posted entries are never edited, and a posted return and its credit note (CN-) or debit note (DN-) never change.
+- Open decisions, all configurable and not decided by the code:
+  - the return window (none by default);
+  - the refund method (cash, card or transfer today; store credit and offsetting an unpaid invoice are not built);
+  - the cost of returned goods;
+  - the tax treatment;
+  - who approves;
+  - whether items needing inspection may go back to stock.
+
 ### Prices, receipts and invoices
 
 - An item has one sale price for the whole company. Changing it needs `price.manage` (owner and admin by default, or an explicit company-wide exception) and a reason; every change is kept in `item_price_changes` (old price, new price, who, when, why), which the app can only add to. A new price applies to new sales and quotes only.
@@ -159,6 +175,9 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 | GET | `/api/orgs/:orgId/pos/sales/:id` the receipt as printed (fixed copy) | `pos.sell`, `pos.manage`, `reports.view` or `journal.view` in the sale's branch |
 | GET/POST | `/api/orgs/:orgId/items/:id/price` history; POST `{newPrice, reason}` changes the sale price for new sales only | `inventory.view` / `price.manage` (company-wide) |
 | GET | `/api/orgs/:orgId/invoices/:id` the invoice as issued, plus payments so far | `invoice.issue`, `payment.collect`, `sales.manage`, `journal.view` or `reports.view` in its branch |
+| GET/POST | `/api/orgs/:orgId/returns` `{kind: "pos_sale" \| "sales_order" \| "supplier", sourceId, reason, lines: [{sourceLineId, qty, condition?}]}` (+ `Idempotency-Key`) | `pos.sell` / `sales.manage` / `purchase.manage` in the branch |
+| GET/POST | `/api/orgs/:orgId/returns/:id` `{action: "submit" \| "approve" \| "reject" \| "cancel" \| "condition" \| "post" \| "refund", ...}` | maker, `return.approve`, `return.refund` |
+| GET/POST | `/api/orgs/:orgId/return-settings` `{postingEnabled, windowDays, refundNeedsSecondPerson}` | `org.manage` to change |
 | GET/POST | `/api/orgs/:orgId/employees`, `/payroll` `{period: "2026-11"}` | `payroll.manage` |
 | POST | `/api/orgs/:orgId/payroll-lines/:id` `{daysWorked, allowances, deductions}`; `/payroll/:id` `{action: "approve"}` (`payroll.approve`) or `{action: "pay", method}` | `payroll.manage` |
 | GET/POST | `/api/orgs/:orgId/boms` `{itemId, outputQty, lines}`, `/manufacturing-orders` `{bomId, warehouseId, qty}` | `manufacturing.manage` |

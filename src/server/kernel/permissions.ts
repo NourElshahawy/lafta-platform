@@ -31,6 +31,10 @@ export const PERMISSIONS = [
   "discount.give",
   /** Change an item's own sale price (kept in the item's price history). */
   "price.manage",
+  /** Approve, reject and post a return (posting also needs the company's return policy switched on). */
+  "return.approve",
+  /** Pay the refund of a posted return. */
+  "return.refund",
   "payroll.manage",
   "payroll.approve",
   "manufacturing.manage",
@@ -66,7 +70,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       "members.manage", "branches.manage", "catalog.manage", "booking.view", "booking.manage",
       "payment.collect", "invoice.issue", "journal.view", "dashboard.view", "audit.view",
       "crm.view", "crm.manage", "inventory.view", "inventory.manage", "purchase.manage", "purchase.approve",
-      "sales.manage", "reports.view", "pos.sell", "pos.manage", "price.override", "discount.give", "price.manage", "payroll.manage", "manufacturing.manage", "assets.manage",
+      "sales.manage", "reports.view", "pos.sell", "pos.manage", "price.override", "discount.give", "price.manage", "return.approve", "return.refund", "payroll.manage", "manufacturing.manage", "assets.manage",
       "ops.view", "ops.work", "ops.manage", "store.view", "store.manage", "site.view", "site.manage",
       "market.manage", "expense.record", "integrations.manage",
     ],

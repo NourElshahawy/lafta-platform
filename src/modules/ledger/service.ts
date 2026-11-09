@@ -21,12 +21,14 @@ export const STARTER_CHART = [
   { code: "1502", nameAr: "مجمع الإهلاك", nameEn: "Accumulated depreciation", type: "asset" },
   { code: "2101", nameAr: "الموردين", nameEn: "Accounts payable", type: "liability" },
   { code: "2102", nameAr: "بضاعة مستلمة لم تصل فاتورتها", nameEn: "Goods received not billed", type: "liability" },
+  { code: "2103", nameAr: "مستحق للعملاء عن مرتجعات", nameEn: "Customer refunds payable", type: "liability" },
   { code: "2201", nameAr: "ضريبة القيمة المضافة المستحقة", nameEn: "VAT payable", type: "liability" },
   { code: "2301", nameAr: "رواتب مستحقة", nameEn: "Salaries payable", type: "liability" },
   { code: "2302", nameAr: "استقطاعات رواتب مستحقة", nameEn: "Payroll deductions payable", type: "liability" },
   { code: "3101", nameAr: "رأس المال", nameEn: "Owner's capital", type: "equity" },
   { code: "4101", nameAr: "إيرادات الخدمات", nameEn: "Service revenue", type: "revenue" },
   { code: "4102", nameAr: "إيرادات المبيعات", nameEn: "Sales revenue", type: "revenue" },
+  { code: "4103", nameAr: "مردودات المبيعات", nameEn: "Sales returns", type: "revenue" },
   { code: "5101", nameAr: "مصروفات عامة", nameEn: "General expenses", type: "expense" },
   { code: "5102", nameAr: "تكلفة البضاعة المباعة", nameEn: "Cost of goods sold", type: "expense" },
   { code: "5103", nameAr: "فروقات الجرد", nameEn: "Stock count differences", type: "expense" },
@@ -36,6 +38,8 @@ export const STARTER_CHART = [
   { code: "5107", nameAr: "مصروفات الصيانة", nameEn: "Maintenance expense", type: "expense" },
   { code: "5108", nameAr: "الإيجار", nameEn: "Rent", type: "expense" },
   { code: "5109", nameAr: "الكهرباء والمياه والإنترنت", nameEn: "Utilities", type: "expense" },
+  { code: "5110", nameAr: "تالف المرتجعات", nameEn: "Damaged returns", type: "expense" },
+  { code: "5111", nameAr: "فروق أسعار مرتجعات الموردين", nameEn: "Purchase return price differences", type: "expense" },
   { code: "5201", nameAr: "الرواتب والأجور", nameEn: "Salaries and wages", type: "expense" },
 ] as const;
 
@@ -62,12 +66,16 @@ export const ACCOUNT = {
   depreciation: "5106",
   salaries: "5201",
   maintenance: "5107",
+  refundsPayable: "2103",
+  salesReturns: "4103",
+  damagedReturns: "5110",
+  purchaseReturnDiff: "5111",
 } as const;
 
 export type SystemSource =
   | "invoice" | "payment" | "goods_receipt" | "vendor_bill" | "supplier_payment" | "delivery" | "stock_adjustment"
   | "pos_sale" | "pos_close" | "payroll" | "payroll_payment" | "mo_start" | "mo_complete" | "fixed_asset" | "depreciation"
-  | "maintenance_part" | "expense";
+  | "maintenance_part" | "expense" | "return" | "refund";
 
 export async function seedChart(tx: Tx, orgId: string): Promise<void> {
   for (const a of STARTER_CHART) {

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { withOrg } from "@/server/kernel/db";
 import { qtySub } from "@/server/kernel/quantity";
@@ -64,6 +65,9 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                       ))}
                       <button>استلم</button>
                     </form>
+                  )}
+                  {po.lines.some((l) => l.billedQty > 0) && (
+                    <Link href={`/app/erp/returns/new?kind=supplier&source=${po.id}`} className="small">مرتجع للمورد</Link>
                   )}
                   {toBill && (
                     <form action={billPoAction} className="pay">

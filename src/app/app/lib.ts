@@ -138,6 +138,13 @@ export function errorMessage(e: unknown): string {
         return "الكمية مش مظبوطة. اكتب رقم أكبر من صفر.";
       case "price_reason": return "اكتب سبب تغيير السعر (مثلًا: زيادة سعر المورد).";
       case "same_price": return "ده سعر الصنف الحالي بالفعل.";
+      case "over_return": return "الكمية أكبر من اللي لسه ممكن يرجع من المستند ده (محسوب فيها المرتجعات المفتوحة).";
+      case "posting_disabled": return "ترحيل المرتجعات متوقف لحد ما سياسة المرتجعات تتعتمد. المرتجع فاضل معتمد ومستني.";
+      case "needs_inspection": return "فيه أصناف لسه محتاجة فحص. حدد لكل صنف: سليم ولا تالف، قبل الترحيل.";
+      case "same_person": return "اللي اعتمد المرتجع مايصرفش فلوسه بنفسه. خلي حد تاني عنده صلاحية الصرف يسجّله.";
+      case "not_returnable": return "المستند ده مايترجعش منه دلوقتي (أمر البيع لازم يتعمله فاتورة، وأمر الشراء لازم يكون اتستلم).";
+      case "return_window": return "مدة المرتجع المسموحة عدّت.";
+      case "reject_reason": return "اكتب سبب الرفض.";
       case "decimals_in_use": return "فيه مخزون أو أوامر شراء للصنف ده بكسور أدق. مينفعش تقلل الكسور دلوقتي.";
       case "idempotency_conflict": return "العملية دي اتبعتت قبل كده ببيانات مختلفة. افتح الصفحة من جديد وابدأ عملية جديدة.";
       case "payroll_exists": return "الشهر ده عليه كشف رواتب بالفعل.";

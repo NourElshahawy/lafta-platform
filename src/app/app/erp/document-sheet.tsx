@@ -4,6 +4,9 @@ import type { DocSnapshot } from "@/server/kernel/document";
 import { count, money } from "../lib";
 
 const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل" };
+const KIND: Record<DocSnapshot["kind"], string> = {
+  pos_receipt: "إيصال بيع", invoice: "فاتورة", credit_note: "إشعار دائن (مرتجع من عميل)", debit_note: "إشعار مدين (مرتجع لمورد)",
+};
 
 const qty = (n: number) => (Number.isInteger(n) ? count(n) : new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 3 }).format(n));
 const percent = (bp: number) => `${new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 2 }).format(bp / 100)}٪`;
@@ -18,7 +21,7 @@ export function DocumentSheet({ doc, rebuilt, children }: { doc: DocSnapshot; re
           <p>{doc.branch.name}{doc.branch.address ? ` · ${doc.branch.address}` : ""}</p>
         </div>
         <div className="doc-meta">
-          <strong>{doc.kind === "pos_receipt" ? "إيصال بيع" : "فاتورة"}</strong>
+          <strong>{KIND[doc.kind]}</strong>
           <p>رقم <bdi dir="ltr">{doc.number}</bdi></p>
           <p>{when}</p>
         </div>
@@ -26,8 +29,12 @@ export function DocumentSheet({ doc, rebuilt, children }: { doc: DocSnapshot; re
       <dl className="doc-parties">
         {doc.customer && <><dt>العميل</dt><dd>{doc.customer.name}{doc.customer.phone ? <> · <bdi dir="ltr">{doc.customer.phone}</bdi></> : null}</dd></>}
         {doc.register && <><dt>الكاشير</dt><dd>{doc.register}{doc.cashier ? ` · ${doc.cashier}` : ""}</dd></>}
-        {doc.source && <><dt>عن</dt><dd>أمر بيع <bdi dir="ltr">{doc.source}</bdi></dd></>}
-        <dt>طريقة الدفع</dt><dd>{doc.method ? METHOD[doc.method] ?? doc.method : "آجل (على حساب العميل)"}</dd>
+        {doc.supplier && <><dt>المورد</dt><dd>{doc.supplier.name}</dd></>}
+        {doc.source && <><dt>عن</dt><dd>{doc.sourceLabel ?? "أمر بيع"} <bdi dir="ltr">{doc.source}</bdi></dd></>}
+        {doc.reason && <><dt>السبب</dt><dd>{doc.reason}</dd></>}
+        {(doc.kind === "pos_receipt" || doc.kind === "invoice") && (
+          <><dt>طريقة الدفع</dt><dd>{doc.method ? METHOD[doc.method] ?? doc.method : "آجل (على حساب العميل)"}</dd></>
+        )}
       </dl>
       <table className="table doc-lines">
         <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th></tr></thead>
