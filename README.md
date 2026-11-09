@@ -94,7 +94,7 @@ A Postgres exclusion constraint refuses two live bookings for the same provider 
 
 ## API
 
-All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks cross-site requests). Money in piasters.
+All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks cross-site requests). A write whose browser `Origin` names another site is refused with 403 `cross_site`; requests with no `Origin` (scheduled jobs) rely on the other checks. Money in piasters.
 
 | Method | Path | Permission |
 | --- | --- | --- |

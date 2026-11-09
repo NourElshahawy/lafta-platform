@@ -30,10 +30,29 @@ export function errorResponse(e: unknown): NextResponse {
  */
 export function assertJsonWrite(req: NextRequest): void {
   if (req.method === "GET" || req.method === "HEAD") return;
+  assertSameOrigin(req);
   const type = req.headers.get("content-type") ?? "";
   if (!type.toLowerCase().startsWith("application/json")) {
     throw new AppError(415, "json_required", "send the request body as application/json");
   }
+}
+
+/**
+ * A second guard: when the browser says which site sent a write, it must be
+ * this site. Requests without an Origin header (server to server, such as the
+ * scheduled jobs) are left to the other checks.
+ */
+export function assertSameOrigin(req: Pick<NextRequest, "headers">): void {
+  const origin = req.headers.get("origin");
+  if (!origin) return;
+  const host = (req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "").split(",")[0]!.trim().toLowerCase();
+  let from = "";
+  try {
+    from = new URL(origin).host.toLowerCase();
+  } catch {
+    /* "null" or garbage: refused below */
+  }
+  if (!host || from !== host) throw new AppError(403, "cross_site", "this request came from another site");
 }
 
 export async function readJson(req: NextRequest): Promise<Record<string, unknown>> {

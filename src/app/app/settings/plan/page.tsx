@@ -12,13 +12,13 @@ export default async function PlanPage() {
   const meters = [
     { label: "الفروع", used: u.branches, max: s.plan.branches },
     { label: "الناس في الفريق", used: u.members, max: s.plan.members },
-    { label: "فواتير اتقرت بالـ AI الشهر ده", used: u.aiDocsThisMonth, max: s.plan.aiDocsPerMonth },
+    { label: "فواتير اتقرت الشهر ده", used: u.aiDocsThisMonth, max: s.plan.aiDocsPerMonth },
   ];
   return (
     <>
       <SettingsNav />
       <h2>باقة لفتة</h2>
-      {s.expired && <p className="flash error" role="alert">اشتراكك خلص. تقدر تشوف بياناتك، بس مش هتقدر تضيف فروع أو ناس أو فواتير جديدة للـ AI لحد ما تجدد.</p>}
+      {s.expired && <p className="flash error" role="alert">اشتراكك خلص. تقدر تشوف بياناتك، بس مش هتقدر تضيف فروع أو ناس أو تقرا فواتير جديدة لحد ما تجدد.</p>}
       <div className="stats">
         <div className="card stat main"><div className="label">باقتك</div><div className="value">{s.plan.nameAr}</div></div>
         <div className="card stat"><div className="label">الحالة</div><div className="value">{STATUS[s.status]}</div></div>
@@ -43,10 +43,10 @@ export default async function PlanPage() {
       </div>
 
       <h2>الباقات</h2>
-      <p className="muted">كل الباقات فيها كل أنظمة لفتة. الفرق في عدد الفروع والناس وقراءة الفواتير بالـ AI. عشان تغيّر باقتك كلّم فريق لفتة.</p>
+      <p className="muted">كل الباقات فيها كل أنظمة لفتة. الفرق في عدد الفروع والناس وعدد الفواتير اللي تتقري في الشهر (الأرقام دي لسه مقترحة). عشان تغيّر باقتك كلّم فريق لفتة.</p>
       <div style={{ overflowX: "auto" }}>
         <table className="table">
-          <thead><tr><th>الباقة</th><th>الفروع</th><th>الناس</th><th>فواتير AI في الشهر</th><th>السعر</th></tr></thead>
+          <thead><tr><th>الباقة</th><th>الفروع</th><th>الناس</th><th>قراءات فواتير في الشهر</th><th>السعر</th></tr></thead>
           <tbody>
             {Object.values(PLANS).filter((p) => p.key !== "trial").map((p) => (
               <tr key={p.key}>
