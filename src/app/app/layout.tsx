@@ -7,7 +7,8 @@ import Link from "next/link";
 import { LogoutButton } from "./logout-button";
 import { withOrg } from "@/server/kernel/db";
 import { unreadCount } from "@/modules/notifications/service";
-import { MATURITY_AR } from "@/modules/products/registry";
+import { planDashboard } from "@/modules/dashboard/adaptive";
+import { getActivities } from "@/modules/orgs/service";
 import { count, requireSession } from "./lib";
 import { switchBranch, switchOrganization } from "./actions";
 import { chosenBranch, navSystems, quickActions, roleHint, visibleBranches } from "./shell/context";
@@ -21,10 +22,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { user, org, orgs } = await requireSession();
   const d = await withOrg(user.id, org.id, async (tx, ctx) => {
     const vb = await visibleBranches(tx, ctx.access);
+    const systems = navSystems(ctx.access);
+    // Same order as the dashboard: products that fit the company's activities first (D-UX-ADAPT-001; order only, never access).
+    const plan = planDashboard({
+      activities: await getActivities(tx), systems: systems.map((s) => ({ key: s.system.key, state: s.state })),
+      grants: { has: (p) => ctx.access.grants.has(p) }, setup: {}, actions: quickActions(ctx.access),
+      figures: ctx.access.grants.has("dashboard.view"), owner: ctx.access.grants.has("org.manage"), bookingsToday: null,
+    });
+    const rank = new Map(plan.systems.map((s, i) => [s.key, i]));
     return {
       unread: await unreadCount(tx, ctx),
-      systems: navSystems(ctx.access),
-      quick: quickActions(ctx.access),
+      systems: [...systems].sort((a, b) => (rank.get(a.system.key) ?? 99) - (rank.get(b.system.key) ?? 99)),
+      quick: [...plan.primaryActions, ...plan.moreActions],
       role: roleHint(ctx.access),
       branches: vb,
       branch: await chosenBranch(vb.branches),
@@ -39,7 +48,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <input type="checkbox" id="nav-toggle" className="nav-toggle" aria-hidden="true" tabIndex={-1} />
       <aside className="rail" aria-label="التنقل">
         <div className="rail-head">
-          <Link href="/app" className="wordmark" aria-label="لفتة، لوحة الشركة">لفتة</Link>
+          <div className="rail-top">
+            <Link href="/app" className="wordmark" aria-label="لفتة، لوحة الشركة">لفتة</Link>
+            <label htmlFor="nav-toggle" className="menu-close" role="button" tabIndex={0} aria-label="اقفل القائمة">اقفل ✕</label>
+          </div>
           {orgs.length > 1 ? (
             <form action={switchOrganization} className="rail-form">
               <label className="rail-label" htmlFor="org-switch">الشركة</label>
@@ -70,20 +82,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             الإشعارات{d.unread > 0 && <span className="count" aria-label={`${d.unread} جديدة`}>{count(Math.min(d.unread, 99))}</span>}
           </NavLink>
 
-          {open.length > 0 && <p className="rail-group">المنتجات</p>}
+          {open.length > 0 && <p className="rail-group">أنظمة الشركة</p>}
           {open.map(({ system: s, entry }) => (
-            <NavLink key={s.key} href={entry} match={s.href} className="rail-link">
-              {s.nameAr}
-              {s.maturity === "partial" && <span className="maturity" title={MATURITY_AR.partial}>أول مسار</span>}
-            </NavLink>
+            <NavLink key={s.key} href={entry} match={s.href} className="rail-link">{s.nameAr}</NavLink>
           ))}
           {d.manageOrg && off.length > 0 && (
-            <>
-              <p className="rail-group">غير مفعّلة للشركة</p>
+            <details className="rail-off">
+              <summary className="rail-group">غير مفعّلة للشركة ({count(off.length)})</summary>
               {off.map(({ system: s }) => (
                 <NavLink key={s.key} href={s.href} match={s.href} className="rail-link muted-link">{s.nameAr}</NavLink>
               ))}
-            </>
+            </details>
           )}
 
           <p className="rail-group">الإعدادات</p>

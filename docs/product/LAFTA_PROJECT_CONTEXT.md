@@ -76,3 +76,12 @@ When the user asks to resume, confirm that the project resumes *after* those thr
 
 ## 9. Future Handoff to Claude — AFTER ANALYSIS
 Prepare a self-contained package: vision, scope, feature registry, decisions log, personas, workflows and diagrams, architecture, domain/data model, permissions matrix, integrations, roadmap, open questions and constraints. Do not start Claude implementation work during discovery.
+
+## 10. Checkpoint 2026-11-09 — Confirmed dashboard adaptation (D-UX-ADAPT-001)
+
+The founder approved a company dashboard that puts first what matters to the person looking at it, based on the company's primary and secondary activities, the products the company has **switched on**, the viewer's **effective** role and permissions, and the branches they are **allowed** to see. Each product keeps its own workspace. Later customization is an approved direction only: widgets, settings screens, saving and priorities are not decided. The activity changes what comes first, never what someone may see or which product is on. Nobody may see restricted company or branch information through a figure, action, search result or link. The LAFTA operator console is a separate open question (Q-UX-02). The current screens are a reviewable prototype, **not** an approved final design (Q-UX-03).
+
+**Source:** the founder answered «اه» to adopting an adaptive dashboard based on activity, enabled products and role, with customization later, in the context of the branch they may see. The authoritative record is the entry in `LAFTA_DECISIONS_LOG.md`.
+
+**Unchanged:** D-COST-001, D-COST-002, D-COST-003, the company and product structure, and the open accounting, tax and offline questions.
+

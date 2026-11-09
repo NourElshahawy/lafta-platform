@@ -83,5 +83,17 @@
 | Q-ERP-07 | OPEN | Return posting policy (see Q-ERP-01) and who signs it off. | Posting stays off. Switching it on needs a recorded founder + accountant approval in `platform_policy_approvals` (written only by the operator script); none is recorded. |
 | Q-UX-01 | OPEN | Who may switch a product on or off for a company, and does the plan decide it? | Owner only (`org.manage`), audited, data kept. All products on by default. |
 | Q-UX-02 | OPEN | The LAFTA platform-owner console: what may LAFTA staff see of a company, under which approved policy? | Not built. The company app gives LAFTA no access to company data. |
-| Q-UX-03 | OPEN | Final visual design of the company app. | The frame is a reviewable prototype using the LAFTA paper/ink/highlighter identity; not approved as final. |
+| Q-UX-03 | OPEN | Final visual design of the company app, including the dashboard's widgets, their order and the shortcuts. | The frame is a reviewable prototype using the LAFTA paper/ink/highlighter identity; not approved as final. The adaptive principle itself is now CONFIRMED (D-UX-ADAPT-001); only the look and exact content stay open. |
 | Q-UX-04 | OPEN | Offline use of the cashier (POS). | Not built; the cashier needs a connection. |
+
+## Adaptive dashboard questions (2026-11-09, after D-UX-ADAPT-001)
+
+Closed by D-UX-ADAPT-001: whether the company dashboard should adapt to the company's activities, enabled products, the viewer's role and permissions, and branch scope. **CLOSED — CONFIRMED.**
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-UX-05 | OPEN | How do secondary activities weigh against the primary one when ordering the dashboard, and may the owner change that order? | Fixed code default: products that fit the primary activity come first, then those that fit a secondary activity, then the rest in the usual order. Nothing is hidden. The owner cannot change it yet. |
+| Q-UX-06 | OPEN / DEFERRED | Customization later: per role, per company or per user; which widgets; where it is saved; accessibility. | Not built. No layout or widget preference is stored. |
+| Q-UX-07 | OPEN | Which activity fits which product (for example: is a gym a booking business, a retail one, or both)? | A starting map in code (`ACTIVITY_PRODUCTS` in `src/modules/dashboard/adaptive.ts`), like the activity list itself (D-ORG-002 list still open). It only changes order and setup hints. |
+| Q-UX-08 | OPEN | Final names in the menu: "أنظمة الشركة" for LAFTA products and "الأصناف" for stock items. | The menu and dashboard say "أنظمة الشركة"; the ERP keeps "الأصناف"; the store keeps "منتجات المتجر". Proposed names only. |
+

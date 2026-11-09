@@ -27,7 +27,7 @@ export default async function SettingsPage() {
         </Link>
         {d.manageOrg && (
           <Link href="/app/settings/systems" className="card system">
-            <strong>المنتجات</strong>
+            <strong>أنظمة الشركة</strong>
             <span className="muted small">إيه اللي الشركة بتستخدمه من لفتة: الحجوزات، العملاء، الحسابات والمخزون، التشغيل، المتجر، الموقع، الدليل.</span>
           </Link>
         )}

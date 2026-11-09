@@ -6,6 +6,15 @@
 
 **Confirmed requirement:** `F-POL-COST-003` | OCR allowance renews on the 1st of each calendar month; no carry-over | **CONFIRMED (D-COST-003)** | AI documents, plan screen | Implemented with tests on 2026-11-09 (see `docs/reports/2026-11-09/LAFTA_OCR_RENEWAL_D-COST-003_TEST_EVIDENCE.md`). Time zone of the month line and quota amounts remain OPEN.
 
+**Dashboard adaptation (2026-11-09, D-UX-ADAPT-001).** The principle is CONFIRMED; the exact widgets, order and look are not. The four rows below say how far the code goes, not that a product is complete.
+
+| Feature ID | Feature / outcome | Product decision status | Implementation status | Notes |
+|---|---|---|---|---|
+| F-UX-ADAPT-001 | Company dashboard ranks relevant figures and actions from the company's activities, enabled products, the viewer's role and effective permissions, and the branches they may see | CONFIRMED (D-UX-ADAPT-001) | Built as a first version on 2026-11-09 (`src/modules/dashboard/adaptive.ts`, tests `tests/adaptive-dashboard.test.ts`). The ranking rules are code defaults, not approved | Activity never grants access, changes a plan, or switches a product on or off. Every number is still checked on the server for permission and branch |
+| F-UX-ADAPT-002 | A separate workspace per product next to the company overview | CONFIRMED (D-UX-001 / D-ORG-003) | First version since PR #29 (`shell/workspace.tsx`). Not proof that each product is complete | The LAFTA operator console stays separate and unbuilt (Q-UX-02) |
+| F-UX-ADAPT-003 | Later customization of the dashboard by the company or the user | CONFIRMED as a direction only; details OPEN, build DEFERRED | NOT BUILT | No drag and drop, saved layouts, widget catalogue or preference storage until a later decision (Q-UX-06) |
+| F-UX-ADAPT-004 | Final visual design and exact content order per activity and role | PROPOSED / OPEN (Q-UX-03, Q-UX-05) | Prototype | The current screens are reviewable, not approved |
+
 # LAFTA — Feature Registry | Discovery Expansion 6.0
 
 **المرجع:** Product Blueprint + Proposed Decisions Pack.  

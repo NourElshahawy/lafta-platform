@@ -18,6 +18,7 @@ export interface Alert {
   textAr: string;
   count: number;
   amount?: number;
+  /** Empty when there is no page for it the member can open. */
   href: string;
   tone: "warning" | "critical" | "info";
 }
@@ -37,14 +38,17 @@ export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
       [scope === "*" ? null : scope],
     );
     const x = r.rows[0]!;
-    if (x.n > 0) alerts.push({ key: "unpaid", textAr: "فواتير لسه ماتحصّلتش", count: x.n, amount: toMinor(x.due), href: "/app/bookings", tone: "warning" });
+    // Link to a page this member can open: bookings (where booking invoices are
+    // collected), else the receivables report, else sales; otherwise no link.
+    const where = can(ctx.access, "booking.view") ? "/app/bookings" : can(ctx.access, "reports.view") ? "/app/erp/reports#receivables" : can(ctx.access, "sales.manage") ? "/app/erp/sales" : "";
+    if (x.n > 0) alerts.push({ key: "unpaid", textAr: "فواتير لسه ماتحصّلتش", count: x.n, amount: toMinor(x.due), href: where, tone: "warning" });
   }
   if (can(ctx.access, "journal.approve")) {
     const r = await tx.query<{ n: number }>(
       "SELECT count(*)::int AS n FROM journal_entries WHERE source_type = 'manual' AND status = 'draft' AND created_by <> $1",
       [ctx.userId],
     );
-    if (r.rows[0]!.n > 0) alerts.push({ key: "approve", textAr: "قيود يدوية مستنية موافقتك", count: r.rows[0]!.n, href: "#", tone: "info" });
+    if (r.rows[0]!.n > 0) alerts.push({ key: "approve", textAr: "قيود يدوية مستنية موافقتك", count: r.rows[0]!.n, href: "", tone: "info" });
   }
   if (can(ctx.access, "journal.approve")) {
     const r = await tx.query<{ n: number; amount: string }>(

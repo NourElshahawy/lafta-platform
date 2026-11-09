@@ -1,6 +1,7 @@
 > **CURRENT APPROVAL UPDATE — 2026-11-09:** D-COST-001 is **CONFIRMED**, in addition to the previously confirmed D-ORG-001..053. D-ORG-054 remains OPEN. Historical headings below saying "zero new approvals" refer to the 2026-11-07 snapshot only. See the D-COST-001 entry at the end of this file and `LAFTA_ZERO_ADDITIONAL_COST_POLICY.md`.
 > **APPROVAL UPDATE — 2026-11-09 (later):** D-COST-003 (OCR quota renewal on the 1st of each calendar month, no carry-over) is **CONFIRMED**. Quota amounts are NOT approved. All earlier decisions unchanged; see the entry at the end of this file.
 > **APPROVAL UPDATE — 2026-11-09 (later):** D-COST-002 (OCR quota accounting policy) is **CONFIRMED** under D-COST-001. All earlier decisions stay unchanged. See the D-COST-002 entry at the end of this file.
+> **APPROVAL UPDATE — 2026-11-09 (evening):** D-UX-ADAPT-001 (the company dashboard adapts to the company's activities, enabled products, the viewer's role and permissions, and the branches they may see) is **CONFIRMED** as a principle. The final visual design is NOT approved (Q-UX-03 stays OPEN). All earlier decisions unchanged; see the entry at the end of this file.
 
 # LAFTA — Decisions Log
 **Current authoritative checkpoint (Discovery Expansion 6.0, 2026-11-07):** D-ORG-001..053 CONFIRMED (53 founder-approved). D-ORG-054 remains OPEN in historical discussion and has a PROPOSED recommended answer in appended pack. Plus 86 additional PROPOSED recommendations, **zero new approvals**. All older current/latest headings are historical snapshots.
@@ -984,3 +985,20 @@
 - Before: the month line was `date_trunc('month', now())` in the database server's time zone (UTC on the test server, unspecified in production); no carry-over already; the screen showed no period.
 - Now (`src/modules/plans/service.ts`, `usage()`): units are counted from the 1st 00:00 to the next 1st 00:00 in the company's own time zone, or in `LAFTA_OCR_PERIOD_TIMEZONE` for every company when it is set (the time zone choice is still OPEN, so it is a setting). A reading belongs to the month its reservation started. The plan screen shows the period, units used and units left, and labels the amount as provisional.
 - Tests: `tests/ocr-quota-renewal.test.ts`. Evidence: `docs/reports/2026-11-09/LAFTA_OCR_RENEWAL_D-COST-003_TEST_EVIDENCE.md`.
+
+---
+
+## D-UX-ADAPT-001 — Adaptive Organization Dashboard (Founder approval 2026-11-09)
+- **Status:** CONFIRMED (concept / information architecture, NOT final visuals).
+- **Founder approval:** «اه» ردًا على السؤال: «توافق إن لوحة الشركة تتكيّف تلقائيًا مع نشاط الشركة والأنظمة المفعّلة ودور المستخدم، مع إمكانية تخصيصها لاحقًا؟»؛ كان سياق السؤال يشمل الفرع المختار ونطاق صلاحياته.
+- **Decision:** The organization dashboard adapts its content and priority to the organization's primary/secondary activities, enabled digital products, the viewer's effective permissions and role, and the branch scope they are authorized to access. Future dashboard customization is an accepted direction; no specific customization mechanism is approved yet.
+- **Rationale:** A shop owner, branch manager, cashier and accountant need different first actions and metrics; a single flat navigation/product-card layout puts irrelevant work ahead of daily operations.
+- **Preserves:** Organization overview + independent product workspaces (D-ORG-003); multi-product organizations, primary/secondary activities, optional branches; D-COST-001 and deny-overrides-allow permissions.
+- **Constraints:** Activity is relevance context, never an authorization or automatic product activation. Do not expose unauthorized data in widgets, summaries, search or quick actions. Do not silently disable an existing product or drop access.
+- **Not approved:** Final visual UI; widget sets, widget prioritization algorithm and personalization model; dashboard drag-and-drop; pricing, financial/legal rules; launching or removing any product.
+- **Verification:** Demonstrate retail owner, single-branch manager, cashier, accountant, two-org user, zero-branch org, active/inactive products, optional secondary activity, mobile RTL and API authorization.
+- **Open:** Q-UX-03 final design; product activation policy Q-UX-01; operator dashboard Q-UX-02; offline Q-UX-04; scope of eventual user customization.
+
+- **ID check (2026-11-09):** `D-UX-ADAPT-001` was not used anywhere in the repository before this entry, so the suggested ID is kept as is.
+- **Relationship:** builds on D-UX-001 (one company dashboard plus a separate workspace per product) and D-ORG-002 (one primary and many secondary activities). It replaces neither.
+- **Implementation status (code):** see `src/modules/dashboard/adaptive.ts`, `src/app/app/page.tsx`, tests `tests/adaptive-dashboard.test.ts`, evidence `docs/reports/2026-11-09/LAFTA_ADAPTIVE_DASHBOARD_REPORT.md`.
