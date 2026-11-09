@@ -30,6 +30,16 @@ export const leadSchema = z.object({
  * exists, returns that one instead of creating a second (CRM-02: a repeated
  * form must not silently create several leads).
  */
+/**
+ * Lead de-duplication (same phone or email while a lead is open) runs one at a
+ * time per company, so two identical requests at the same moment (a double
+ * click, a retried form, two channels) cannot both insert. Leads are few, so
+ * one lock per company is enough.
+ */
+export async function lockLeadDedupe(tx: Tx): Promise<void> {
+  await tx.query("SELECT pg_advisory_xact_lock(hashtext(app_current_org()::text || ':lead-dedupe'))");
+}
+
 export async function createLead(
   tx: Tx,
   ctx: Ctx,
@@ -40,6 +50,7 @@ export async function createLead(
   const phone = normPhone(d.phone);
   const email = d.email?.toLowerCase() ?? null;
   if (phone || email) {
+    await lockLeadDedupe(tx);
     const dup = await tx.query<{ id: string }>(
       `SELECT id FROM crm_leads
         WHERE status IN ('new', 'qualified')

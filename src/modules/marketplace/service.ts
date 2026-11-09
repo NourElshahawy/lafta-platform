@@ -7,7 +7,7 @@ import type { Ctx, Tx } from "@/server/kernel/db";
 import { requireInAnyBranch } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError } from "@/server/kernel/errors";
-import { normPhone } from "@/modules/crm/service";
+import { lockLeadDedupe, normPhone } from "@/modules/crm/service";
 import { notify } from "@/modules/notifications/service";
 
 export const CATEGORIES = {
@@ -162,6 +162,7 @@ export async function sendInquiry(
   const r = await tx.query<{ org_id: string }>("SELECT org_id FROM marketplace_listings WHERE slug = $1 AND is_listed", [slug]);
   if (!r.rows[0]) return { sent: false, duplicate: false };
   await enterOrg(r.rows[0].org_id);
+  await lockLeadDedupe(tx);
   const dup = await tx.query("SELECT 1 FROM crm_leads WHERE status IN ('new', 'qualified') AND phone = $1 LIMIT 1", [d.phone]);
   if (dup.rowCount) return { sent: true, duplicate: true };
   await tx.query(
