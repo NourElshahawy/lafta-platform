@@ -36,9 +36,9 @@ export async function newOrg(name = "عيادة الاختبار", businessType:
   const owner = await newUser("Owner");
   const orgId = newOrgId();
   const { branchId } = await withNewOrg(owner.id, orgId, (tx) =>
-    createOrganization(tx, owner.id, orgId, { name, businessType }),
+    createOrganization(tx, owner.id, orgId, { name, businessType, branchName: "الفرع الرئيسي" }),
   );
-  return { orgId, branchId, owner };
+  return { orgId, branchId: branchId!, owner };
 }
 
 /** Runs fn as this user inside this organization, the same way a request does. */

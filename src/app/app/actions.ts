@@ -3,6 +3,7 @@
 // Form actions for the /app screens. Each one runs the same service code the
 // API uses, inside withOrg(), then sends the person back to the page with a
 // short Arabic message.
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { withOrg, type Ctx, type Tx } from "@/server/kernel/db";
 import { localDate } from "@/server/kernel/time";
@@ -10,7 +11,7 @@ import { createCustomer, createProvider, createService } from "@/modules/catalog
 import { createBooking, setBookingStatus, type BookingStatus } from "@/modules/booking/service";
 import { issueInvoiceForBooking, recordPayment } from "@/modules/billing/service";
 import { getOrganization } from "@/modules/orgs/service";
-import { errorMessage, poundsToPiasters, requireSession, zonedToIso } from "./lib";
+import { errorMessage, ORG_COOKIE, poundsToPiasters, requireSession, zonedToIso } from "./lib";
 
 async function run(back: string, okMessage: string, fn: (tx: Tx, ctx: Ctx) => Promise<unknown>): Promise<never> {
   const { user, org } = await requireSession();
@@ -89,4 +90,13 @@ export async function collectPayment(f: FormData) {
       idempotencyKey: text(f, "formKey") || undefined,
     }),
   );
+}
+
+/** Switches the organization the person works in. Only an organization they are an active member of can be chosen. */
+export async function switchOrganization(f: FormData) {
+  const { orgs } = await requireSession();
+  const id = text(f, "orgId");
+  if (!orgs.some((o) => o.id === id)) redirect("/app?error=" + encodeURIComponent("مش عضو في الشركة دي."));
+  (await cookies()).set(ORG_COOKIE, id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 });
+  redirect("/app");
 }

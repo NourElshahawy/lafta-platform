@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { AuthForm } from "../auth-form";
+import { ACTIVITIES } from "@/modules/orgs/activities";
 
 export default function SignupPage() {
   return (
     <main>
       <h1>حساب جديد</h1>
-      <p className="muted">هنعمل حسابك ومنظمتك وأول فرع في خطوة واحدة.</p>
+      <p className="muted">هنعمل حسابك وشركتك في خطوة واحدة. الفروع اختيارية: لو شغلك أونلاين بس سيب اسم الفرع فاضي، وتقدر تضيف فروع بعدين.</p>
       <AuthForm
         endpoint="/api/auth/signup"
         submitLabel="ابدأ"
@@ -15,7 +16,10 @@ export default function SignupPage() {
           name: f.get("name"),
           email: f.get("email"),
           password: f.get("password"),
-          organization: { name: f.get("orgName"), businessType: f.get("businessType") },
+          organization: {
+            name: f.get("orgName"), businessType: f.get("businessType"),
+            secondaryActivities: f.getAll("secondary"), branchName: f.get("branchName") || null,
+          },
         })}
       >
         <label>اسمك<input name="name" required autoComplete="name" /></label>
@@ -25,11 +29,16 @@ export default function SignupPage() {
         <label>
           نوع النشاط
           <select name="businessType" defaultValue="clinic">
-            <option value="clinic">عيادة</option>
-            <option value="salon">صالون</option>
-            <option value="other">نشاط تاني</option>
+            {Object.entries(ACTIVITIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
+        <fieldset>
+          <legend>أنشطة تانية بتعملها (اختياري)</legend>
+          {Object.entries(ACTIVITIES).filter(([k]) => k !== "other").map(([k, v]) => (
+            <label key={k} className="check"><input type="checkbox" name="secondary" value={k} /> {v}</label>
+          ))}
+        </fieldset>
+        <label>اسم أول فرع (اختياري)<input name="branchName" maxLength={120} placeholder="مثال: فرع مدينة نصر" /></label>
       </AuthForm>
       <p>عندك حساب؟ <Link href="/login">سجّل دخول</Link></p>
     </main>

@@ -10,25 +10,32 @@ import { createUser, findUserByEmail } from "@/modules/identity/service";
 import { seedChart } from "@/modules/ledger/service";
 import { assertWithinPlan, startTrial } from "@/modules/plans/service";
 
+import { ACTIVITIES, type Activity } from "./activities";
+export { ACTIVITIES, type Activity };
+const activity = z.enum(Object.keys(ACTIVITIES) as [Activity, ...Activity[]]);
+
 export const newOrgSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  businessType: z.enum(["clinic", "salon", "other"]),
-  branchName: z.string().trim().min(1).max(120).default("الفرع الرئيسي"),
+  businessType: activity,
+  secondaryActivities: z.array(activity).max(8).default([]),
+  // Branches are optional (decision D-ORG-005): no branch is made unless a name is given.
+  branchName: z.string().trim().max(120).nullish().transform((v) => (v ? v : null)),
 });
 
 export const newOrgId = () => randomUUID();
 
 /**
  * Creates an organization with everything it needs to work: system roles,
- * a first branch, the starter chart of accounts, and the creator as owner.
- * Must run inside withNewOrg(userId, orgId).
+ * the starter chart of accounts, its activities, and the creator as owner.
+ * A first branch is made only when its name is given. Must run inside
+ * withNewOrg(userId, orgId).
  */
 export async function createOrganization(
   tx: Tx,
   userId: string,
   orgId: string,
   input: z.input<typeof newOrgSchema>,
-): Promise<{ orgId: string; branchId: string }> {
+): Promise<{ orgId: string; branchId: string | null }> {
   const data = newOrgSchema.parse(input);
   await tx.query("INSERT INTO organizations (id, name, business_type) VALUES ($1, $2, $3)", [
     orgId,
@@ -49,11 +56,14 @@ export async function createOrganization(
     }
   }
 
-  const b = await tx.query<{ id: string }>("INSERT INTO branches (org_id, name) VALUES ($1, $2) RETURNING id", [
-    orgId,
-    data.branchName,
-  ]);
-  const branchId = b.rows[0]!.id;
+  let branchId: string | null = null;
+  if (data.branchName) {
+    const b = await tx.query<{ id: string }>("INSERT INTO branches (org_id, name) VALUES ($1, $2) RETURNING id", [orgId, data.branchName]);
+    branchId = b.rows[0]!.id;
+  }
+  for (const a of new Set(data.secondaryActivities)) {
+    if (a !== data.businessType) await tx.query("INSERT INTO org_activities (org_id, activity) VALUES ($1, $2)", [orgId, a]);
+  }
 
   const m = await tx.query<{ id: string }>(
     "INSERT INTO memberships (org_id, user_id, status) VALUES ($1, $2, 'active') RETURNING id",
@@ -66,7 +76,7 @@ export async function createOrganization(
   ]);
 
   await seedChart(tx, orgId);
-  await tx.query("INSERT INTO warehouses (org_id, branch_id, name) VALUES ($1, $2, 'المخزن الرئيسي')", [orgId, branchId]);
+  if (branchId) await tx.query("INSERT INTO warehouses (org_id, branch_id, name) VALUES ($1, $2, 'المخزن الرئيسي')", [orgId, branchId]);
   await startTrial(tx, orgId);
   await audit(tx, { orgId, userId }, "org.create", "organization", orgId, { name: data.name });
   return { orgId, branchId };
@@ -99,6 +109,33 @@ export async function getOrganization(tx: Tx) {
   return { id: o.id, name: o.name, businessType: o.business_type, currency: o.currency, timezone: o.timezone, defaultTaxBp: o.default_tax_bp };
 }
 
+// --------------------------------------------------------------- activities
+
+export interface Activities { primary: Activity; secondary: Activity[] }
+
+export async function getActivities(tx: Tx): Promise<Activities> {
+  const o = await tx.query<{ business_type: Activity }>("SELECT business_type FROM organizations WHERE id = app_current_org()");
+  const r = await tx.query<{ activity: Activity }>("SELECT activity FROM org_activities ORDER BY activity");
+  return { primary: o.rows[0]!.business_type, secondary: r.rows.map((x) => x.activity).filter((a) => a !== o.rows[0]!.business_type) };
+}
+
+export const activitiesSchema = z.object({ primary: activity, secondary: z.array(activity).max(8).default([]) });
+
+/** Sets the primary activity and replaces the secondary ones. */
+export async function setActivities(tx: Tx, ctx: Ctx, input: z.input<typeof activitiesSchema>): Promise<Activities> {
+  requirePermission(ctx.access, "org.manage");
+  const data = activitiesSchema.parse(input);
+  const before = await getActivities(tx);
+  await tx.query("UPDATE organizations SET business_type = $1 WHERE id = app_current_org()", [data.primary]);
+  await tx.query("DELETE FROM org_activities");
+  for (const a of new Set(data.secondary)) {
+    if (a !== data.primary) await tx.query("INSERT INTO org_activities (org_id, activity) VALUES ($1, $2)", [ctx.orgId, a]);
+  }
+  const after = await getActivities(tx);
+  await audit(tx, ctx, "org.activities", "organization", ctx.orgId, { before, after });
+  return after;
+}
+
 // ----------------------------------------------------------------- branches
 
 export const branchSchema = z.object({
@@ -115,6 +152,9 @@ export async function createBranch(tx: Tx, ctx: Ctx, input: z.input<typeof branc
     [ctx.orgId, data.name, data.address],
   );
   const id = r.rows[0]!.id;
+  // A company that started without branches gets its first stock place with its first branch.
+  const wh = await tx.query("SELECT 1 FROM warehouses LIMIT 1");
+  if (!wh.rowCount) await tx.query("INSERT INTO warehouses (org_id, branch_id, name) VALUES ($1, $2, 'المخزن الرئيسي')", [ctx.orgId, id]);
   await audit(tx, ctx, "branch.create", "branch", id, { name: data.name });
   return id;
 }
