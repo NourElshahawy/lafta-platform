@@ -19,6 +19,7 @@ import { Pool } from "pg";
 import { withNewOrg, withOrg, withUser, withVisitor, type Ctx, type Tx } from "@/server/kernel/db";
 import { createUser, findUserByEmail, type User } from "@/modules/identity/service";
 import { addMember, createBranch, createOrganization, newOrgId } from "@/modules/orgs/service";
+import { activateBranch, assignBranch } from "@/modules/products/branches";
 import { createCustomer, createProvider, createService } from "@/modules/catalog/service";
 import { createBooking, setBookingStatus } from "@/modules/booking/service";
 import { issueInvoiceForBooking, recordPayment } from "@/modules/billing/service";
@@ -412,6 +413,16 @@ export async function seedDemo(opts: { email: string; password: string; days?: n
     }
 
     // --------------------------------------------------------- online store
+    // Both branches take bookings, sell online and appear on the site and in the directory:
+    // each is linked and shown to customers on purpose (decisions D-ORG-007/008).
+    await run(async (tx, ctx) => {
+      for (const b of branches) {
+        for (const p of ["booking", "store", "website", "marketplace"] as const) {
+          await assignBranch(tx, ctx, p, b);
+          await activateBranch(tx, ctx, p, b);
+        }
+      }
+    });
     log("online store, website and marketplace…");
     const suffix = tag === "demo" ? "" : `-${tag}`.slice(0, 12);
     const shopSlug = `layaly-shop${suffix}`;

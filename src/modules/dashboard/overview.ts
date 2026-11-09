@@ -1,6 +1,7 @@
 // Company dashboard pieces beyond today's numbers (DASHB-02, DASHB-04):
 // things that need attention, and a comparison across branches. Each alert
 // links to the system that owns it; reading an alert changes nothing.
+import { brokenActiveBranches } from "@/modules/products/branches";
 import { opsSummary } from "@/modules/operations/service";
 import { storeSummary } from "@/modules/store/service";
 import { siteSummary } from "@/modules/website/service";
@@ -23,6 +24,11 @@ export interface Alert {
 
 export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
   const alerts: Alert[] = [];
+  if (can(ctx.access, "branches.manage")) {
+    // A branch shown to customers that lost an essential setting (D-ORG-010): only its new customer actions are stopped.
+    const broken = await brokenActiveBranches(tx);
+    if (broken.length > 0) alerts.push({ key: "branch_not_ready", textAr: "فروع ظاهرة للعملاء ناقصها حاجة أساسية، والطلبات الجديدة فيها واقفة", count: broken.length, href: "/app/settings/products", tone: "critical" });
+  }
   const scope = branchesFor(ctx.access, "invoice.issue");
   if (scope === "*" || scope.length > 0) {
     const r = await tx.query<{ n: number; due: string }>(

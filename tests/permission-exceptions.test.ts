@@ -102,6 +102,17 @@ describe("who may change exceptions", () => {
     await expect(as(clerk, org.orgId, (tx, ctx) => effectivePermissions(tx, ctx, adminM))).rejects.toMatchObject({ status: 403 });
   });
 
+  it("a lower manager cannot restrict an owner", async () => {
+    const org = await newOrg();
+    const admin = await addTeamMember(org, "admin");
+    const ownerM = (await as(org.owner, org.orgId, (tx, ctx) => listMembers(tx, ctx)))[0]!.id;
+    await expect(as(admin, org.orgId, (tx, ctx) => addException(tx, ctx, { membershipId: ownerM, permission: "expense.record", effect: "deny" })))
+      .rejects.toMatchObject({ status: 403 });
+    // Another owner can.
+    const owner2 = await addTeamMember(org, "owner");
+    await as(owner2, org.orgId, (tx, ctx) => addException(tx, ctx, { membershipId: ownerM, permission: "expense.record", effect: "deny" }));
+  });
+
   it("other companies cannot see or change a member's exceptions", async () => {
     const a = await newOrg("شركة أ");
     const b = await newOrg("شركة ب");

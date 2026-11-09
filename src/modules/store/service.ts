@@ -27,6 +27,7 @@ import { isStockItem, release, reserveForOrg, warehouseBranch } from "@/modules/
 import { cancelSalesOrder, confirmSalesOrder, createQuote, deliverSalesOrder, invoiceSalesOrder } from "@/modules/sales/service";
 import { recordPayment } from "@/modules/billing/service";
 import { notify } from "@/modules/notifications/service";
+import { customerAvailable } from "@/modules/products/branches";
 
 export type OrderStatus = "placed" | "confirmed" | "shipped" | "delivered" | "cancelled";
 
@@ -73,8 +74,13 @@ export async function getStore(tx: Tx, ctx: Ctx): Promise<StoreSettings | null> 
 /** Creates the store the first time, updates it after. The address (slug) is unique across LAFTA. */
 export async function saveStore(tx: Tx, ctx: Ctx, input: z.input<typeof storeSchema>): Promise<string> {
   const d = storeSchema.parse(input);
-  requirePermission(ctx.access, "store.manage", await warehouseBranch(tx, d.warehouseId));
+  const shipsFrom = await warehouseBranch(tx, d.warehouseId);
+  requirePermission(ctx.access, "store.manage", shipsFrom);
   if (!d.codEnabled && !d.transferEnabled) throw invalid("turn on at least one way to pay");
+  // Customers only see a store whose shipping branch is active for the store (D-ORG-008).
+  if (d.isPublished && !(await customerAvailable(tx, "store", shipsFrom))) {
+    throw new AppError(409, "branch_not_active", "activate the shipping branch for the online store first");
+  }
   if (d.transferEnabled && !d.transferInstructions) throw invalid("write how to transfer the money");
   const taken = await tx.query<{ org_id: string }>("SELECT org_id FROM store_directory WHERE slug = $1", [d.slug]);
   if (taken.rows[0] && taken.rows[0].org_id !== ctx.orgId) throw new AppError(409, "slug_taken", "this store address is taken");
@@ -242,6 +248,10 @@ export async function placeOrder(tx: Tx, input: z.input<typeof checkoutSchema>):
   if (!s || !s.isPublished) throw notFound("store");
   if (d.paymentMethod === "cod" && !s.codEnabled) throw invalid("this store does not take cash on delivery");
   if (d.paymentMethod === "transfer" && !s.transferEnabled) throw invalid("this store does not take transfers");
+  // Only new orders stop when the shipping branch is hidden or lost an essential check (D-ORG-010).
+  if (!(await customerAvailable(tx, "store", await warehouseBranch(tx, s.warehouseId)))) {
+    throw new AppError(409, "store_unavailable", "this store is not taking orders right now");
+  }
   const orgId = (await tx.query<{ id: string }>("SELECT app_current_org() AS id")).rows[0]!.id;
 
   if (d.idempotencyKey) {

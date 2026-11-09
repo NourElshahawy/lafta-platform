@@ -43,5 +43,10 @@ describe("upgrading an existing database", () => {
     expect(sub.rows).toEqual([{ plan: "trial", status: "trialing" }]);
     const due = await su.query("SELECT 1 FROM scheduler_directory WHERE org_id = $1", [orgId]);
     expect(due.rowCount).toBe(1);
+    // Existing branches keep serving customers in every product, as before the product-branch links existed.
+    const links = await su.query<{ product: string; status: string }>("SELECT product, status FROM product_branches WHERE org_id = $1 ORDER BY product", [orgId]);
+    expect(links.rows).toEqual(["booking", "marketplace", "store", "website"].map((product) => ({ product, status: "active" })));
+    // Old business types are still valid.
+    expect((await su.query("SELECT business_type FROM organizations WHERE id = $1", [orgId])).rows[0]).toEqual({ business_type: "salon" });
   });
 });
