@@ -5,6 +5,7 @@ import { setPool, withNewOrg, withOrg, withUser, type Ctx, type Tx } from "@/ser
 import { createUser, type User } from "@/modules/identity/service";
 import { addMember, createOrganization, newOrgId } from "@/modules/orgs/service";
 import { createCustomer, createProvider, createService } from "@/modules/catalog/service";
+import { activateBranch, assignBranch } from "@/modules/products/branches";
 
 const host = process.env.PGHOST ?? "localhost";
 const port = process.env.PGPORT ?? "5432";
@@ -38,6 +39,11 @@ export async function newOrg(name = "عيادة الاختبار", businessType:
   const { branchId } = await withNewOrg(owner.id, orgId, (tx) =>
     createOrganization(tx, owner.id, orgId, { name, businessType, branchName: "الفرع الرئيسي" }),
   );
+  // Most tests sell online from the first branch: link it to the store and show it to customers (D-ORG-007/008).
+  await withOrg(owner.id, orgId, async (tx, ctx) => {
+    await assignBranch(tx, ctx, "store", branchId!);
+    await activateBranch(tx, ctx, "store", branchId!);
+  });
   return { orgId, branchId: branchId!, owner };
 }
 

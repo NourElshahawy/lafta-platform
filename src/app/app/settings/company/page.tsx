@@ -34,7 +34,7 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
             <button type="submit" className="secondary">ضيف الفرع</button>
           </form>
         )}
-        <p className="muted small">الفرع الجديد مش بيتربط لوحده بالمتجر أو الموقع أو الحجز؛ ده بيحصل باختيارك. <Link href="/app/settings/team">الفريق</Link></p>
+        <p className="muted small">الفرع الجديد مش بيتربط لوحده بالمتجر أو الموقع أو الحجز؛ ده بيحصل باختيارك من <Link href="/app/settings/products">الفروع في المنتجات</Link>.</p>
       </div>
 
       <h2>النشاط</h2>

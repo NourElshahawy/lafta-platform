@@ -83,6 +83,14 @@ export function errorMessage(e: unknown): string {
   if (e instanceof AppError) {
     switch (e.code) {
       case "slot_taken": return "مقدّم الخدمة عنده حجز تاني في نفس الوقت.";
+      case "not_ready": return "الفرع ناقصه حاجة أساسية قبل ما يظهر للعملاء. شوف الجاهزية.";
+      case "not_assigned": return "اربط الفرع بالمنتج الأول.";
+      case "still_active": return "اخفي الفرع عن العملاء الأول قبل ما تشيل الربط.";
+      case "branch_not_active": return "اعرض فرع الشحن للعملاء في المتجر الأول (الإعدادات ← الفروع في المنتجات).";
+      case "store_unavailable": return "المتجر مش بياخد طلبات دلوقتي.";
+      case "self_change": return "محدش يقدر يغيّر صلاحياته بنفسه.";
+      case "last_admin": return "لازم يفضل في الشركة شخص واحد على الأقل بيدير الصلاحيات.";
+      case "too_many_uploads": return "اترفع ملفات كتير النهارده. جرّب بكرة.";
       case "forbidden": return "مالكش صلاحية تعمل ده.";
       case "already_invoiced": return "الحجز ده عليه فاتورة بالفعل.";
       case "already_paid": return "الفاتورة دي اتدفعت بالكامل.";

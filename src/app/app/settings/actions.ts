@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { withNewOrg, withOrg } from "@/server/kernel/db";
 import { addMember, createBranch, createOrganization, newOrgId, setActivities, setMemberStatus, type Activity } from "@/modules/orgs/service";
 import { addException, removeException } from "@/modules/orgs/exceptions";
+import { activateBranch, assignBranch, deactivateBranch, isBranchProduct, unassignBranch } from "@/modules/products/branches";
+import { invalid } from "@/server/kernel/errors";
 import { removeIntegration, saveWhatsApp, savePaymob, verifyIntegration, type Provider } from "@/modules/integrations/service";
 import { errorMessage, ORG_COOKIE, requireSession } from "../lib";
 
@@ -132,4 +134,19 @@ export async function setMemberStatusAction(f: FormData) {
   const m = text(f, "membershipId");
   const status = text(f, "status") === "active" ? "active" : "suspended";
   await runIn(`/app/settings/team/${m}`, status === "active" ? "رجع للشغل." : "اتوقف عن الشغل.", (tx, ctx) => setMemberStatus(tx, ctx, m, status));
+}
+
+export async function productBranchAction(f: FormData) {
+  const product = text(f, "product");
+  const branchId = text(f, "branchId");
+  const op = text(f, "op");
+  const ok = { assign: "اتربط الفرع. لسه مش ظاهر للعملاء.", activate: "الفرع بقى ظاهر للعملاء.", deactivate: "الفرع اتخفى عن العملاء.", unassign: "اتشال الربط." }[op] ?? "تمام.";
+  await runIn("/app/settings/products", ok, async (tx, ctx) => {
+    if (!isBranchProduct(product)) throw invalid("unknown product");
+    if (op === "assign") await assignBranch(tx, ctx, product, branchId);
+    else if (op === "activate") await activateBranch(tx, ctx, product, branchId);
+    else if (op === "deactivate") await deactivateBranch(tx, ctx, product, branchId);
+    else if (op === "unassign") await unassignBranch(tx, ctx, product, branchId);
+    else throw invalid("unknown step");
+  });
 }
