@@ -2,6 +2,8 @@
 
 **Confirmed cross-cutting requirement:** `F-POL-COST-001` | No added paid API/SaaS during initial development; local AI/OCR, company-level quotas/duplicate prevention, manual fallback, paid integrations disabled until approval | **CONFIRMED (D-COST-001)** | All V1 domains | Specific technology, quota values, and production cost treatment remain OPEN.
 
+**Confirmed requirement:** `F-POL-COST-002` | OCR quota accounting: one unit per completed reading per company; same-company duplicates, manual entry and engine failures are free; no double charge under concurrency | **CONFIRMED (D-COST-002)** | AI documents | Implemented with tests on 2026-11-09 (see `docs/reports/2026-11-09/LAFTA_OCR_QUOTA_D-COST-002_TEST_EVIDENCE.md`). Quota amounts and reset period remain OPEN.
+
 # LAFTA — Feature Registry | Discovery Expansion 6.0
 
 **المرجع:** Product Blueprint + Proposed Decisions Pack.  

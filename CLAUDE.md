@@ -4,7 +4,7 @@
 
 ## Where the decisions live
 
-- `docs/product/LAFTA_DECISIONS_LOG_FULL_V1.md` and `LAFTA_DECISIONS_LOG.md`: every confirmed decision (D-ORG-001 to D-ORG-053, D-COST-001). D-ORG-054 is still OPEN.
+- `docs/product/LAFTA_DECISIONS_LOG_FULL_V1.md` and `LAFTA_DECISIONS_LOG.md`: every confirmed decision (D-ORG-001 to D-ORG-053, D-COST-001, D-COST-002). D-ORG-054 is still OPEN.
 - `docs/product/LAFTA_OPEN_QUESTIONS.md`: what is not decided. Do not turn an open question into code as if it were decided; keep it configurable and say so.
 - `docs/product/LAFTA_ZERO_ADDITIONAL_COST_POLICY.md` and `docs/architecture/LAFTA_ARCHITECTURE_COST_GUARDRAILS.md`: the cost rule in detail.
 - `docs/product/LAFTA_PROJECT_CONTEXT*.md` and `LAFTA_FEATURE_REGISTRY_PROPOSED.md`: context; proposed items there are not approved.
@@ -14,7 +14,7 @@
 - `src/server/kernel/cost-policy.ts`: a paid service runs only when listed in `LAFTA_PAID_SERVICES` (`ai`, `whatsapp`). An API key or a connected account alone does nothing. No automatic fallback to a paid service.
 - Invoice reading is local by default (`src/modules/ai/local.ts`: pdftotext, Tesseract `ara+eng`, rules in `invoice-parser.ts`). Without those tools people type the fields. Nothing posts to the ledger without a person.
 - The analytics summary is written by fixed rules (`src/modules/analytics/summary.ts`).
-- Plan numbers in `src/modules/plans/service.ts` are code defaults, not approved prices or quotas.
+- Plan numbers in `src/modules/plans/service.ts` are code defaults, not approved prices or quotas. How a reading is counted follows D-COST-002 (see the Decisions Log): one unit per completed reading; duplicates in the company, typing by hand and engine failures are free.
 
 ## Engineering rules
 

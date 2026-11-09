@@ -50,7 +50,7 @@
 | ID | Status | Question |
 |---|---|---|
 | Q-COST-01 | OPEN | Which company/plan gets which monthly OCR quota? Twenty was an example; source defaults of 30/50/300/2000 are not business approval. |
-| Q-COST-02 | OPEN | How does quota consumption work (attempt, unique accepted job, successful read), when does it reset, and how are technical failures retried/refunded? |
+| Q-COST-02 | PARTLY CLOSED by D-COST-002 | **Counting is decided** (one unit per completed reading; same-org duplicates, manual entry and technical failures are free; no double charge). **Still OPEN:** calendar-month vs subscription-anniversary reset, carry-over, daily upload cap (code uses 300/day as a provisional guard), quota when a user cancels a document, and refunds for a completed but wholly unusable reading. |
 | Q-COST-03 | OPEN | Which exact OCR pipeline meets Arabic/English receipt accuracy and CPU/RAM limits on existing hardware? |
 | Q-COST-04 | OPEN | How do duplicate recognition, branch permissions and audit history work without cross-tenant data leaks or duplicate postings? |
 | Q-COST-05 | DEFERRED | Which live external hosting, messaging, payment and statutory integrations will need explicit budget approval before launch? |

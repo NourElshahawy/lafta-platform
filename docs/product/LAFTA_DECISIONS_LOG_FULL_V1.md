@@ -1,4 +1,5 @@
 > **CURRENT APPROVAL UPDATE — 2026-11-09:** D-COST-001 is **CONFIRMED**, in addition to the previously confirmed D-ORG-001..053. D-ORG-054 remains OPEN. Historical headings below saying "zero new approvals" refer to the 2026-11-07 snapshot only. See the D-COST-001 entry at the end of this file and `LAFTA_ZERO_ADDITIONAL_COST_POLICY.md`.
+> **APPROVAL UPDATE — 2026-11-09 (later):** D-COST-002 (OCR quota accounting policy) is **CONFIRMED** under D-COST-001. All earlier decisions stay unchanged. See the D-COST-002 entry at the end of this file.
 
 # LAFTA — Decisions Log
 **Current authoritative checkpoint (Discovery Expansion 6.0, 2026-11-07):** D-ORG-001..053 CONFIRMED (53 founder-approved). D-ORG-054 remains OPEN in historical discussion and has a PROPOSED recommended answer in appended pack. Plus 86 additional PROPOSED recommendations, **zero new approvals**. All older current/latest headings are historical snapshots.
@@ -902,3 +903,45 @@
 - **OPEN:** Exact OCR quota (20 was an example, not a decision), quota counting/refund/reset rules, selected local OCR engine/hardware/accuracy, future payment/SMS/hosting arrangements.
 - **Detail:** `LAFTA_ZERO_ADDITIONAL_COST_POLICY.md` (this approved decision's canonical companion).
 - **Relationship:** 53 previously confirmed D-ORG decisions remain unchanged, D-ORG-054 is still OPEN; this is one additional, separate confirmed cost-policy decision.
+
+---
+
+## D-COST-002 — OCR quota accounting policy (2026-11-09)
+
+**Date:** 2026-11-09  
+**Status:** CONFIRMED — explicitly approved by founder  
+**Parent policy:** D-COST-001 — Zero Additional Cost for Development  
+**Source:** Founder approval of the assistant's five-rule proposal immediately following the 2026-11-09 review.
+
+### Approved business rules
+
+1. Re-uploading the **same document within the same organization** must not consume a new OCR quota unit; retrieve its prior result, subject to the current user's authorization.
+2. A **completed OCR reading** consumes exactly **one** quota unit for the organization, even when fields are incomplete and human correction is required. Completion here means the reading engine executed and returned a processable result; it does **not** mean the extracted values are necessarily correct or that accounting posting has occurred.
+3. When the OCR **engine fails technically**, is unavailable, or cannot execute, **do not consume** a quota unit. If reserved early, release/refund the reservation automatically and idempotently.
+4. **Manual data entry** does not consume OCR quota.
+5. A single unique document or retry must never consume twice because of concurrent requests or retries; enforce server-side atomic accounting.
+
+### Guardrails / rationale
+
+- Quota is tracked per organization, not per individual employee. This is consistent with the founder-approved per-company policy, but exact package allocations remain open.
+- An employee must not access another branch's restricted document or another organization's cached result via the duplicate detector; never use global shared OCR result visibility.
+- OCR output must be reviewed and confirmed by a human before posting an accounting expense.
+- Keep default paid services OFF per D-COST-001; no paid OCR or AI fallback without express approval.
+- Distinguish a **technical failure** (no charge) from a **completed but low-quality extraction** (one charge, with manual correction).
+
+### Explicitly NOT approved
+
+- Specific quota amounts: 20 was only an example. Existing 30 / 50 / 300 / 2000 are provisional values, not accepted pricing tiers.
+- Calendar-month vs subscription-anniversary reset; carryovers; daily cap; quota when user cancels a document; refunds for a completed but wholly unusable OCR result — all remain OPEN QUESTION.
+- Selecting or installing another OCR engine, additional hardware, or any paid service.
+
+### Implementation checkpoints for Claude (not evidence of completion)
+
+- Compare actual behavior with these rules in `src/modules/plans/service.ts` and `src/modules/ai/documents.ts` and related migrations/tests. Do not rewrite already working functionality.
+- Test: repeat upload 50x, concurrent duplicates, different orgs/branches, engine crash, unavailable binary, partially extracted document, manual mode, retry after timeout, no double accounting/posting.
+- Record test evidence and attach the implementation commit; a confirmed business policy does not prove that it has been implemented.
+
+### Implementation status (code)
+
+- Implemented in `src/modules/ai/documents.ts`, `src/modules/plans/service.ts` and migration `0015_ocr_quota_accounting.sql`; tests in `tests/ocr-quota-accounting.test.ts` (rules 1–5) and `tests/zero-cost-reading.test.ts`. Evidence: `docs/reports/2026-11-09/LAFTA_OCR_QUOTA_D-COST-002_TEST_EVIDENCE.md`.
+- Same bytes in a branch the person cannot open: the local engine reads again for them (no result is shared across branches), and the reading is not charged because the company already used a unit for those bytes.

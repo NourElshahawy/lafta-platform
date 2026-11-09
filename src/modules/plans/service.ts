@@ -4,11 +4,12 @@
 // reading jobs a month they include. Prices are set by LAFTA outside the app.
 //
 // The numbers below are the code's starting values, NOT approved by the
-// founder (decision D-COST-001 keeps the monthly reading quota an OPEN
-// QUESTION). "aiDocsPerMonth" counts reading jobs that actually ran (rows in
-// ocr_usage), not uploads: a repeated file, a reused reading and typing the
-// fields by hand never count. Which month (calendar vs billing), and whether a
-// failed job is given back, are open too.
+// founder (the amounts stay an OPEN QUESTION, Q-COST-01). How a reading is
+// counted is decided (D-COST-002): one unit per completed reading, even with
+// missing fields; nothing for a repeated file, typing by hand, or an engine
+// that failed or never ran. Calendar month vs billing month, carry-over, and
+// refunds for a completed but useless reading are still open; the code uses
+// the calendar month and gives nothing back for a completed reading.
 //
 // The app creates the 14-day trial. Only LAFTA changes a plan, with
 // scripts/set-plan.ts; the app's database role cannot.
@@ -59,7 +60,9 @@ export async function usage(tx: Tx): Promise<Usage> {
   const r = await tx.query<{ b: number; m: number; d: number }>(
     `SELECT (SELECT count(*)::int FROM branches WHERE is_active) AS b,
             (SELECT count(*)::int FROM memberships WHERE org_id = app_current_org() AND status <> 'suspended') AS m,
-            (SELECT count(*)::int FROM ocr_usage WHERE created_at >= date_trunc('month', now())) AS d`,
+            (SELECT count(*)::int FROM ocr_usage
+              WHERE created_at >= date_trunc('month', now()) AND charged
+                AND (outcome = 'read' OR (outcome = 'running' AND created_at > now() - interval '10 minutes'))) AS d`,
   );
   const x = r.rows[0]!;
   return { branches: x.b, members: x.m, aiDocsThisMonth: x.d };
