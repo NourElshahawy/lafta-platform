@@ -8,6 +8,7 @@ import { requireInAnyBranch } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError } from "@/server/kernel/errors";
 import { normPhone } from "@/modules/crm/service";
+import { notify } from "@/modules/notifications/service";
 
 export const CATEGORIES = {
   clinic: "عيادات ومراكز طبية",
@@ -167,6 +168,7 @@ export async function sendInquiry(
     "INSERT INTO crm_leads (org_id, name, phone, source, interest) VALUES (app_current_org(), $1, $2, 'marketplace', $3)",
     [d.name, d.phone, d.message],
   );
+  await notify(tx, { kind: "lead_marketplace", permission: "crm.manage", title: `عميل محتمل من دليل لفتة: ${d.name}`, body: d.message ?? "", href: "/app/crm" });
   return { sent: true, duplicate: false };
 }
 

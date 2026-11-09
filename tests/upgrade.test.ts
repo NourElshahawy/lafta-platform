@@ -18,7 +18,7 @@ describe("upgrading an existing database", () => {
   const su = new Client({ connectionString: superUrl });
   afterAll(() => su.end());
 
-  it("ERP and operations migrations backfill accounts, a warehouse and permissions for organizations that already exist", async () => {
+  it("migrations backfill accounts, a warehouse, permissions, a trial and the scheduler for organizations that already exist", async () => {
     await bootstrap({ adminUrl, dbName, ownerPassword: "lafta_owner", appPassword: "lafta_app", reset: true });
     await migrate(ownerUrl, () => {}, "0003_crm.sql");
 
@@ -35,9 +35,13 @@ describe("upgrading an existing database", () => {
     const wh = await su.query("SELECT 1 FROM warehouses WHERE org_id = $1", [orgId]);
     expect(wh.rowCount).toBe(1);
     const perms = await su.query(
-      "SELECT rp.permission FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.org_id = $1 AND rp.permission IN ('inventory.view', 'reports.view', 'pos.sell', 'payroll.approve', 'ops.view', 'ops.manage', 'store.manage', 'site.manage', 'market.manage', 'expense.record')",
+      "SELECT rp.permission FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.org_id = $1 AND rp.permission IN ('inventory.view', 'reports.view', 'pos.sell', 'payroll.approve', 'ops.view', 'ops.manage', 'store.manage', 'site.manage', 'market.manage', 'expense.record', 'integrations.manage')",
       [orgId],
     );
-    expect(perms.rowCount).toBe(10);
+    expect(perms.rowCount).toBe(11);
+    const sub = await su.query<{ plan: string; status: string }>("SELECT plan, status FROM subscriptions WHERE org_id = $1", [orgId]);
+    expect(sub.rows).toEqual([{ plan: "trial", status: "trialing" }]);
+    const due = await su.query("SELECT 1 FROM scheduler_directory WHERE org_id = $1", [orgId]);
+    expect(due.rowCount).toBe(1);
   });
 });

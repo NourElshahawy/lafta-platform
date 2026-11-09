@@ -10,6 +10,7 @@ import { requireInAnyBranch } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
+import { notify } from "@/modules/notifications/service";
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -122,4 +123,5 @@ export async function openPortalTicket(tx: Tx, s: PortalSession, input: z.input<
     "INSERT INTO crm_tickets (org_id, customer_id, subject, body, channel, priority) VALUES (app_current_org(), $1, $2, $3, 'website', 'normal')",
     [s.customerId, d.subject, d.body],
   );
+  await notify(tx, { kind: "portal_ticket", permission: "crm.manage", title: `طلب جديد من بوابة العملاء: ${d.subject}`, href: "/app/crm/tickets" });
 }

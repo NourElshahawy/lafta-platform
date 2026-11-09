@@ -45,6 +45,12 @@ describe("tenant isolation (row level security)", () => {
       SELECT c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'org_id'
        WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY 1`);
+    // Directory tables (store, site, portal, scheduler) are readable by anyone on
+    // purpose: they map an address or a due time to an organization id and hold
+    // nothing else. Writing to them is still limited to the own organization.
+    const directories = tables.rows.filter(({ t }) => t.endsWith("_directory")).map(({ t }) => t);
+    expect(directories.sort()).toEqual(["portal_directory", "scheduler_directory", "site_directory", "store_directory"]);
+    tables.rows = tables.rows.filter(({ t }) => !t.endsWith("_directory"));
 
     await as(a.owner, a.orgId, async (tx) => {
       for (const { t } of tables.rows) {

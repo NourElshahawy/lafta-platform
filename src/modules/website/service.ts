@@ -12,6 +12,7 @@ import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { taxOf } from "@/server/kernel/money";
 import { listServices } from "@/modules/catalog/service";
 import { normPhone } from "@/modules/crm/service";
+import { notify } from "@/modules/notifications/service";
 
 // --------------------------------------------------------------- sections --
 
@@ -350,6 +351,7 @@ export async function submitContact(tx: Tx, input: z.input<typeof contactSchema>
     `INSERT INTO crm_leads (org_id, name, phone, email, source, interest) VALUES (app_current_org(), $1, $2, $3, 'website', $4)`,
     [d.name, phone, email, d.message],
   );
+  await notify(tx, { kind: "lead_website", permission: "crm.manage", title: `رسالة جديدة من الموقع: ${d.name}`, body: d.message ?? "", href: "/app/crm" });
   return { duplicate: false };
 }
 

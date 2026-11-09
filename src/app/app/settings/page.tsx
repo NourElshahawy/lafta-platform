@@ -1,0 +1,44 @@
+import Link from "next/link";
+import { withOrg } from "@/server/kernel/db";
+import { getSubscription } from "@/modules/plans/service";
+import { SettingsNav } from "./settings-nav";
+import { requireSession } from "../lib";
+
+export default async function SettingsPage() {
+  const { user, org } = await requireSession();
+  const d = await withOrg(user.id, org.id, async (tx, ctx) => ({
+    integrations: ctx.access.grants.has("integrations.manage"),
+    plan: ctx.access.grants.has("members.manage") ? await getSubscription(tx) : null,
+  }));
+  return (
+    <>
+      <SettingsNav />
+      <h2>الإعدادات</h2>
+      <div className="systems">
+        <Link href="/app/setup" className="card system">
+          <strong>الخدمات والعملاء والفريق</strong>
+          <span className="muted small">الخدمات ومقدّمو الخدمة والفروع والناس اللي شغالين معاك.</span>
+        </Link>
+        {d.integrations && (
+          <Link href="/app/settings/integrations" className="card system">
+            <strong>الربط مع خدمات تانية</strong>
+            <span className="muted small">واتساب بيزنس لتذكير العملاء بحجوزاتهم، وPaymob للدفع بالكارت.</span>
+          </Link>
+        )}
+        {d.plan && (
+          <Link href="/app/settings/plan" className="card system">
+            <strong>باقة لفتة</strong>
+            <span className="muted small">
+              {d.plan.plan.nameAr}
+              {d.plan.status === "trialing" && d.plan.daysLeft !== null ? ` · فاضل ${Math.max(0, d.plan.daysLeft)} يوم` : ""}
+            </span>
+          </Link>
+        )}
+        <Link href="/app/notifications" className="card system">
+          <strong>الإشعارات</strong>
+          <span className="muted small">الطلبات والرسايل والحوادث المهمة اللي محتاجة حد يشوفها.</span>
+        </Link>
+      </div>
+    </>
+  );
+}

@@ -38,6 +38,7 @@ export const PERMISSIONS = [
   "site.manage",
   "market.manage",
   "expense.record",
+  "integrations.manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -61,7 +62,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       "crm.view", "crm.manage", "inventory.view", "inventory.manage", "purchase.manage", "purchase.approve",
       "sales.manage", "reports.view", "pos.sell", "pos.manage", "payroll.manage", "manufacturing.manage", "assets.manage",
       "ops.view", "ops.work", "ops.manage", "store.view", "store.manage", "site.view", "site.manage",
-      "market.manage", "expense.record",
+      "market.manage", "expense.record", "integrations.manage",
     ],
   },
   {

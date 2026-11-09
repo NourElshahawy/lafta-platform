@@ -6,6 +6,7 @@ import { storeSummary } from "@/modules/store/service";
 import { siteSummary } from "@/modules/website/service";
 import { documentSummary } from "@/modules/ai/documents";
 import { marketSummary } from "@/modules/marketplace/service";
+import { getSubscription } from "@/modules/plans/service";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchesFor, can } from "@/server/kernel/access";
 import { toMinor } from "@/server/kernel/money";
@@ -93,6 +94,19 @@ export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
   if (ctx.access.grants.has("market.manage")) {
     const m = await marketSummary(tx, ctx);
     if (m.openLeads > 0) alerts.push({ key: "market_leads", textAr: "أسئلة من دليل لفتة لسه ماحدش رد عليها", count: m.openLeads, href: "/app/crm", tone: "warning" });
+  }
+  if (ctx.access.grants.has("integrations.manage")) {
+    const r = await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM message_outbox WHERE status = 'failed' AND created_at > now() - interval '7 days'");
+    if (r.rows[0]!.n > 0) alerts.push({ key: "messages_failed", textAr: "رسايل واتساب للعملاء ماوصلتش آخر 7 أيام", count: r.rows[0]!.n, href: "/app/settings/integrations", tone: "warning" });
+    const i = await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM integrations WHERE status = 'failed'");
+    if (i.rows[0]!.n > 0) alerts.push({ key: "integration_failed", textAr: "ربط مع خدمة خارجية فيه مشكلة", count: i.rows[0]!.n, href: "/app/settings/integrations", tone: "critical" });
+  }
+  if (ctx.access.grants.has("members.manage")) {
+    const s = await getSubscription(tx);
+    if (s.expired) alerts.push({ key: "plan_expired", textAr: "اشتراكك في لفتة خلص، كلّمنا عشان تكمّل", count: 0, href: "/app/settings/plan", tone: "critical" });
+    else if (s.status === "trialing" && s.daysLeft !== null && s.daysLeft <= 5) {
+      alerts.push({ key: "trial_ending", textAr: "أيام فاضلة في الفترة التجريبية", count: s.daysLeft, href: "/app/settings/plan", tone: "warning" });
+    }
   }
   return alerts;
 }

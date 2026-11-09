@@ -106,6 +106,12 @@ export function errorMessage(e: unknown): string {
       case "ai_busy": return "خدمة الذكاء الاصطناعي عليها ضغط، جرّب كمان دقيقة.";
       case "ai_unreadable": return "الذكاء الاصطناعي ماعرفش يقرا ده.";
       case "ai_refused": return "الذكاء الاصطناعي رفض الطلب ده.";
+      case "secret_required": return "اكتب المفتاح السري (Token أو API Key) أول مرة.";
+      case "template_required": return "اكتب اسم قالب رسالة التذكير المعتمد من واتساب.";
+      case "no_secret_key": return "تخزين المفاتيح السرية مش متفعّل على السيرفر لسه (LAFTA_SECRET_KEY).";
+      case "plan_limit": return "وصلت لحد باقتك. شوف صفحة الباقة عشان تكبّرها.";
+      case "plan_expired": return "اشتراكك في لفتة خلص. كلّمنا عشان تكمّل.";
+      case "not_found": return "ده مش موجود.";
       case "invalid":
         if (e.message.includes("more than what is due")) return "المبلغ أكبر من المتبقي على الفاتورة.";
         if (e.message.includes("still due on this line")) return "الكمية أكبر من اللي لسه ماتستلمش.";

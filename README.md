@@ -159,6 +159,11 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 | GET/POST | `/api/orgs/:orgId/ai/documents/:id` `{action: "read" \| "post" \| "discard", ...expense fields for post}` | `expense.record` |
 | GET | `/api/orgs/:orgId/analytics?months=6` | `reports.view` |
 | POST | `/api/orgs/:orgId/analytics/notes` asks the AI for a short summary and keeps it | `reports.view` |
+| GET, POST | `/api/orgs/:orgId/notifications` the member's own notifications; POST `{ id? }` marks one or all read | member |
+| GET, POST, DELETE | `/api/orgs/:orgId/integrations` WhatsApp and Paymob settings (secrets are never returned) | `integrations.manage` |
+| POST | `/api/orgs/:orgId/integrations/:provider/verify` checks the saved credentials with the service | `integrations.manage` |
+| GET | `/api/orgs/:orgId/plan` the LAFTA plan, usage and limits | `members.manage` |
+| GET, POST | `/api/cron/run` runs the scheduled job (needs `Authorization: Bearer $CRON_SECRET`) | cron |
 
 ### CRM
 
@@ -178,7 +183,7 @@ A won deal never creates an invoice by itself: selling goes through booking or (
 
 ## Not in this first step
 
-Phone OTP and password reset, inviting by email (an added member without a password is stored as `invited`), online payments (Paymob), deposits and cancellation fees, credit notes, Redis queues and notifications, and screens beyond the first path (setup, bookings with invoice and payment, today's numbers). Shops need point-of-sale selling, which is not built yet. The tax rate (14%) and medical-service exemption need an accountant's confirmation before launch.
+Phone OTP and password reset, inviting by email (an added member without a password is stored as `invited`), card checkout (Paymob credentials can be saved and checked), deposits and cancellation fees, credit notes, and screens beyond the first path (setup, bookings with invoice and payment, today's numbers). Shops need point-of-sale selling, which is not built yet. The tax rate (14%) and medical-service exemption need an accountant's confirmation before launch.
 
 ### Operations
 
@@ -216,3 +221,12 @@ Phone OTP and password reset, inviting by email (an added member without a passw
 - Invoices and receipts: a photo or PDF is checked by its first bytes, stored in the database (never changed after upload), and read by the model into fixed fields with structured output. A person reviews the fields next to the image; only then is an expense recorded. The AI call runs between two short transactions, never inside one. A failed read is saved and the document waits for manual entry.
 - Expenses (paid in cash or from the bank) post Dr the expense account + Dr 1401 input VAT / Cr cash or bank. Accounts the system posts by itself (cost of sales, depreciation, salaries, etc.) cannot be picked. The same supplier receipt number cannot be entered twice. New accounts: 5108 rent, 5109 utilities. Expenses on credit and goods for stock go through purchasing.
 - Analytics: revenue, expenses and net by month from the ledger, bookings and no-shows, new and returning customers, lead sources and conversions, top services and products, and biggest expenses. The AI summary gets these numbers only (no customer names or phones) and is kept as an append-only note.
+
+### Notifications, integrations and plans
+
+- Notifications: an online order, a website or marketplace message, a portal request, or a high or critical incident notifies every active member who holds the permission for that work (`store.manage`, `crm.manage`, `ops.manage`), for the whole company or for that branch. Each member sees only their own; the bell in the header shows the unread count.
+- Integrations: a company connects its own WhatsApp Business number (phone number ID, access token, approved reminder template) and Paymob account. Secrets are encrypted with AES-256-GCM using `LAFTA_SECRET_KEY` (32 random bytes, base64; `openssl rand -base64 32`), bound to the organization and provider, and never shown again (only the last four characters). "Test" checks them with the service between two short transactions.
+- Reminders: confirmed bookings in the next day get one WhatsApp reminder each (a unique key per booking), sent about 24 hours before. Messages go to `message_outbox` first and are sent outside any transaction; network errors are retried up to 3 times, rejected ones are marked failed and shown on the dashboard. Without a working channel waiting messages are marked skipped.
+- The job runs from `/api/cron/run` every few minutes (set `CRON_SECRET`, at least 16 characters, and call it with `Authorization: Bearer ...`), and also after the dashboard loads. `scheduler_directory` holds only organization ids and due times, so the job can find which companies are due.
+- Plans: every new company starts a 14-day trial. Plans (starter, growth, pro) all include every system and differ in branches, members and AI-read documents per month; adding one over the limit is refused, and after the trial ends adding them is refused until the plan is renewed. Prices are not set yet. Only LAFTA changes a plan: `npx tsx scripts/set-plan.ts <org-id> <starter|growth|pro|cancel> [months]` as the database owner.
+- Not built yet: card checkout with Paymob (the store takes cash on delivery and transfers), order updates over WhatsApp, email and SMS, and paying for LAFTA inside the app.
