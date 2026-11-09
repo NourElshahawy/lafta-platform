@@ -7,7 +7,10 @@
 // earlier document, or reuses an earlier reading by the same reader. Only
 // documents in branches the person may open are matched. A document being
 // read is marked 'processing', so a second request does not read it again.
-// The monthly limit counts reading jobs that ran, not uploads.
+// The monthly limit follows decision D-COST-002: one unit for each reading
+// the engine completed (even with missing fields), nothing for the same file
+// again in this company, typing by hand, or an engine that failed or never
+// ran. The units live in ocr_usage; usage() in plans counts them.
 import { createHash } from "node:crypto";
 import { assertWithinPlan } from "@/modules/plans/service";
 import { z } from "zod";
@@ -129,36 +132,47 @@ export async function readDocument(userId: string, orgId: string, id: string, ai
     if (d.status === "posted" || d.status === "discarded") throw new AppError(409, "bad_transition", "this document is already done");
     if (d.status === "processing" && d.fresh) return { kind: "done", status: "processing" };
     if (d.status === "read" && d.model === ai.model) return { kind: "done", status: "read" };
+    // One claim per file at a time in this company, so two documents with the
+    // same bytes read at the same moment are charged once.
+    await tx.query("SELECT pg_advisory_xact_lock(hashtext(app_current_org()::text || 'read' || encode($1::bytea, 'hex')))", [d.content_sha256]);
     const scope = branchesFor(ctx.access, "expense.record");
     const scopeArg = scope === "*" ? null : scope;
     const earlier = await tx.query<{ extracted: DocumentReading | null; error: string | null; status: DocStatus; fresh: boolean }>(
       `SELECT extracted, error, status, coalesce(processing_started_at > now() - make_interval(mins => $4), false) AS fresh
          FROM ai_documents
         WHERE content_sha256 = $1 AND id <> $2 AND ($3::uuid[] IS NULL OR branch_id = ANY($3))
-          AND ((model = $5 AND (extracted IS NOT NULL OR status = 'failed')) OR status = 'processing')
+          AND ((model = $5 AND extracted IS NOT NULL) OR status = 'processing')
         ORDER BY (extracted IS NOT NULL) DESC, created_at DESC LIMIT 1`,
       [d.content_sha256, id, scopeArg, STALE_PROCESSING_MINUTES, ai.model],
     );
     const e = earlier.rows[0];
     if (e && e.status === "processing" && e.fresh) return { kind: "done", status: d.status };
     if (e && e.status !== "processing") {
-      const status: DocStatus = e.extracted ? "read" : "failed";
+      const status: DocStatus = "read";
       await tx.query(
         "UPDATE ai_documents SET status = $2, extracted = $3, error = $4, model = $5, read_at = now(), processing_started_at = NULL WHERE id = $1",
-        [id, status, e.extracted ? JSON.stringify(e.extracted) : null, e.error, ai.model],
+        [id, status, JSON.stringify(e.extracted), e.error, ai.model],
       );
       await audit(tx, ctx, "document.read", "ai_document", id, { status, reused: true });
       return { kind: "done", status };
     }
-    // A job left running by a crash is taken over without counting it twice.
-    const running = await tx.query<{ id: string }>(
-      "SELECT id FROM ocr_usage WHERE document_id = $1 AND outcome = 'running' ORDER BY created_at DESC LIMIT 1", [id]);
-    let usageId = running.rows[0]?.id;
-    if (!usageId) {
-      await assertWithinPlan(tx, "aiDocs");
-      usageId = (await tx.query<{ id: string }>(
-        "INSERT INTO ocr_usage (org_id, document_id, engine) VALUES ($1, $2, $3) RETURNING id", [ctx.orgId, id, ai.model])).rows[0]!.id;
-    }
+    // A job left running by a crash gives its reservation back before a new one is made.
+    await tx.query("UPDATE ocr_usage SET outcome = 'failed', finished_at = now() WHERE document_id = $1 AND outcome = 'running'", [id]);
+    // The same bytes already used a unit in this company (in any branch, by any
+    // reader version): this job runs but is not charged. Nothing about that
+    // other document is shown to the person.
+    const paid = await tx.query(
+      `SELECT 1 FROM ocr_usage u JOIN ai_documents x ON x.id = u.document_id
+        WHERE x.content_sha256 = $1 AND u.charged
+          AND (u.outcome = 'read' OR (u.outcome = 'running' AND u.created_at > now() - make_interval(mins => $2)))
+        LIMIT 1`,
+      [d.content_sha256, STALE_PROCESSING_MINUTES],
+    );
+    const charged = paid.rowCount === 0;
+    if (charged) await assertWithinPlan(tx, "aiDocs");
+    const usageId = (await tx.query<{ id: string }>(
+      "INSERT INTO ocr_usage (org_id, document_id, engine, charged) VALUES ($1, $2, $3, $4) RETURNING id",
+      [ctx.orgId, id, ai.model, charged])).rows[0]!.id;
     await tx.query("UPDATE ai_documents SET status = 'processing', processing_started_at = now() WHERE id = $1", [id]);
     const f = await tx.query<{ content: Buffer; media_type: DocumentMediaType }>("SELECT content, media_type FROM ai_documents WHERE id = $1", [id]);
     return { kind: "run", content: f.rows[0]!.content, mediaType: f.rows[0]!.media_type, usageId };
@@ -178,10 +192,12 @@ export async function readDocument(userId: string, orgId: string, id: string, ai
   const status = await withOrg(userId, orgId, async (tx, ctx) => {
     const d = await lockDoc(tx, ctx, id);
     if (error === "ocr_unavailable") {
-      // Nothing was read, so nothing is counted.
+      // No engine ran, so nothing is kept.
       await tx.query("DELETE FROM ocr_usage WHERE id = $1", [claim.usageId]);
     } else {
-      await tx.query("UPDATE ocr_usage SET outcome = $2, finished_at = now() WHERE id = $1", [claim.usageId, reading ? "read" : "failed"]);
+      // A completed reading uses its unit; a failed engine gives it back. Only a
+      // reservation still running is changed, so finishing twice changes nothing.
+      await tx.query("UPDATE ocr_usage SET outcome = $2, finished_at = now() WHERE id = $1 AND outcome = 'running'", [claim.usageId, reading ? "read" : "failed"]);
     }
     if (d.status !== "processing") return d.status; // posted or discarded by a person meanwhile
     const next: DocStatus = reading ? "read" : "failed";

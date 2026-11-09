@@ -46,6 +46,8 @@ const jpeg = (seed = ++n) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]
 /** Runs SQL inside the company, as the app does (row-level security applies). */
 const sql = (org: TestOrg, text: string, params: unknown[] = []) => as(org.owner, org.orgId, (tx) => tx.query(text, params));
 const ocrRows = async (org: TestOrg) => (await sql(org, "SELECT count(*)::int AS n FROM ocr_usage")).rows[0]!.n as number;
+/** Quota units used this month (D-COST-002). */
+const units = async (org: TestOrg) => (await as(org.owner, org.orgId, (tx) => usage(tx))).aiDocsThisMonth;
 
 describe("paid services are off by default", () => {
   it("an API key alone does not turn on the paid AI, and there is no hidden fallback", () => {
@@ -158,9 +160,11 @@ describe("fingerprints never cross a boundary", () => {
     const mine = await as(accountant, org.orgId, (tx, ctx) => uploadDocument(tx, ctx, { branchId: org.branchId, fileName: "b1.jpg", content: file }));
     expect(mine).toMatchObject({ duplicate: false });
     expect(mine.id).not.toBe(owners.id);
-    // Not reused from the branch they cannot open: their own job reads it.
+    // Not reused from the branch they cannot open: their own job reads it,
+    // but the company already used a unit for these bytes (D-COST-002).
     await readDocument(accountant.id, org.orgId, mine.id, ai);
     expect(ai.calls).toBe(2);
+    expect(await units(org)).toBe(1);
     await expect(as(accountant, org.orgId, (tx, ctx) => getDocument(tx, ctx, owners.id))).rejects.toMatchObject({ status: 403 });
     await expect(as(accountant, org.orgId, (tx, ctx) => uploadDocument(tx, ctx, { branchId: branch2, fileName: "x.jpg", content: file })))
       .rejects.toMatchObject({ status: 403 });
@@ -233,7 +237,8 @@ describe("when the reader is missing or fails", () => {
     await sql(org, "UPDATE ai_documents SET processing_started_at = now() - interval '11 minutes' WHERE id = $1", [u.id]);
     expect(await readDocument(org.owner.id, org.orgId, u.id, ai)).toBe("read");
     expect(ai.calls).toBe(1);
-    expect(await ocrRows(org)).toBe(1);
+    // The abandoned reservation was given back; only the completed reading counts.
+    expect(await units(org)).toBe(1);
   });
 });
 

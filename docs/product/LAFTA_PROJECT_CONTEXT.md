@@ -1,4 +1,5 @@
 > **CURRENT APPROVAL UPDATE — 2026-11-09:** **D-COST-001 is CONFIRMED**. The founder approved a no-new-paid-services operating constraint for early development: no new paid APIs or paid SaaS; prefer free/open-source references; local no-paid-API OCR with tenant-scoped limits and duplicate protection; any potentially paid integration stays disabled until separately approved and needs a free/local/manual fallback where feasible. This does **not** approve a particular OCR engine or monthly count (20 was an example), and does **not** promise free live hosting. Full decision: `LAFTA_ZERO_ADDITIONAL_COST_POLICY.md`. The historical stop-point in this baseline is superseded by later 53 D-ORG approvals and the full V1 directive.
+> **D-COST-002 (CONFIRMED, 2026-11-09):** per-org OCR usage counts one completed reading; duplicate same-org docs and manual entry are free; technical engine failures are not charged; detailed policy in Decisions Log.
 
 # LAFTA — Product Context & Decision Snapshot
 

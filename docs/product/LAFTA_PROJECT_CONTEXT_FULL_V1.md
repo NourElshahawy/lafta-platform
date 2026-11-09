@@ -1,4 +1,5 @@
 > **CURRENT POLICY UPDATE — 2026-11-09 (CONFIRMED D-COST-001):** The founder approved **Zero Additional Cost for initial development and testing**: no new paid APIs or third-party paid SaaS; prefer free/open-source references; local no-paid-API OCR with company-scoped limits and duplicate protection; any live integration that incurs cost remains disabled until explicit approval, with free/local/manual fallback where possible. This is a budget constraint, not a blanket claim that production operations are free. OCR quota values (e.g., 20/month), precise billing behavior and specific OCR technology are **OPEN**. This approved decision does not alter V1 full-scope directive or D-ORG-001..053. See `LAFTA_ZERO_ADDITIONAL_COST_POLICY.md` and `LAFTA_DECISIONS_LOG_FULL_V1_REPLACE.md`.
+> **D-COST-002 (CONFIRMED, 2026-11-09):** per-org OCR usage counts one completed reading; duplicate same-org docs and manual entry are free; technical engine failures are not charged; detailed policy in Decisions Log.
 
 # LAFTA — CURRENT SCOPE OVERRIDE / Discovery 7.0 (2026-11-07)
 
