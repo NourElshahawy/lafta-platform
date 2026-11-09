@@ -1,7 +1,7 @@
-// The AI used by LAFTA: reading invoices and receipts, and writing a short
-// summary of the company's numbers. Everything here goes through one small
-// interface (AiProvider) so tests and companies without a key can run the
-// rest of the system without calling the API.
+// The paid AI reader (Claude). Under decision D-COST-001 it is OFF: it runs
+// only when the founder has approved the cost and the server sets both
+// LAFTA_PAID_SERVICES=ai and ANTHROPIC_API_KEY. A key alone does nothing.
+// The default reader is local (see local.ts); see providers.ts for the choice.
 //
 // The model only reads and writes text. It never posts anything: a person
 // reviews every field it read before an expense is recorded.
@@ -9,6 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { AppError } from "@/server/kernel/errors";
+import { paidServiceApproved } from "@/server/kernel/cost-policy";
 
 export const EXPENSE_KINDS = ["general", "rent", "utilities", "maintenance", "supplies"] as const;
 export type ExpenseKind = (typeof EXPENSE_KINDS)[number];
@@ -43,6 +44,8 @@ export interface DocumentReading {
   total: number;
   kind: ExpenseKind;
   notes: string;
+  /** What the person should check (local reader only), e.g. "no_date" or "totals_mismatch". */
+  warnings?: string[];
 }
 
 export type DocumentMediaType = "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
@@ -50,8 +53,8 @@ export type DocumentMediaType = "image/jpeg" | "image/png" | "image/webp" | "app
 export interface AiProvider {
   readonly model: string;
   readDocument(file: Buffer, mediaType: DocumentMediaType): Promise<DocumentReading>;
-  /** A short summary in Egyptian Arabic of the facts given (JSON). */
-  summarize(facts: unknown): Promise<string>;
+  /** A short summary in Egyptian Arabic of the facts given (JSON). Only the paid provider has one; notes are written locally otherwise. */
+  summarize?(facts: unknown): Promise<string>;
 }
 
 const piasters = (v: number) => (Number.isFinite(v) && v > 0 ? Math.round(v * 100) : 0);
@@ -97,9 +100,14 @@ Write 4 to 6 short lines, each starting with "• ". Start with the most importa
 Use only the numbers given; never invent a number or a reason. If a number is 0 or missing, do not comment on it.
 Plain text only, no headings and no Markdown.`;
 
-/** The real provider, or null when no API key is set (the screens then let people type the fields themselves). */
+/** True only when the founder approved paying for the AI and the server was set up for it. */
+export function paidAiApproved(env: NodeJS.ProcessEnv = process.env): boolean {
+  return paidServiceApproved("ai", env) && !!env.ANTHROPIC_API_KEY;
+}
+
+/** The paid provider, or null unless paidAiApproved(). There is no automatic fallback to it. */
 export function claudeProvider(): AiProvider | null {
-  if (!process.env.ANTHROPIC_API_KEY) return null;
+  if (!paidAiApproved()) return null;
   const client = new Anthropic({ timeout: 120_000, maxRetries: 2 });
   const model = process.env.LAFTA_AI_MODEL || "claude-opus-5-5";
 
@@ -127,8 +135,6 @@ export function claudeProvider(): AiProvider | null {
         const res = await client.beta.messages.parse({
           model,
           max_tokens: 16000,
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
           system: READ_SYSTEM,
           output_config: { effort: "medium", format: betaZodOutputFormat(readingSchema) },
           messages: [{ role: "user", content: [source, { type: "text", text: "Read this document and return its fields." }] }],
@@ -145,8 +151,6 @@ export function claudeProvider(): AiProvider | null {
         const res = await client.beta.messages.create({
           model,
           max_tokens: 4000,
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
           system: SUMMARY_SYSTEM,
           output_config: { effort: "low" },
           messages: [{ role: "user", content: JSON.stringify(facts) }],

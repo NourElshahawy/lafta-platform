@@ -8,6 +8,7 @@ import { audit } from "@/server/kernel/audit";
 import { toMinor } from "@/server/kernel/money";
 import { localDate } from "@/server/kernel/time";
 import type { AiProvider } from "@/modules/ai/claude";
+import { localSummary, LOCAL_SUMMARY } from "./summary";
 
 export interface MonthRow { month: string; revenue: number; expenses: number; net: number; bookings: number; noShows: number; newCustomers: number }
 
@@ -175,22 +176,25 @@ export function factsFor(a: Analytics, orgName: string): unknown {
 export interface Note { id: string; body: string; periodFrom: string; periodTo: string; createdAt: string; by: string }
 
 /**
- * Asks the AI for a short summary of the report and keeps it. The AI call runs
- * between two short transactions, never inside one.
+ * Writes a short summary of the report and keeps it. By default the summary is
+ * written locally by fixed rules (no cost). Only a paid provider that the
+ * founder approved writes it with AI, between two short transactions.
  */
-export async function writeNote(userId: string, orgId: string, ai: AiProvider): Promise<Note> {
+export async function writeNote(userId: string, orgId: string, ai: AiProvider | null = null): Promise<Note> {
   const { report, orgName } = await withOrg(userId, orgId, async (tx, ctx) => ({
     report: await analyticsReport(tx, ctx),
     orgName: (await tx.query<{ name: string }>("SELECT name FROM organizations WHERE id = app_current_org()")).rows[0]!.name,
   }));
-  const body = await ai.summarize(factsFor(report, orgName));
+  const paid = ai?.summarize ? ai : null;
+  const body = paid ? await paid.summarize!(factsFor(report, orgName)) : localSummary(report);
+  const writer = paid ? paid.model : LOCAL_SUMMARY;
   return withOrg(userId, orgId, async (tx, ctx) => {
     requireInAnyBranch(ctx.access, "reports.view");
     const periodFrom = `${report.months[0]!.month}-01`;
     const r = await tx.query<{ id: string; created_at: Date }>(
       `INSERT INTO analytics_notes (org_id, period_from, period_to, body, model, created_by)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, created_at`,
-      [ctx.orgId, periodFrom, report.asOf, body, ai.model, ctx.userId],
+      [ctx.orgId, periodFrom, report.asOf, body, writer, ctx.userId],
     );
     await audit(tx, ctx, "analytics.note", "analytics_note", r.rows[0]!.id, {});
     return { id: r.rows[0]!.id, body, periodFrom, periodTo: report.asOf, createdAt: r.rows[0]!.created_at.toISOString(), by: "" };

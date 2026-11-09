@@ -1,7 +1,14 @@
 // LAFTA plans: the company's subscription to LAFTA itself (decision: LAFTA's
 // billing is separate from the company's own sales). Every plan has every
-// system; plans differ in how many branches, team members and AI document
-// reads a month they include. Prices are set by LAFTA outside the app.
+// system; plans differ in how many branches, team members and document
+// reading jobs a month they include. Prices are set by LAFTA outside the app.
+//
+// The numbers below are the code's starting values, NOT approved by the
+// founder (decision D-COST-001 keeps the monthly reading quota an OPEN
+// QUESTION). "aiDocsPerMonth" counts reading jobs that actually ran (rows in
+// ocr_usage), not uploads: a repeated file, a reused reading and typing the
+// fields by hand never count. Which month (calendar vs billing), and whether a
+// failed job is given back, are open too.
 //
 // The app creates the 14-day trial. Only LAFTA changes a plan, with
 // scripts/set-plan.ts; the app's database role cannot.
@@ -52,13 +59,13 @@ export async function usage(tx: Tx): Promise<Usage> {
   const r = await tx.query<{ b: number; m: number; d: number }>(
     `SELECT (SELECT count(*)::int FROM branches WHERE is_active) AS b,
             (SELECT count(*)::int FROM memberships WHERE org_id = app_current_org() AND status <> 'suspended') AS m,
-            (SELECT count(*)::int FROM ai_documents WHERE created_at >= date_trunc('month', now())) AS d`,
+            (SELECT count(*)::int FROM ocr_usage WHERE created_at >= date_trunc('month', now())) AS d`,
   );
   const x = r.rows[0]!;
   return { branches: x.b, members: x.m, aiDocsThisMonth: x.d };
 }
 
-/** Refuses an action that would go over the plan (one more branch, member or AI document). */
+/** Refuses an action that would go over the plan (one more branch, member or reading job). */
 export async function assertWithinPlan(tx: Tx, what: "branches" | "members" | "aiDocs"): Promise<void> {
   // One check at a time per company and limit, so two requests cannot both take the last place.
   await tx.query("SELECT pg_advisory_xact_lock(hashtext(app_current_org()::text || $1))", [what]);

@@ -4,7 +4,7 @@
 import { redirect } from "next/navigation";
 import { withOrg } from "@/server/kernel/db";
 import { AppError } from "@/server/kernel/errors";
-import { claudeProvider } from "@/modules/ai/claude";
+import { documentReader, paidNoteWriter } from "@/modules/ai/providers";
 import { discardDocument, postDocument, readDocument, uploadDocument, MAX_FILE_BYTES } from "@/modules/ai/documents";
 import { recordExpense } from "@/modules/expenses/service";
 import { writeNote } from "@/modules/analytics/service";
@@ -15,20 +15,16 @@ const go = (path: string, kind: "ok" | "error", msg: string): never => redirect(
 
 export async function writeNoteAction() {
   const { user, org } = await requireSession();
-  const ai = claudeProvider();
   let back = "/app/analytics?ok=" + encodeURIComponent("الملخص اتكتب.");
-  if (!ai) back = "/app/analytics?error=" + encodeURIComponent("الذكاء الاصطناعي مش متفعّل على السيرفر لسه.");
-  else {
-    try {
-      await writeNote(user.id, org.id, ai);
-    } catch (e) {
-      back = "/app/analytics?error=" + encodeURIComponent(errorMessage(e));
-    }
+  try {
+    await writeNote(user.id, org.id, paidNoteWriter());
+  } catch (e) {
+    back = "/app/analytics?error=" + encodeURIComponent(errorMessage(e));
   }
   redirect(back);
 }
 
-/** Uploads a photo or PDF and, when AI is on, reads it right away. */
+/** Uploads a photo or PDF and, when this server has a reader, reads it right away. */
 export async function uploadDocumentAction(f: FormData) {
   const { user, org } = await requireSession();
   const file = f.get("file");
@@ -36,29 +32,32 @@ export async function uploadDocumentAction(f: FormData) {
   const blob = file as File;
   if (blob.size > MAX_FILE_BYTES) go("/app/analytics/documents", "error", "الملف أكبر من 5 ميجا. صوّره بجودة أقل.");
   let id = "";
+  let duplicate = false;
   try {
     const content = Buffer.from(await blob.arrayBuffer());
-    id = await withOrg(user.id, org.id, (tx, ctx) => uploadDocument(tx, ctx, { branchId: text(f, "branchId"), fileName: blob.name, content }));
+    ({ id, duplicate } = await withOrg(user.id, org.id, (tx, ctx) => uploadDocument(tx, ctx, { branchId: text(f, "branchId"), fileName: blob.name, content })));
   } catch (e) {
     go("/app/analytics/documents", "error", errorMessage(e));
   }
-  const ai = claudeProvider();
-  if (ai) {
+  const ai = await documentReader();
+  let note = duplicate ? "?ok=" + encodeURIComponent("الملف ده اترفع قبل كده، فتحنالك نفس الفاتورة من غير ما نقراها تاني.") : "";
+  if (ai && !duplicate) {
     try {
       await readDocument(user.id, org.id, id, ai);
     } catch (e) {
       if (!(e instanceof AppError)) throw e;
+      note = "?error=" + encodeURIComponent(errorMessage(e));
     }
   }
-  redirect(`/app/analytics/documents/${id}`);
+  redirect(`/app/analytics/documents/${id}${note}`);
 }
 
 export async function rereadDocumentAction(f: FormData) {
   const { user, org } = await requireSession();
   const id = text(f, "docId");
-  const ai = claudeProvider();
+  const ai = await documentReader();
   const back = `/app/analytics/documents/${id}`;
-  if (!ai) go(back, "error", "الذكاء الاصطناعي مش متفعّل على السيرفر لسه. اكتب البيانات بإيدك.");
+  if (!ai) go(back, "error", "مفيش برنامج قراءة متسطّب على السيرفر. اكتب البيانات بإيدك.");
   try {
     await readDocument(user.id, org.id, id, ai!);
   } catch (e) {

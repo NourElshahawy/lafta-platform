@@ -1,0 +1,25 @@
+# LAFTA platform — working rules
+
+**CONFIRMED — D-COST-001 (2026-11-09):** Initial LAFTA development and testing must not introduce or activate paid APIs or paid SaaS services. Prefer free/open-source references, verify licenses, and use them to study mechanisms rather than copying third-party platforms. AI receipt reading must have a local no-paid-API path with company-scoped quotas, duplicate handling and manual/human-review fallback. Block live paid integrations until the founder separately approves cost; disclose unavoidable hardware/production costs. Never assume a '20 documents/month' example is an approved quota. Consult `docs/product/LAFTA_ZERO_ADDITIONAL_COST_POLICY.md` and preserve existing confirmed decisions, tenant isolation and test gates.
+
+## Where the decisions live
+
+- `docs/product/LAFTA_DECISIONS_LOG_FULL_V1.md` and `LAFTA_DECISIONS_LOG.md`: every confirmed decision (D-ORG-001 to D-ORG-053, D-COST-001). D-ORG-054 is still OPEN.
+- `docs/product/LAFTA_OPEN_QUESTIONS.md`: what is not decided. Do not turn an open question into code as if it were decided; keep it configurable and say so.
+- `docs/product/LAFTA_ZERO_ADDITIONAL_COST_POLICY.md` and `docs/architecture/LAFTA_ARCHITECTURE_COST_GUARDRAILS.md`: the cost rule in detail.
+- `docs/product/LAFTA_PROJECT_CONTEXT*.md` and `LAFTA_FEATURE_REGISTRY_PROPOSED.md`: context; proposed items there are not approved.
+
+## How the cost rule is enforced in code
+
+- `src/server/kernel/cost-policy.ts`: a paid service runs only when listed in `LAFTA_PAID_SERVICES` (`ai`, `whatsapp`). An API key or a connected account alone does nothing. No automatic fallback to a paid service.
+- Invoice reading is local by default (`src/modules/ai/local.ts`: pdftotext, Tesseract `ara+eng`, rules in `invoice-parser.ts`). Without those tools people type the fields. Nothing posts to the ledger without a person.
+- The analytics summary is written by fixed rules (`src/modules/analytics/summary.ts`).
+- Plan numbers in `src/modules/plans/service.ts` are code defaults, not approved prices or quotas.
+
+## Engineering rules
+
+- Every company table has row-level security (ENABLE + FORCE). The app role cannot bypass it. Migrations that backfill must `NO FORCE` the tables they touch and restore `FORCE`.
+- Money is integer piasters; tax in basis points. Posted journal entries are never edited, only reversed.
+- No outside call inside a database transaction: two short transactions around it.
+- Tests run against real Postgres (`npm test`, it recreates `lafta_test`). Never skip or disable a test to get green. Add a test with each change, including permission and cross-company cases.
+- No production deployment, no deleting data, no enabling paid services, and no copying third-party code without a license review.

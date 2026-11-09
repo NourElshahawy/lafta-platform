@@ -4,6 +4,10 @@
 
 The LAFTA product codebase. One TypeScript app (Next.js) split into modules, on PostgreSQL 16 with row level security.
 
+## Decisions
+
+Product decisions are in `docs/product/` (decision log, open questions, context). **D-COST-001 — Zero Additional Cost for Development** is binding: no paid API or SaaS is added or turned on without the founder's approval; see `docs/product/LAFTA_ZERO_ADDITIONAL_COST_POLICY.md` and `CLAUDE.md`.
+
 ## Run it locally
 
 Needs Node 22 and PostgreSQL 16.
@@ -217,15 +221,18 @@ Phone OTP and password reset, inviting by email (an added member without a passw
 
 ### AI and analytics
 
-- AI uses the Anthropic API (`ANTHROPIC_API_KEY`; model from `LAFTA_AI_MODEL`, default `claude-opus-5-5`, with the server-side refusal fallback on). Without a key everything still works and people type the fields themselves.
-- Invoices and receipts: a photo or PDF is checked by its first bytes, stored in the database (never changed after upload), and read by the model into fixed fields with structured output. A person reviews the fields next to the image; only then is an expense recorded. The AI call runs between two short transactions, never inside one. A failed read is saved and the document waits for manual entry.
+- **No paid AI by default (decision D-COST-001).** Invoices are read by free local tools: a PDF's own text with `pdftotext`, photos and scanned PDFs with Tesseract OCR in Arabic and English (`apt install tesseract-ocr tesseract-ocr-ara poppler-utils`), then fixed rules pick out the supplier, tax ID, invoice number, date, items, subtotal, VAT and total, with warnings when something is missing or does not add up. Without these tools people type the fields. The paid Claude reader runs only with `LAFTA_PAID_SERVICES=ai` and `ANTHROPIC_API_KEY`; a key alone does nothing and nothing falls back to it.
+- Invoices and receipts: a photo or PDF is checked by its first bytes, stored in the database (never changed after upload), and read into fixed fields. A person reviews the fields next to the image; only then is an expense recorded. Reading runs between two short transactions, never inside one, as a separate process with a time limit. A failed read is saved and the document waits for manual entry.
+- The same file is read once per company: its SHA-256 opens the earlier document (when the person may see that branch), or reuses an earlier reading by the same reader version. Fingerprints are never matched across companies or into branches the person cannot open. A document being read is marked `processing`, so two requests never read it twice; a job left by a crash is taken over after ten minutes.
+- The plan's monthly reading limit counts reading jobs that ran (`ocr_usage`), not uploads; uploading and typing by hand are never blocked by it. The limits in the code (30/50/300/2000) are starting values, not approved; see `docs/product/LAFTA_OPEN_QUESTIONS.md`.
 - Expenses (paid in cash or from the bank) post Dr the expense account + Dr 1401 input VAT / Cr cash or bank. Accounts the system posts by itself (cost of sales, depreciation, salaries, etc.) cannot be picked. The same supplier receipt number cannot be entered twice. New accounts: 5108 rent, 5109 utilities. Expenses on credit and goods for stock go through purchasing.
-- Analytics: revenue, expenses and net by month from the ledger, bookings and no-shows, new and returning customers, lead sources and conversions, top services and products, and biggest expenses. The AI summary gets these numbers only (no customer names or phones) and is kept as an append-only note.
+- Analytics: revenue, expenses and net by month from the ledger, bookings and no-shows, new and returning customers, lead sources and conversions, top services and products, and biggest expenses. The summary is written locally by fixed rules from these numbers (no AI, no network) and kept as an append-only note.
 
 ### Notifications, integrations and plans
 
 - Notifications: an online order, a website or marketplace message, a portal request, or a high or critical incident notifies every active member who holds the permission for that work (`store.manage`, `crm.manage`, `ops.manage`), for the whole company or for that branch. Each member sees only their own; the bell in the header shows the unread count.
 - Integrations: a company connects its own WhatsApp Business number (phone number ID, access token, approved reminder template) and Paymob account. Secrets are encrypted with AES-256-GCM using `LAFTA_SECRET_KEY` (32 random bytes, base64; `openssl rand -base64 32`), bound to the organization and provider, and never shown again (only the last four characters). "Test" checks them with the service between two short transactions.
+- Sending WhatsApp messages costs money, so it is off until the founder approves it (`LAFTA_PAID_SERVICES=whatsapp`); waiting messages are marked skipped with the reason shown. Connecting and testing an account still works.
 - Reminders: confirmed bookings in the next day get one WhatsApp reminder each (a unique key per booking), sent about 24 hours before. Messages go to `message_outbox` first and are sent outside any transaction; network errors are retried up to 3 times, rejected ones are marked failed and shown on the dashboard. Without a working channel waiting messages are marked skipped.
 - The job runs from `/api/cron/run` every few minutes (set `CRON_SECRET`, at least 16 characters, and call it with `Authorization: Bearer ...`), and also after the dashboard loads. `scheduler_directory` holds only organization ids and due times, so the job can find which companies are due.
 - Plans: every new company starts a 14-day trial. Plans (starter, growth, pro) all include every system and differ in branches, members and AI-read documents per month; adding one over the limit is refused, and after the trial ends adding them is refused until the plan is renewed. Prices are not set yet. Only LAFTA changes a plan: `npx tsx scripts/set-plan.ts <org-id> <starter|growth|pro|cancel> [months]` as the database owner.
