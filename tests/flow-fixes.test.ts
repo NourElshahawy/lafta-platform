@@ -187,7 +187,7 @@ describe("supplier invoice numbers", () => {
         await su.query("INSERT INTO vendor_bills (org_id, branch_id, supplier_id, po_id, supplier_ref, bill_date, subtotal, tax, total, status, created_by) VALUES ($1, $2, $3, $4, $5, current_date, 0, 0, 0, 'paid', $6)", [org, br, sup, po, ref, user]);
       }
       await migrate(`postgres://lafta_owner:lafta_owner@${host}:${port}/${dbName}`, () => {});
-      expect((await su.query("SELECT supplier_ref FROM vendor_bills ORDER BY supplier_ref")).rows.map((r) => r.supplier_ref)).toEqual(["ABC-1", "abc-1"]);
+      expect((await su.query("SELECT supplier_ref FROM vendor_bills ORDER BY supplier_ref COLLATE \"C\"")).rows.map((r) => r.supplier_ref)).toEqual(["ABC-1", "abc-1"]);
       const idx = await su.query("SELECT indexname FROM pg_indexes WHERE tablename = 'vendor_bills' AND indexname LIKE 'vendor_bills_norm_ref%'");
       expect(idx.rows.map((r) => r.indexname)).toEqual(["vendor_bills_norm_ref_idx"]);
     } finally {
