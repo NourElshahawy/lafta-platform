@@ -40,6 +40,15 @@ export async function effectiveAdmins(tx: Tx): Promise<number> {
   return n;
 }
 
+/** Someone who manages the company (an owner) is only changed by another such person, never by a lower manager. */
+async function guardSenior(tx: Tx, ctx: Ctx, membershipId: string): Promise<void> {
+  const target = await accessForMembership(tx, membershipId);
+  const rolesGive = await tx.query(
+    `SELECT 1 FROM role_assignments ra JOIN role_permissions rp ON rp.role_id = ra.role_id
+      WHERE ra.membership_id = $1 AND rp.permission = 'org.manage' LIMIT 1`, [membershipId]);
+  if (target.grants.has("org.manage") || rolesGive.rowCount) requirePermission(ctx.access, "org.manage");
+}
+
 export async function addException(tx: Tx, ctx: Ctx, input: z.input<typeof exceptionSchema>): Promise<string> {
   requirePermission(ctx.access, "members.manage");
   const data = exceptionSchema.parse(input);
@@ -50,6 +59,7 @@ export async function addException(tx: Tx, ctx: Ctx, input: z.input<typeof excep
   if (data.expiresAt && Date.parse(data.expiresAt) <= Date.now()) throw invalid("the end date must be in the future");
   const m = await tx.query("SELECT 1 FROM memberships WHERE id = $1", [data.membershipId]);
   if (!m.rowCount) throw notFound("membership");
+  await guardSenior(tx, ctx, data.membershipId);
   // One change of access at a time per company, so the last-administrator check cannot be raced.
   await tx.query("SELECT pg_advisory_xact_lock(hashtext(app_current_org()::text || 'access'))");
   const r = await tx.query<{ id: string }>(
@@ -79,6 +89,7 @@ export async function removeException(tx: Tx, ctx: Ctx, id: string): Promise<voi
   if (!x) throw notFound("exception");
   if (x.membership_id === ctx.access.membershipId) throw new AppError(403, "self_change", "you cannot change your own permissions");
   if (SENSITIVE.includes(x.permission)) requirePermission(ctx.access, "org.manage");
+  await guardSenior(tx, ctx, x.membership_id);
   requirePermission(ctx.access, x.permission, x.branch_id ?? undefined);
   await tx.query("DELETE FROM permission_exceptions WHERE id = $1", [id]);
   if (x.effect === "allow" && (await effectiveAdmins(tx)) === 0) {
