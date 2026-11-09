@@ -13,7 +13,11 @@
     "db:bootstrap": "tsx scripts/bootstrap-db.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed-demo": "tsx scripts/seed-demo.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:shop-flow": "tsx scripts/electrical-shop/check.ts",
+    "demo:setup": "tsx scripts/electrical-shop/demo.ts setup",
+    "demo:password": "tsx scripts/electrical-shop/demo.ts password",
+    "demo:start": "tsx scripts/electrical-shop/demo.ts start"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",
