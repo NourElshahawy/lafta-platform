@@ -9,7 +9,7 @@ import {
   cancelManufacturingOrder, completeManufacturingOrder, createBom, createManufacturingOrder, startManufacturingOrder,
 } from "@/modules/manufacturing/service";
 import { createAsset, disposeAsset, runDepreciation } from "@/modules/assets/service";
-import { errorMessage, money, poundsToPiasters, requireSession } from "../lib";
+import { errorMessage, formQty, money, poundsToPiasters, requireSession } from "../lib";
 
 async function run(back: string, ok: string | ((r: never) => string), fn: (tx: Tx, ctx: Ctx) => Promise<unknown>): Promise<never> {
   const { user, org } = await requireSession();
@@ -41,19 +41,21 @@ export async function openSessionAction(f: FormData) {
 }
 
 export async function sellAction(f: FormData) {
-  const lines: { itemId: string; qty: number; discount: number }[] = [];
-  for (let i = 0; i < 4; i++) {
-    const itemId = text(f, `item_${i}`);
-    if (itemId) lines.push({ itemId, qty: int(f, `qty_${i}`) || 1, discount: money0(f, `disc_${i}`) });
-  }
-  await run("/app/erp/pos", (r: { number: string; total: number }) => `اتسجّل البيع ${r.number} بـ ${money(r.total)}.`, (tx, ctx) =>
-    sell(tx, ctx, {
+  await run("/app/erp/pos", (r: { number: string; total: number }) => `اتسجّل البيع ${r.number} بـ ${money(r.total)}.`, (tx, ctx) => {
+    const lines: { itemId: string; qty: number; discount: number }[] = [];
+    for (let i = 0; i < 4; i++) {
+      const itemId = text(f, `item_${i}`);
+      // The quantity is used exactly as typed: an empty, zero or bad quantity is an error, never 1.
+      if (itemId) lines.push({ itemId, qty: formQty(f, `qty_${i}`), discount: money0(f, `disc_${i}`) });
+    }
+    return sell(tx, ctx, {
       sessionId: text(f, "sessionId"),
       method: text(f, "method") === "card" ? "card" : "cash",
+      customerId: text(f, "customerId") || null,
       lines,
       idempotencyKey: text(f, "formKey") || undefined,
-    }),
-  );
+    });
+  });
 }
 
 export async function closeSessionAction(f: FormData) {
@@ -96,19 +98,19 @@ export async function payRunAction(f: FormData) {
 // ----------------------------------------------------------- manufacturing --
 
 export async function addBomAction(f: FormData) {
-  const lines: { itemId: string; qty: number }[] = [];
-  for (let i = 0; i < 4; i++) {
-    const itemId = text(f, `item_${i}`);
-    if (itemId) lines.push({ itemId, qty: int(f, `qty_${i}`) });
-  }
-  await run("/app/erp/manufacturing", (r: { version: number }) => `اتحفظت الوصفة (إصدار ${r.version}).`, (tx, ctx) =>
-    createBom(tx, ctx, { itemId: text(f, "productId"), outputQty: int(f, "outputQty") || 1, lines }),
-  );
+  await run("/app/erp/manufacturing", (r: { version: number }) => `اتحفظت الوصفة (إصدار ${r.version}).`, (tx, ctx) => {
+    const lines: { itemId: string; qty: number }[] = [];
+    for (let i = 0; i < 4; i++) {
+      const itemId = text(f, `item_${i}`);
+      if (itemId) lines.push({ itemId, qty: formQty(f, `qty_${i}`) });
+    }
+    return createBom(tx, ctx, { itemId: text(f, "productId"), outputQty: formQty(f, "outputQty", { label: "كمية الإنتاج" }), lines });
+  });
 }
 
 export async function addMoAction(f: FormData) {
   await run("/app/erp/manufacturing", "اتعمل أمر الإنتاج.", (tx, ctx) =>
-    createManufacturingOrder(tx, ctx, { bomId: text(f, "bomId"), warehouseId: text(f, "warehouseId"), qty: int(f, "qty") }),
+    createManufacturingOrder(tx, ctx, { bomId: text(f, "bomId"), warehouseId: text(f, "warehouseId"), qty: formQty(f, "qty") }),
   );
 }
 
@@ -118,7 +120,7 @@ export async function moStepAction(f: FormData) {
   await run("/app/erp/manufacturing", step === "start" ? "الخامات اتصرفت والإنتاج بدأ." : step === "cancel" ? "اتلغى الأمر." : "الإنتاج دخل المخزن.", (tx, ctx) => {
     if (step === "start") return startManufacturingOrder(tx, ctx, id);
     if (step === "cancel") return cancelManufacturingOrder(tx, ctx, id);
-    return completeManufacturingOrder(tx, ctx, id, { producedQty: int(f, "producedQty"), scrapQty: int(f, "scrapQty") });
+    return completeManufacturingOrder(tx, ctx, id, { producedQty: formQty(f, "producedQty", { allowZero: true, label: "الكمية المنتجة" }), scrapQty: formQty(f, "scrapQty", { allowZero: true, label: "الهالك" }) });
   });
 }
 

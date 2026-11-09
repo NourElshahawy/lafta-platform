@@ -1,5 +1,6 @@
 // Invoices and payments. Each one writes its journal entry in the same
 // transaction, so an invoice without its entry (or the reverse) cannot exist.
+import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { requirePermission } from "@/server/kernel/access";
@@ -201,12 +202,17 @@ export async function recordPayment(
 ): Promise<{ paymentId: string; invoice: InvoiceView }> {
   const d = paymentSchema.parse(input);
 
+  const hash = requestHash({ invoiceId: d.invoiceId, amount: d.amount, method: d.method });
   if (d.idempotencyKey) {
-    const prior = await tx.query<{ id: string; invoice_id: string }>(
-      "SELECT id, invoice_id FROM payments WHERE idempotency_key = $1",
+    await lockKey(tx, "payment", d.idempotencyKey);
+    const prior = await tx.query<{ id: string; invoice_id: string; request_hash: string | null }>(
+      "SELECT id, invoice_id, request_hash FROM payments WHERE idempotency_key = $1",
       [d.idempotencyKey],
     );
-    if (prior.rows[0]) return { paymentId: prior.rows[0].id, invoice: await getInvoice(tx, prior.rows[0].invoice_id) };
+    if (prior.rows[0]) {
+      assertSameRequest(prior.rows[0].request_hash, hash);
+      return { paymentId: prior.rows[0].id, invoice: await getInvoice(tx, prior.rows[0].invoice_id) };
+    }
   }
 
   const r = await tx.query<{ branch_id: string; total: string; paid: string; number: string }>(
@@ -222,9 +228,9 @@ export async function recordPayment(
 
   const { timezone } = await orgSettings(tx);
   const p = await tx.query<{ id: string }>(
-    `INSERT INTO payments (org_id, branch_id, invoice_id, amount, method, idempotency_key, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-    [ctx.orgId, inv.branch_id, d.invoiceId, d.amount, d.method, d.idempotencyKey ?? null, ctx.userId],
+    `INSERT INTO payments (org_id, branch_id, invoice_id, amount, method, idempotency_key, created_by, request_hash)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [ctx.orgId, inv.branch_id, d.invoiceId, d.amount, d.method, d.idempotencyKey ?? null, ctx.userId, d.idempotencyKey ? hash : null],
   );
   const paymentId = p.rows[0]!.id;
 

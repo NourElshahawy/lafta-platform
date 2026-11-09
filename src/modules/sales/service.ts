@@ -5,7 +5,7 @@
 // from a CRM deal (opportunityId).
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { requireInAnyBranch, requirePermission } from "@/server/kernel/access";
+import { branchesFor, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
@@ -48,6 +48,11 @@ export async function createQuote(tx: Tx, ctx: Ctx, input: z.input<typeof quoteS
   for (const l of d.lines) {
     const it = await tx.query<{ sale_price: string; tax_bp: number }>("SELECT sale_price, tax_bp FROM items WHERE id = $1 AND is_active", [l.itemId]);
     if (!it.rows[0]) throw notFound("item");
+    const listPrice = toMinor(it.rows[0].sale_price);
+    if ((l.unitPrice !== undefined && l.unitPrice !== listPrice) || (l.taxBp !== undefined && l.taxBp !== it.rows[0].tax_bp)) {
+      requirePermission(ctx.access, "price.override", branchId);
+      await audit(tx, ctx, "so.price_change", "sales_order", id, { itemId: l.itemId, listPrice, unitPrice: l.unitPrice ?? listPrice, taxBp: l.taxBp ?? it.rows[0].tax_bp });
+    }
     await tx.query(
       "INSERT INTO sales_order_lines (org_id, so_id, item_id, qty, unit_price, tax_bp) VALUES ($1, $2, $3, $4, $5, $6)",
       [ctx.orgId, id, l.itemId, l.qty, l.unitPrice ?? toMinor(it.rows[0].sale_price), l.taxBp ?? it.rows[0].tax_bp],
@@ -162,12 +167,15 @@ export interface SoView {
 
 export async function listSalesOrders(tx: Tx, ctx: Ctx): Promise<SoView[]> {
   requireInAnyBranch(ctx.access, "sales.manage");
+  const scope = branchesFor(ctx.access, "sales.manage");
   const r = await tx.query<{ id: string; number: string; status: SoStatus; customer_id: string; customer: string; warehouse: string; created_at: Date; cost: string; inv_id: string | null; inv_number: string | null; inv_total: string | null; inv_paid: string | null }>(
     `SELECT s.id, s.number, s.status, s.customer_id, c.name AS customer, w.name AS warehouse, s.created_at, s.cost,
             i.id AS inv_id, i.number AS inv_number, i.total AS inv_total, i.paid AS inv_paid
        FROM sales_orders s JOIN customers c ON c.id = s.customer_id JOIN warehouses w ON w.id = s.warehouse_id
        LEFT JOIN invoices i ON i.sales_order_id = s.id
+      WHERE ($1::uuid[] IS NULL OR s.branch_id = ANY($1))
       ORDER BY s.created_at DESC LIMIT 100`,
+    [scope === "*" ? null : scope],
   );
   const lines = await tx.query<{ so_id: string; name: string; qty: number; unit_price: string; tax_bp: number }>(
     `SELECT l.so_id, i.name, l.qty, l.unit_price, l.tax_bp FROM sales_order_lines l JOIN items i ON i.id = l.item_id

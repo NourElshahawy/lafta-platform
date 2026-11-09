@@ -12,6 +12,7 @@ import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
+import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
 import { isStockItem, stockOut, warehouseBranch } from "@/modules/inventory/service";
 
@@ -125,13 +126,18 @@ export interface SaleResult { id: string; number: string; subtotal: number; disc
 
 export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>): Promise<SaleResult> {
   const d = saleSchema.parse(input);
+  const hash = requestHash({ sessionId: d.sessionId, method: d.method, customerId: d.customerId, lines: d.lines });
   if (d.idempotencyKey) {
-    const prior = await tx.query<{ id: string; number: string; subtotal: string; discount: string; tax: string; total: string; cost: string }>(
-      "SELECT id, number, subtotal, discount, tax, total, cost FROM pos_sales WHERE idempotency_key = $1",
+    await lockKey(tx, "pos_sale", d.idempotencyKey);
+    const prior = await tx.query<{ id: string; number: string; subtotal: string; discount: string; tax: string; total: string; cost: string; request_hash: string | null }>(
+      "SELECT id, number, subtotal, discount, tax, total, cost, request_hash FROM pos_sales WHERE idempotency_key = $1",
       [d.idempotencyKey],
     );
     const p = prior.rows[0];
-    if (p) return { id: p.id, number: p.number, subtotal: toMinor(p.subtotal), discount: toMinor(p.discount), tax: toMinor(p.tax), total: toMinor(p.total), cost: toMinor(p.cost) };
+    if (p) {
+      assertSameRequest(p.request_hash, hash);
+      return { id: p.id, number: p.number, subtotal: toMinor(p.subtotal), discount: toMinor(p.discount), tax: toMinor(p.tax), total: toMinor(p.total), cost: toMinor(p.cost) };
+    }
   }
   const s = await lockSession(tx, d.sessionId);
   requirePermission(ctx.access, "pos.sell", s.register.branch_id);
@@ -143,14 +149,19 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
   for (const l of d.lines) {
     const it = await tx.query<{ sale_price: string; tax_bp: number }>("SELECT sale_price, tax_bp FROM items WHERE id = $1 AND is_active", [l.itemId]);
     if (!it.rows[0]) throw notFound("item");
-    const unitPrice = l.unitPrice ?? toMinor(it.rows[0].sale_price);
+    const listPrice = toMinor(it.rows[0].sale_price);
+    const unitPrice = l.unitPrice ?? listPrice;
+    // The price and the discount come from the item unless the person may change them,
+    // whatever the screen shows: a direct API call is checked the same way.
+    if (unitPrice !== listPrice) requirePermission(ctx.access, "price.override", s.register.branch_id);
+    if (l.discount > 0) requirePermission(ctx.access, "discount.give", s.register.branch_id);
     const gross = unitPrice * l.qty;
     if (l.discount > gross) throw invalid("a discount cannot be more than the line");
     const tax = taxOf(gross - l.discount, it.rows[0].tax_bp);
     const cost = (await isStockItem(tx, l.itemId))
       ? await stockOut(tx, ctx, l.itemId, s.register.warehouse_id, l.qty, ref)
       : 0;
-    lines.push({ ...l, unitPrice, gross, tax, taxBp: it.rows[0].tax_bp, cost });
+    lines.push({ ...l, unitPrice, listPrice, gross, tax, taxBp: it.rows[0].tax_bp, cost });
   }
   const subtotal = lines.reduce((a, l) => a + l.gross, 0);
   const discount = lines.reduce((a, l) => a + l.discount, 0);
@@ -161,9 +172,9 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
   const today = await orgToday(tx);
   const number = await nextNumber(tx, ctx.orgId, "POS", today);
   await tx.query(
-    `INSERT INTO pos_sales (id, org_id, session_id, number, customer_id, method, subtotal, discount, tax, total, cost, idempotency_key, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-    [saleId, ctx.orgId, d.sessionId, number, d.customerId, d.method, subtotal, discount, tax, total, cost, d.idempotencyKey ?? null, ctx.userId],
+    `INSERT INTO pos_sales (id, org_id, session_id, number, customer_id, method, subtotal, discount, tax, total, cost, idempotency_key, created_by, request_hash)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+    [saleId, ctx.orgId, d.sessionId, number, d.customerId, d.method, subtotal, discount, tax, total, cost, d.idempotencyKey ?? null, ctx.userId, d.idempotencyKey ? hash : null],
   );
   for (const l of lines) {
     await tx.query(
@@ -184,6 +195,13 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
     await tx.query("UPDATE pos_sales SET journal_entry_id = $2 WHERE id = $1", [saleId, entryId]);
   }
   await audit(tx, ctx, "pos.sale", "pos_sale", saleId, { number, total, method: d.method });
+  const changed = lines.filter((l) => l.unitPrice !== l.listPrice || l.discount > 0);
+  if (changed.length) {
+    await audit(tx, ctx, "pos.price_change", "pos_sale", saleId, {
+      number,
+      lines: changed.map((l) => ({ itemId: l.itemId, listPrice: l.listPrice, unitPrice: l.unitPrice, discount: l.discount })),
+    });
+  }
   return { id: saleId, number, subtotal, discount, tax, total, cost };
 }
 

@@ -3,7 +3,7 @@
 // `customers` table, so a person is one record across booking, billing and CRM.
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { requireInAnyBranch } from "@/server/kernel/access";
+import { branchesFor, requireInAnyBranch } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
@@ -369,7 +369,7 @@ export async function listTickets(tx: Tx, ctx: Ctx, opts: { open?: boolean; cust
 
 export interface TimelineEvent {
   at: string;
-  kind: "booking" | "invoice" | "payment" | "activity" | "ticket" | "opportunity";
+  kind: "booking" | "invoice" | "payment" | "activity" | "ticket" | "opportunity" | "pos_sale";
   title: string;
   detail: string;
 }
@@ -379,6 +379,8 @@ export async function customerTimeline(tx: Tx, ctx: Ctx, customerId: string): Pr
   view(ctx);
   const exists = await tx.query("SELECT 1 FROM customers WHERE id = $1", [customerId]);
   if (!exists.rowCount) throw notFound("customer");
+  // Cashier sales show only for the branches where the viewer may see customers.
+  const posScope = branchesFor(ctx.access, "crm.view");
   const r = await tx.query<{ at: Date; kind: TimelineEvent["kind"]; title: string; detail: string }>(
     `SELECT b.starts_at AS at, 'booking' AS kind, s.name AS title, b.status AS detail
        FROM bookings b JOIN services s ON s.id = b.service_id WHERE b.customer_id = $1
@@ -393,8 +395,12 @@ export async function customerTimeline(tx: Tx, ctx: Ctx, customerId: string): Pr
      SELECT t.created_at, 'ticket', t.subject, t.status FROM crm_tickets t WHERE t.customer_id = $1
      UNION ALL
      SELECT o.created_at, 'opportunity', o.title, o.stage FROM crm_opportunities o WHERE o.customer_id = $1
+     UNION ALL
+     SELECT p.created_at, 'pos_sale', p.number, p.total::text
+       FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id JOIN pos_registers g ON g.id = s.register_id
+      WHERE p.customer_id = $1 AND ($2::uuid[] IS NULL OR g.branch_id = ANY($2))
      ORDER BY at DESC LIMIT 200`,
-    [customerId],
+    [customerId, posScope === "*" ? null : posScope],
   );
   return r.rows.map((e) => ({ at: e.at.toISOString(), kind: e.kind, title: e.title, detail: e.detail }));
 }

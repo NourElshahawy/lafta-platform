@@ -3,9 +3,10 @@
 // received not billed) → supplier bill for what was received (Dr goods
 // received not billed + input VAT / Cr suppliers) → supplier payment
 // (Dr suppliers / Cr cash or bank). A partial receipt leaves the order open.
+import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { requireInAnyBranch, requirePermission } from "@/server/kernel/access";
+import { branchesFor, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
@@ -121,11 +122,16 @@ export async function receivePurchaseOrder(
   tx: Tx, ctx: Ctx, poId: string, input: z.input<typeof receiveSchema>,
 ): Promise<{ receiptId: string; number: string; value: number }> {
   const d = receiveSchema.parse(input);
+  const hash = requestHash({ poId, lines: d.lines });
   if (d.idempotencyKey) {
-    const prior = await tx.query<{ id: string; number: string; value: string }>(
-      "SELECT id, number, value FROM goods_receipts WHERE idempotency_key = $1", [d.idempotencyKey],
+    await lockKey(tx, "goods_receipt", d.idempotencyKey);
+    const prior = await tx.query<{ id: string; number: string; value: string; request_hash: string | null }>(
+      "SELECT id, number, value, request_hash FROM goods_receipts WHERE idempotency_key = $1", [d.idempotencyKey],
     );
-    if (prior.rows[0]) return { receiptId: prior.rows[0].id, number: prior.rows[0].number, value: toMinor(prior.rows[0].value) };
+    if (prior.rows[0]) {
+      assertSameRequest(prior.rows[0].request_hash, hash);
+      return { receiptId: prior.rows[0].id, number: prior.rows[0].number, value: toMinor(prior.rows[0].value) };
+    }
   }
   const po = await lockPo(tx, poId);
   requirePermission(ctx.access, "purchase.manage", po.branch_id);
@@ -138,9 +144,9 @@ export async function receivePurchaseOrder(
   const today = await orgToday(tx);
   const number = await nextNumber(tx, ctx.orgId, "GRN", today);
   const rc = await tx.query<{ id: string }>(
-    `INSERT INTO goods_receipts (org_id, po_id, number, value, idempotency_key, created_by)
-     VALUES ($1, $2, $3, 0, $4, $5) RETURNING id`,
-    [ctx.orgId, poId, number, d.idempotencyKey ?? null, ctx.userId],
+    `INSERT INTO goods_receipts (org_id, po_id, number, value, idempotency_key, created_by, request_hash)
+     VALUES ($1, $2, $3, 0, $4, $5, $6) RETURNING id`,
+    [ctx.orgId, poId, number, d.idempotencyKey ?? null, ctx.userId, d.idempotencyKey ? hash : null],
   );
   const receiptId = rc.rows[0]!.id;
   let total = 0;
@@ -194,13 +200,15 @@ export interface PoView {
 
 export async function listPurchaseOrders(tx: Tx, ctx: Ctx, opts: { open?: boolean } = {}): Promise<PoView[]> {
   requireInAnyBranch(ctx.access, "purchase.manage");
+  const scope = branchesFor(ctx.access, "purchase.manage");
   const r = await tx.query<{ id: string; number: string; status: PoStatus; supplier_id: string; supplier: string; warehouse: string; created_at: Date }>(
     `SELECT p.id, p.number, p.status, p.supplier_id, s.name AS supplier, w.name AS warehouse, p.created_at
        FROM purchase_orders p JOIN suppliers s ON s.id = p.supplier_id JOIN warehouses w ON w.id = p.warehouse_id
-      WHERE NOT $1 OR p.status <> 'cancelled' AND (p.status <> 'received'
-            OR EXISTS (SELECT 1 FROM purchase_order_lines l WHERE l.po_id = p.id AND l.billed_qty < l.received_qty))
+      WHERE ($2::uuid[] IS NULL OR p.branch_id = ANY($2))
+        AND (NOT $1 OR p.status <> 'cancelled' AND (p.status <> 'received'
+            OR EXISTS (SELECT 1 FROM purchase_order_lines l WHERE l.po_id = p.id AND l.billed_qty < l.received_qty)))
       ORDER BY p.created_at DESC LIMIT 100`,
-    [opts.open ?? false],
+    [opts.open ?? false, scope === "*" ? null : scope],
   );
   const ids = r.rows.map((p) => p.id);
   const lines = await tx.query<{ id: string; po_id: string; item_id: string; item: string; qty: number; received_qty: number; billed_qty: number; unit_cost: string; tax_bp: number }>(
@@ -229,6 +237,9 @@ export const billSchema = z.object({
   lines: z.array(z.object({ lineId: z.uuid(), qty: z.number().int().positive() })).optional(),
 });
 
+/** A supplier invoice number without spaces, in capitals (same as app_norm_ref in the database). */
+export const normRef = (ref: string) => ref.replace(/\s/g, "").toUpperCase();
+
 /** Records the supplier's invoice for goods already received, at the order's prices. */
 export async function createVendorBill(tx: Tx, ctx: Ctx, poId: string, input: z.input<typeof billSchema>): Promise<{ id: string; total: number }> {
   const d = billSchema.parse(input);
@@ -241,7 +252,10 @@ export async function createVendorBill(tx: Tx, ctx: Ctx, poId: string, input: z.
   const wanted = d.lines ?? pl.rows.filter((l) => l.received_qty > l.billed_qty).map((l) => ({ lineId: l.id, qty: l.received_qty - l.billed_qty }));
   if (wanted.length === 0) throw new AppError(409, "nothing_to_bill", "nothing received that is not billed yet");
 
-  const dup = await tx.query("SELECT 1 FROM vendor_bills WHERE supplier_id = $1 AND supplier_ref = $2", [po.supplier_id, d.supplierRef]);
+  // The same supplier invoice number, ignoring letter case and spaces, is the same bill.
+  // Locked so two people entering it at the same moment cannot both pass.
+  await lockKey(tx, "vendor_bill", `${po.supplier_id}:${normRef(d.supplierRef)}`);
+  const dup = await tx.query("SELECT 1 FROM vendor_bills WHERE supplier_id = $1 AND app_norm_ref(supplier_ref) = app_norm_ref($2)", [po.supplier_id, d.supplierRef]);
   if (dup.rowCount) throw new AppError(409, "duplicate_bill", "this supplier invoice number is already entered");
 
   let subtotal = 0;
@@ -295,9 +309,16 @@ export const supplierPaymentSchema = z.object({
 
 export async function paySupplier(tx: Tx, ctx: Ctx, input: z.input<typeof supplierPaymentSchema>): Promise<string> {
   const d = supplierPaymentSchema.parse(input);
+  const hash = requestHash({ billId: d.billId, amount: d.amount, method: d.method });
   if (d.idempotencyKey) {
-    const prior = await tx.query<{ id: string }>("SELECT id FROM supplier_payments WHERE idempotency_key = $1", [d.idempotencyKey]);
-    if (prior.rows[0]) return prior.rows[0].id;
+    await lockKey(tx, "supplier_payment", d.idempotencyKey);
+    const prior = await tx.query<{ id: string; request_hash: string | null }>(
+      "SELECT id, request_hash FROM supplier_payments WHERE idempotency_key = $1", [d.idempotencyKey],
+    );
+    if (prior.rows[0]) {
+      assertSameRequest(prior.rows[0].request_hash, hash);
+      return prior.rows[0].id;
+    }
   }
   const r = await tx.query<{ branch_id: string; total: string; paid: string; supplier_ref: string }>(
     "SELECT branch_id, total, paid, supplier_ref FROM vendor_bills WHERE id = $1 FOR UPDATE", [d.billId],
@@ -310,9 +331,9 @@ export async function paySupplier(tx: Tx, ctx: Ctx, input: z.input<typeof suppli
   if (d.amount > due) throw invalid(`amount is more than what is due (${due})`);
 
   const p = await tx.query<{ id: string }>(
-    `INSERT INTO supplier_payments (org_id, branch_id, bill_id, amount, method, idempotency_key, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-    [ctx.orgId, bill.branch_id, d.billId, d.amount, d.method, d.idempotencyKey ?? null, ctx.userId],
+    `INSERT INTO supplier_payments (org_id, branch_id, bill_id, amount, method, idempotency_key, created_by, request_hash)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [ctx.orgId, bill.branch_id, d.billId, d.amount, d.method, d.idempotencyKey ?? null, ctx.userId, d.idempotencyKey ? hash : null],
   );
   const paymentId = p.rows[0]!.id;
   const entryId = await postSystemEntry(tx, ctx, {
@@ -338,13 +359,14 @@ export interface BillView {
 
 export async function listBills(tx: Tx, ctx: Ctx, opts: { open?: boolean } = {}): Promise<BillView[]> {
   requireInAnyBranch(ctx.access, "purchase.manage");
+  const scope = branchesFor(ctx.access, "purchase.manage");
   const r = await tx.query<{ id: string; supplier_id: string; supplier: string; supplier_ref: string; po_number: string; bill_date: string; total: string; paid: string; status: "open" | "paid" }>(
     `SELECT b.id, b.supplier_id, s.name AS supplier, b.supplier_ref, p.number AS po_number,
             to_char(b.bill_date, 'YYYY-MM-DD') AS bill_date, b.total, b.paid, b.status
        FROM vendor_bills b JOIN suppliers s ON s.id = b.supplier_id JOIN purchase_orders p ON p.id = b.po_id
-      WHERE NOT $1 OR b.status = 'open'
+      WHERE ($2::uuid[] IS NULL OR b.branch_id = ANY($2)) AND (NOT $1 OR b.status = 'open')
       ORDER BY b.bill_date DESC, b.created_at DESC LIMIT 100`,
-    [opts.open ?? false],
+    [opts.open ?? false, scope === "*" ? null : scope],
   );
   return r.rows.map((b) => ({
     id: b.id, supplierId: b.supplier_id, supplierName: b.supplier, supplierRef: b.supplier_ref, poNumber: b.po_number,

@@ -21,6 +21,7 @@ import { PERMISSIONS, type Permission } from "@/server/kernel/permissions";
 
 export const SENSITIVE: readonly Permission[] = [
   "org.manage", "members.manage", "integrations.manage", "journal.approve", "payroll.approve", "purchase.approve", "audit.view",
+  "price.override", "discount.give",
 ];
 
 export const exceptionSchema = z.object({

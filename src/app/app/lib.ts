@@ -52,6 +52,25 @@ export function poundsToPiasters(v: FormDataEntryValue | null): number {
 }
 
 /**
+ * A quantity typed in a form, exactly as typed: never rounded, and never
+ * replaced by 1 when it is empty or 0. Throws a clear message instead.
+ * Whole numbers only for now; fractions depend on the item's unit.
+ */
+export function formQty(f: FormData, key: string, opts: { allowZero?: boolean; label?: string } = {}): number {
+  const raw = String(f.get(key) ?? "").trim().replace(",", ".");
+  const label = opts.label ?? "الكمية";
+  if (raw === "") {
+    if (opts.allowZero) return 0;
+    throw new AppError(400, "bad_quantity", `${label} فاضية. اكتب رقم.`);
+  }
+  const n = Number(raw);
+  if (!Number.isFinite(n)) throw new AppError(400, "bad_quantity", `${label} لازم تكون رقم.`);
+  if (n < 0) throw new AppError(400, "bad_quantity", `${label} مينفعش تكون بالسالب.`);
+  if (n === 0 && !opts.allowZero) throw new AppError(400, "bad_quantity", `${label} لازم تكون أكبر من صفر.`);
+  return n;
+}
+
+/**
  * A date (YYYY-MM-DD) and a wall-clock time (HH:MM) in a time zone, as a UTC
  * ISO string. Works across daylight-saving changes by asking Intl for the
  * zone's offset at that moment.
@@ -107,6 +126,8 @@ export function errorMessage(e: unknown): string {
         if (e.message.includes("is closed")) return "الفترة المحاسبية دي مقفولة.";
         return "البيانات دي مرفوضة من قواعد الحسابات.";
       case "duplicate": return "ده متسجّل قبل كده.";
+      case "bad_quantity": return e.message;
+      case "idempotency_conflict": return "العملية دي اتبعتت قبل كده ببيانات مختلفة. افتح الصفحة من جديد وابدأ عملية جديدة.";
       case "payroll_exists": return "الشهر ده عليه كشف رواتب بالفعل.";
       case "assignee_branch": return "الشخص ده مش بيشتغل في الفرع ده.";
       case "note_required": return "المهمة دي حساسة، اكتب عملت إيه قبل ما تقفلها.";
