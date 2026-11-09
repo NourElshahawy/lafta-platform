@@ -6,11 +6,13 @@ import { Flash } from "../../flash";
 import { money, requireSession } from "../../lib";
 import { addAssetAction, depreciateAction, disposeAssetAction } from "../advanced-actions";
 import { ErpNav } from "../erp-nav";
+import { OverdrawField } from "../overdraw-field";
 
 export default async function AssetsPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { user, org } = await requireSession();
   const flash = await searchParams;
   const d = await withOrg(user.id, org.id, async (tx, ctx) => ({
+    canOverdraw: ctx.access.grants.has("payment.overdraw"),
     today: localDate(new Date(), (await getOrganization(tx)).timezone),
     assets: await listAssets(tx, ctx),
     branches: await listBranches(tx),
@@ -48,6 +50,7 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
         <label>العمر بالشهور<input name="lifeMonths" type="number" min={1} defaultValue={60} required /></label>
         <label>بداية الاستخدام<input name="startDate" type="date" defaultValue={d.today} required /></label>
         <label>اتدفع من<select name="paidFrom" defaultValue="bank"><option value="bank">البنك</option><option value="cash">الخزينة</option></select></label>
+        <OverdrawField show={d.canOverdraw} />
         <button type="submit">ضيف الأصل</button>
       </form>
     </>

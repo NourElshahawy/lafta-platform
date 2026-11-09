@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addTeamMember, as, newOrg, type TestOrg } from "./helpers";
+import { addTeamMember, as, newOrg, openingBalance, type TestOrg } from "./helpers";
 import { createItem, listWarehouses, stockLevels } from "@/modules/inventory/service";
 import { approvePurchaseOrder, createPurchaseOrder, createSupplier, receivePurchaseOrder } from "@/modules/purchasing/service";
 import { closeSession, createRegister, openSession, sell } from "@/modules/pos/service";
@@ -107,10 +107,14 @@ describe("payroll", () => {
     expect(bal(tb, "2301")).toBe(-(600000 + 240000));
     expect(bal(tb, "2302")).toBe(-5000);
 
+    // The bank holds less than the net pay: an accountant cannot pay it.
+    await openingBalance(org, { bank: 800000 });
+    await expect(as(accountant, org.orgId, (tx, ctx) => payPayrollRun(tx, ctx, runId, "transfer"))).rejects.toMatchObject({ code: "insufficient_funds" });
+    await openingBalance(org, { bank: 200000 });
     await as(accountant, org.orgId, (tx, ctx) => payPayrollRun(tx, ctx, runId, "transfer"));
     tb = await as(org.owner, org.orgId, (tx, ctx) => trialBalance(tx, ctx));
     expect(bal(tb, "2301")).toBe(0);
-    expect(bal(tb, "1102")).toBe(-840000);
+    expect(bal(tb, "1102")).toBe(1000000 - 840000);
   });
 });
 

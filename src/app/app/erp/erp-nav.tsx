@@ -13,6 +13,7 @@ export function ErpNav() {
       <Link href="/app/erp/manufacturing">التصنيع</Link>
       <Link href="/app/erp/payroll">المرتبات</Link>
       <Link href="/app/erp/assets">الأصول</Link>
+      <Link href="/app/erp/treasury">الخزنة والبنك</Link>
       <Link href="/app/erp/reports">التقارير المالية</Link>
     </nav>
   );

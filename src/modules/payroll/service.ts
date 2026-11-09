@@ -13,6 +13,7 @@ import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
 import { orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
+import { guardPayout, overdrawReason } from "@/modules/treasury/service";
 
 export const employeeSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -165,13 +166,14 @@ export async function approvePayrollRun(tx: Tx, ctx: Ctx, runId: string): Promis
   await audit(tx, ctx, "payroll.approve", "payroll_run", runId, { gross: v.gross, net: v.net });
 }
 
-export async function payPayrollRun(tx: Tx, ctx: Ctx, runId: string, method: "cash" | "transfer"): Promise<void> {
+export async function payPayrollRun(tx: Tx, ctx: Ctx, runId: string, method: "cash" | "transfer", opts: { overdrawReason?: string } = {}): Promise<void> {
   requireInAnyBranch(ctx.access, "payroll.manage");
   const run = await lockRun(tx, runId);
   if (run.status !== "approved") throw new AppError(409, "bad_transition", `a ${run.status} payroll cannot be paid`);
   const v = await getPayrollRun(tx, ctx, runId);
   let entryId: string | null = null;
   if (v.net > 0) {
+    await guardPayout(tx, ctx, { method, amount: v.net, branchId: null, sourceType: "payroll_payment", sourceId: runId, overdrawReason: overdrawReason.parse(opts.overdrawReason) });
     entryId = await postSystemEntry(tx, ctx, {
       date: await orgToday(tx), branchId: null, memo: `صرف رواتب ${run.period}`, sourceType: "payroll_payment", sourceId: runId,
       lines: [

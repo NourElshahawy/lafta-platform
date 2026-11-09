@@ -111,6 +111,15 @@ Code checks permissions such as `invoice.issue`, never role names. A role can be
   - who approves;
   - whether items needing inspection may go back to stock.
 
+### Cash and bank protection
+
+- Two balances are kept apart. The **book balance** of the cash (1101) and bank (1102) accounts is what the posted entries say. The **real bank balance** is what the bank statement says; an accountant types it in (`journal.create`) and the screen "الخزنة والبنك" shows the difference with the books on that day. It never changes the ledger.
+- Every payment out of cash or bank is checked against the book balance before it posts: supplier payments, expenses, buying an asset, paying salaries, and cash or card refunds to customers (money a supplier pays back is not checked). Payments from the same account wait for each other, so two at once cannot spend the same balance.
+- A payment beyond the book balance is refused for everyone without `payment.overdraw` (owner only by default; it can be given to one person as an exception, by the owner only). Whoever holds it can go ahead, with a reason, and the payment is kept as an exception "waiting for review". Someone with `journal.approve` other than the payer marks it accepted or questioned, and the dashboard shows the open ones.
+- The company can switch overdrafts off for everyone ("never"). The default is "with permission and review".
+- Opening balances are entered as a manual journal entry (an accountant drafts, a second person approves). Until then, cash and bank are zero in the books.
+- For the accountant to decide (not decided by the code): whether paying beyond the balance is ever acceptable and up to what amount; whether the check is per company (today) or per branch drawer; whether it should use the real bank balance or the book balance (today: the book balance); whether an expense posted from a scanned receipt should follow the same rule for its reviewer (today it does); and how often the bank statement must be entered.
+
 ### Prices, receipts and invoices
 
 - An item has one sale price for the whole company. Changing it needs `price.manage` (owner and admin by default, or an explicit company-wide exception) and a reason; every change is kept in `item_price_changes` (old price, new price, who, when, why), which the app can only add to. A new price applies to new sales and quotes only.
@@ -178,6 +187,10 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 | GET/POST | `/api/orgs/:orgId/returns` `{kind: "pos_sale" \| "sales_order" \| "supplier", sourceId, reason, lines: [{sourceLineId, qty, condition?}]}` (+ `Idempotency-Key`) | `pos.sell` / `sales.manage` / `purchase.manage` in the branch |
 | GET/POST | `/api/orgs/:orgId/returns/:id` `{action: "submit" \| "approve" \| "reject" \| "cancel" \| "condition" \| "post" \| "refund", ...}` | maker, `return.approve`, `return.refund` |
 | GET/POST | `/api/orgs/:orgId/return-settings` `{postingEnabled, windowDays, refundNeedsSecondPerson}` | `org.manage` to change |
+| GET | `/api/orgs/:orgId/funds` book cash and bank, the latest real bank balance and its difference, overdraft exceptions | `journal.view` |
+| POST | `/api/orgs/:orgId/funds/bank-statements` `{statementDate, balance, note?}` | `journal.create` |
+| POST | `/api/orgs/:orgId/funds/exceptions/:id` `{decision: "accepted" \| "questioned", note?}` | `journal.approve`, not the payer |
+| GET/POST | `/api/orgs/:orgId/funds/settings` `{overdrawPolicy: "with_permission" \| "never"}` | `org.manage` to change |
 | GET/POST | `/api/orgs/:orgId/employees`, `/payroll` `{period: "2026-11"}` | `payroll.manage` |
 | POST | `/api/orgs/:orgId/payroll-lines/:id` `{daysWorked, allowances, deductions}`; `/payroll/:id` `{action: "approve"}` (`payroll.approve`) or `{action: "pay", method}` | `payroll.manage` |
 | GET/POST | `/api/orgs/:orgId/boms` `{itemId, outputQty, lines}`, `/manufacturing-orders` `{bomId, warehouseId, qty}` | `manufacturing.manage` |

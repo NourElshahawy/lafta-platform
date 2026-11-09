@@ -38,6 +38,11 @@ describe("upgrading an existing database", () => {
       "SELECT 1 FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.org_id = $1 AND rp.permission IN ('return.approve', 'return.refund', 'price.manage', 'price.override', 'discount.give')",
       [orgId],
     )).rowCount).toBe(5);
+    // Paying beyond the book balance: the owner only.
+    expect((await su.query(
+      "SELECT r.key FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.org_id = $1 AND rp.permission = 'payment.overdraw'", [orgId],
+    )).rows.map((x) => x.key)).toEqual(["owner"]);
+    expect((await su.query("SELECT 1 FROM funds_settings WHERE org_id = $1", [orgId])).rowCount).toBe(0);
     // Returns do not post for an existing company until its policy is approved.
     expect((await su.query("SELECT 1 FROM return_settings WHERE org_id = $1", [orgId])).rowCount).toBe(0);
     const wh = await su.query("SELECT 1 FROM warehouses WHERE org_id = $1", [orgId]);

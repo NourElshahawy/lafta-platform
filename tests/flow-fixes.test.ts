@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { Client } from "pg";
 import "./helpers";
-import { buyStock, createShop, EGP, poLines, runAs, type Shop } from "../scripts/electrical-shop/shop";
+import { buyStock, createShop, EGP, openingCapital, poLines, runAs, type Shop } from "../scripts/electrical-shop/shop";
 import { bootstrap } from "../scripts/bootstrap-db";
 import { migrate } from "../scripts/migrate";
 import { AppError } from "@/server/kernel/errors";
@@ -152,6 +152,7 @@ describe("CRM timeline", () => {
 describe("supplier invoice numbers", () => {
   it("the same number in other letters or with spaces is a duplicate, also when entered at the same moment", async () => {
     const s = await shop();
+    await openingCapital(s);
     await buyStock(s);
     const owner = runAs(s.owner.id, s.orgId);
     const pos = [await stock(s, s.items.switch1, 5), await stock(s, s.items.switch1, 5), await stock(s, s.items.switch1, 5)];

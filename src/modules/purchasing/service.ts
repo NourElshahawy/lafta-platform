@@ -12,6 +12,7 @@ import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
+import { guardPayout, overdrawReason } from "@/modules/treasury/service";
 import { checkItemQty, isStockItem, stockIn, warehouseBranch } from "@/modules/inventory/service";
 import { lineAmount, qtyAdd, qtyCmp, qtySub } from "@/server/kernel/quantity";
 
@@ -314,6 +315,7 @@ export const supplierPaymentSchema = z.object({
   amount: z.number().int().positive(),
   method: z.enum(["cash", "transfer"]),
   idempotencyKey: z.string().min(8).max(100).optional(),
+  overdrawReason,
 });
 
 export async function paySupplier(tx: Tx, ctx: Ctx, input: z.input<typeof supplierPaymentSchema>): Promise<string> {
@@ -345,6 +347,7 @@ export async function paySupplier(tx: Tx, ctx: Ctx, input: z.input<typeof suppli
     [ctx.orgId, bill.branch_id, d.billId, d.amount, d.method, d.idempotencyKey ?? null, ctx.userId, d.idempotencyKey ? hash : null],
   );
   const paymentId = p.rows[0]!.id;
+  await guardPayout(tx, ctx, { method: d.method, amount: d.amount, branchId: bill.branch_id, sourceType: "supplier_payment", sourceId: paymentId, overdrawReason: d.overdrawReason });
   const entryId = await postSystemEntry(tx, ctx, {
     date: await orgToday(tx), branchId: bill.branch_id, memo: `سداد للمورد ${bill.supplier_ref}`, sourceType: "supplier_payment", sourceId: paymentId,
     lines: [

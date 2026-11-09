@@ -7,6 +7,7 @@ import { Flash } from "../../flash";
 import { money, requireSession } from "../../lib";
 import { addEmployeeAction, approveRunAction, createRunAction, payRunAction, updateLineAction } from "../advanced-actions";
 import { ErpNav } from "../erp-nav";
+import { OverdrawField } from "../overdraw-field";
 
 const STATUS_AR: Record<string, string> = { draft: "مسودة", approved: "معتمد", paid: "اتصرف" };
 
@@ -14,6 +15,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
   const { user, org } = await requireSession();
   const flash = await searchParams;
   const d = await withOrg(user.id, org.id, async (tx, ctx) => ({
+    canOverdraw: ctx.access.grants.has("payment.overdraw"),
     month: localDate(new Date(), (await getOrganization(tx)).timezone).slice(0, 7),
     employees: await listEmployees(tx, ctx),
     runs: await listPayrollRuns(tx, ctx),
@@ -66,6 +68,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
               <form action={payRunAction} className="row">
                 <input type="hidden" name="runId" value={r.id} />
                 <select name="method" defaultValue="transfer" aria-label="طريقة الصرف"><option value="transfer">تحويل بنكي</option><option value="cash">كاش</option></select>
+                <OverdrawField show={d.canOverdraw} />
                 <button>اصرف الرواتب</button>
               </form>
             )}

@@ -10,6 +10,7 @@ import { Flash } from "../../flash";
 import { count, money, requireSession } from "../../lib";
 import { recordExpenseAction, uploadDocumentAction } from "../actions";
 import { AnalyticsNav } from "../analytics-nav";
+import { OverdrawField } from "../../erp/overdraw-field";
 import { STATUS_AR } from "./labels";
 
 export default async function DocumentsPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
@@ -21,6 +22,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
     if (!ctx.access.grants.has("expense.record")) return null;
     const scope = branchesFor(ctx.access, "expense.record");
     return {
+      canOverdraw: ctx.access.grants.has("payment.overdraw"),
       docs: await listDocuments(tx, ctx),
       summary: await documentSummary(tx, ctx),
       expenses: await listExpenses(tx, ctx, 20),
@@ -86,6 +88,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
         <label>المبلغ قبل الضريبة بالجنيه<input name="subtotal" type="number" min={0.01} step="0.01" required /></label>
         <label>ضريبة القيمة المضافة بالجنيه (لو موجودة)<input name="tax" type="number" min={0} step="0.01" defaultValue="0" /></label>
         <label>اتدفع من<select name="paidFrom" defaultValue="cash"><option value="cash">الخزنة (كاش)</option><option value="bank">البنك</option></select></label>
+        <OverdrawField show={d.canOverdraw} />
         <label>ملاحظة<input name="description" maxLength={500} /></label>
         <button type="submit">سجّل المصروف</button>
       </form>

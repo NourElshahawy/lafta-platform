@@ -70,6 +70,7 @@ export async function refundAction(f: FormData) {
       amount: poundsToPiasters(f.get("amount")),
       method: method === "card" ? "card" : method === "transfer" ? "transfer" : "cash",
       idempotencyKey: text(f, "formKey") || undefined,
+      overdrawReason: text(f, "overdrawReason") || undefined,
     }),
   );
 }

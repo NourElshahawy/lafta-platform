@@ -145,6 +145,9 @@ export function errorMessage(e: unknown): string {
       case "not_returnable": return "المستند ده مايترجعش منه دلوقتي (أمر البيع لازم يتعمله فاتورة، وأمر الشراء لازم يكون اتستلم).";
       case "return_window": return "مدة المرتجع المسموحة عدّت.";
       case "reject_reason": return "اكتب سبب الرفض.";
+      case "insufficient_funds": return "الدفعة دي أكبر من رصيد الخزنة أو البنك في الدفاتر. الصرف بالزيادة محتاج صلاحية «الصرف بأكتر من رصيد الخزنة أو البنك» (للمالك افتراضيًا)، أو إن الشركة تكون سامحة بيه.";
+      case "review_same_person": return "اللي صرف بالزيادة مايراجعش نفسه. خلي المحاسب أو المالك يراجعها.";
+      case "review_note": return "اكتب إيه المشكلة في الصرف ده.";
       case "decimals_in_use": return "فيه مخزون أو أوامر شراء للصنف ده بكسور أدق. مينفعش تقلل الكسور دلوقتي.";
       case "idempotency_conflict": return "العملية دي اتبعتت قبل كده ببيانات مختلفة. افتح الصفحة من جديد وابدأ عملية جديدة.";
       case "payroll_exists": return "الشهر ده عليه كشف رواتب بالفعل.";

@@ -10,6 +10,7 @@ import { AppError, invalid } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
 import { orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
+import { guardPayout, overdrawReason } from "@/modules/treasury/service";
 import type { ExpenseKind } from "@/modules/ai/claude";
 
 /** Expense accounts the system posts to by itself; people cannot pick them for an expense. */
@@ -43,6 +44,7 @@ export const expenseSchema = z.object({
   subtotal: z.number().int().positive(),
   tax: z.number().int().nonnegative().default(0),
   paidFrom: z.enum(["cash", "bank"]),
+  overdrawReason,
 });
 
 export async function recordExpense(tx: Tx, ctx: Ctx, input: z.input<typeof expenseSchema>): Promise<{ id: string; total: number }> {
@@ -69,6 +71,7 @@ export async function recordExpense(tx: Tx, ctx: Ctx, input: z.input<typeof expe
     [ctx.orgId, d.branchId, d.date, d.supplierName, d.supplierRef, acc.rows[0].id, d.description, d.subtotal, d.tax, total, d.paidFrom, ctx.userId],
   );
   const id = r.rows[0]!.id;
+  await guardPayout(tx, ctx, { method: d.paidFrom, amount: total, branchId: d.branchId, sourceType: "expense", sourceId: id, overdrawReason: d.overdrawReason });
   const lines: LineInput[] = [
     { accountCode: d.accountCode, debit: d.subtotal },
     { accountCode: d.paidFrom === "cash" ? ACCOUNT.cash : ACCOUNT.bank, credit: total },

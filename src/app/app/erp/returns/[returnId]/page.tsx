@@ -7,6 +7,7 @@ import { count, errorMessage, money, requireSession } from "../../../lib";
 import { PrintButton } from "../../../print-button";
 import { DocumentSheet } from "../../document-sheet";
 import { ErpNav } from "../../erp-nav";
+import { OverdrawField } from "../../overdraw-field";
 import { refundAction, returnStepAction } from "../actions";
 import { CONDITION_AR, RETURN_KIND_AR, RETURN_STATUS_AR } from "../labels";
 
@@ -29,7 +30,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
   const { user, org } = await requireSession();
   let r;
   try {
-    r = await withOrg(user.id, org.id, (tx, ctx) => getReturn(tx, ctx, returnId));
+    r = await withOrg(user.id, org.id, async (tx, ctx) => ({ ...(await getReturn(tx, ctx, returnId)), canOverdraw: ctx.access.grants.has("payment.overdraw") }));
   } catch (e) {
     return <><ErpNav /><section className="card"><p>{errorMessage(e)}</p><Link href="/app/erp/returns">ارجع للمرتجعات</Link></section></>;
   }
@@ -82,6 +83,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
               <input type="hidden" name="formKey" value={randomUUID()} />
               <label>{r.kind === "supplier" ? "استلمنا من المورد" : "رد للعميل"}<input name="amount" type="number" min={0.01} step="0.01" max={left / 100} defaultValue={left / 100} /></label>
               <select name="method" defaultValue="cash" aria-label="طريقة الرد"><option value="cash">كاش</option><option value="card">كارت</option><option value="transfer">تحويل</option></select>
+              <OverdrawField show={r.canOverdraw} />
               <button>سجّل الرد</button>
             </form>
           )}
