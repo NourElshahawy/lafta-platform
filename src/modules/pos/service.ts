@@ -39,17 +39,18 @@ export interface RegisterView {
   branchId: string;
   warehouseId: string;
   warehouseName: string;
-  openSession: { id: string; openedAt: string; openingCash: number; sales: number; cashSales: number; cardSales: number; count: number } | null;
+  openSession: { id: string; openedAt: string; openingCash: number; sales: number; cashSales: number; cardSales: number; cashRefunds: number; count: number } | null;
 }
 
 export async function listRegisters(tx: Tx, ctx: Ctx): Promise<RegisterView[]> {
   const scope = branchesFor(ctx.access, "pos.sell");
   if (scope !== "*" && scope.length === 0) requirePermission(ctx.access, "pos.sell");
-  const r = await tx.query<{ id: string; name: string; branch_id: string; warehouse_id: string; warehouse: string; session_id: string | null; opened_at: Date | null; opening_cash: string | null; cash: string; card: string; n: number }>(
+  const r = await tx.query<{ id: string; name: string; branch_id: string; warehouse_id: string; warehouse: string; session_id: string | null; opened_at: Date | null; opening_cash: string | null; cash: string; card: string; refunds: string; n: number }>(
     `SELECT g.id, g.name, g.branch_id, g.warehouse_id, w.name AS warehouse,
             s.id AS session_id, s.opened_at, s.opening_cash,
             COALESCE((SELECT sum(total) FROM pos_sales p WHERE p.session_id = s.id AND p.method = 'cash'), 0) AS cash,
             COALESCE((SELECT sum(total) FROM pos_sales p WHERE p.session_id = s.id AND p.method = 'card'), 0) AS card,
+            COALESCE((SELECT sum(amount) FROM refunds f WHERE f.pos_session_id = s.id AND f.method = 'cash'), 0) AS refunds,
             (SELECT count(*)::int FROM pos_sales p WHERE p.session_id = s.id) AS n
        FROM pos_registers g JOIN warehouses w ON w.id = g.warehouse_id
        LEFT JOIN pos_sessions s ON s.register_id = g.id AND s.status = 'open'
@@ -62,7 +63,7 @@ export async function listRegisters(tx: Tx, ctx: Ctx): Promise<RegisterView[]> {
     openSession: g.session_id
       ? {
           id: g.session_id, openedAt: g.opened_at!.toISOString(), openingCash: toMinor(g.opening_cash),
-          cashSales: toMinor(g.cash), cardSales: toMinor(g.card), sales: toMinor(g.cash) + toMinor(g.card), count: g.n,
+          cashSales: toMinor(g.cash), cardSales: toMinor(g.card), cashRefunds: toMinor(g.refunds), sales: toMinor(g.cash) + toMinor(g.card), count: g.n,
         }
       : null,
   }));
@@ -226,8 +227,8 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
 
 /**
  * Closes the session with the cash counted in the drawer. Expected cash is
- * the opening cash plus cash sales; a difference posts against "cash over
- * and short".
+ * the opening cash plus cash sales, less cash refunds paid from the drawer;
+ * a difference posts against "cash over and short".
  */
 export async function closeSession(
   tx: Tx, ctx: Ctx, sessionId: string, countedCash: number,
@@ -240,7 +241,12 @@ export async function closeSession(
     "SELECT COALESCE(sum(total), 0) AS cash FROM pos_sales WHERE session_id = $1 AND method = 'cash'",
     [sessionId],
   );
-  const expected = toMinor(s.opening_cash) + toMinor(c.rows[0]!.cash);
+  // Cash refunds of returns paid from this drawer during the session.
+  const out = await tx.query<{ cash: string }>(
+    "SELECT COALESCE(sum(amount), 0) AS cash FROM refunds WHERE pos_session_id = $1 AND method = 'cash'",
+    [sessionId],
+  );
+  const expected = toMinor(s.opening_cash) + toMinor(c.rows[0]!.cash) - toMinor(out.rows[0]!.cash);
   const difference = countedCash - expected;
   let entryId: string | null = null;
   if (difference !== 0) {

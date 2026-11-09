@@ -20,7 +20,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
   const tz = doc.snapshot.timezone;
   return (
     <>
-      <div className="row no-print"><Link href="/app/erp/sales">ارجع للمبيعات</Link><PrintButton /></div>
+      <div className="row no-print">
+        <Link href="/app/erp/sales">ارجع للمبيعات</Link><PrintButton />
+        {doc.salesOrderId && <Link href={`/app/erp/returns/new?kind=sales_order&source=${doc.salesOrderId}`}>اعمل مرتجع</Link>}
+      </div>
       <DocumentSheet doc={doc.snapshot} rebuilt={doc.rebuilt}>
         <section className="doc-payments">
           <p><strong>المدفوع لحد دلوقتي:</strong> {money(doc.paid)} · {due > 0 ? `المتبقي ${money(due)}` : "اتدفعت بالكامل"}</p>

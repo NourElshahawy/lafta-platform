@@ -16,7 +16,10 @@ export default async function ReceiptPage({ params }: { params: Promise<{ saleId
   }
   return (
     <>
-      <div className="row no-print"><Link href="/app/erp/pos">ارجع للكاشير</Link><PrintButton /></div>
+      <div className="row no-print">
+        <Link href="/app/erp/pos">ارجع للكاشير</Link><PrintButton />
+        <Link href={`/app/erp/returns/new?kind=pos_sale&source=${doc.id}`}>اعمل مرتجع</Link>
+      </div>
       <DocumentSheet doc={doc.snapshot} rebuilt={doc.rebuilt} />
     </>
   );

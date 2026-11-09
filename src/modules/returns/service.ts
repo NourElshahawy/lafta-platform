@@ -1,0 +1,628 @@
+// Returns from a cashier sale, from an invoiced sales order, and to a
+// supplier. A return is always linked to its original document and moves
+// draft → pending_review → approved → posted (or rejected / cancelled).
+//
+// - Nobody can return more than was sold (or billed by the supplier), even
+//   with two requests at the same moment: the original document is locked
+//   and every open return counts against it.
+// - Approving is separate from posting, and both are separate from paying
+//   the refund (its own permission; by default not the approver).
+// - Posting is OFF until the company's return policy is approved
+//   (return_settings.posting_enabled). The window, refund method, cost of
+//   returned goods and tax treatment are open decisions. The treatment used
+//   when posting is switched on is the proposal documented in the README:
+//   the original price, discount, tax and cost, in proportion, as new
+//   reversing entries. Posted entries are never edited.
+import { z } from "zod";
+import type { Ctx, Tx } from "@/server/kernel/db";
+import { branchesFor, can, requirePermission } from "@/server/kernel/access";
+import { audit } from "@/server/kernel/audit";
+import { AppError, forbidden, invalid, notFound } from "@/server/kernel/errors";
+import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
+import { taxOf, toMinor } from "@/server/kernel/money";
+import { nextNumber, orgToday } from "@/server/kernel/numbers";
+import { lineAmount, qtyAdd, qtyCmp, qtySub, shareOf } from "@/server/kernel/quantity";
+import { docParties, type DocSnapshot } from "@/server/kernel/document";
+import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
+import { checkItemQty, isStockItem, stockIn, stockOut } from "@/modules/inventory/service";
+
+export type ReturnKind = "pos_sale" | "sales_order" | "supplier";
+export type ReturnStatus = "draft" | "pending_review" | "approved" | "posted" | "rejected" | "cancelled";
+export type Condition = "sellable" | "inspect" | "damaged";
+
+const OPEN: ReturnStatus[] = ["draft", "pending_review", "approved", "posted"];
+
+// ---------------------------------------------------------------- settings --
+
+export interface ReturnSettings { postingEnabled: boolean; windowDays: number | null; refundNeedsSecondPerson: boolean }
+
+export async function getReturnSettings(tx: Tx): Promise<ReturnSettings> {
+  const r = await tx.query<{ posting_enabled: boolean; window_days: number | null; refund_needs_second_person: boolean }>(
+    "SELECT posting_enabled, window_days, refund_needs_second_person FROM return_settings WHERE org_id = app_current_org()",
+  );
+  const s = r.rows[0];
+  // The careful default: nothing posts, no window is enforced, the approver does not pay.
+  return s
+    ? { postingEnabled: s.posting_enabled, windowDays: s.window_days, refundNeedsSecondPerson: s.refund_needs_second_person }
+    : { postingEnabled: false, windowDays: null, refundNeedsSecondPerson: true };
+}
+
+export const settingsSchema = z.object({
+  postingEnabled: z.boolean(),
+  windowDays: z.number().int().positive().max(3650).nullable(),
+  refundNeedsSecondPerson: z.boolean(),
+});
+
+/**
+ * Turning posting on is the company's decision once its accountant approved
+ * the return policy; it needs org.manage and is kept in the audit log.
+ */
+export async function updateReturnSettings(tx: Tx, ctx: Ctx, input: z.input<typeof settingsSchema>): Promise<ReturnSettings> {
+  requirePermission(ctx.access, "org.manage");
+  const d = settingsSchema.parse(input);
+  const before = await getReturnSettings(tx);
+  await tx.query(
+    `INSERT INTO return_settings (org_id, posting_enabled, window_days, refund_needs_second_person, updated_by, updated_at)
+     VALUES ($1, $2, $3, $4, $5, now())
+     ON CONFLICT (org_id) DO UPDATE SET posting_enabled = $2, window_days = $3, refund_needs_second_person = $4, updated_by = $5, updated_at = now()`,
+    [ctx.orgId, d.postingEnabled, d.windowDays, d.refundNeedsSecondPerson, ctx.userId],
+  );
+  await audit(tx, ctx, "returns.settings", "organization", ctx.orgId, { before, after: d });
+  return d;
+}
+
+// ------------------------------------------------------------ the sources --
+
+interface SourceLine {
+  id: string;
+  itemId: string;
+  name: string;
+  unit: string;
+  /** Sold (customer) or billed by the supplier: the most that can come back. */
+  qty: number;
+  unitPrice: number;
+  taxBp: number;
+  /** Customer lines: the line's net amount, tax and cost, to return in proportion. */
+  net: number;
+  tax: number;
+  cost: number;
+}
+
+interface Source {
+  kind: ReturnKind;
+  id: string;
+  number: string;
+  /** "إيصال بيع", "فاتورة" or "أمر شراء", for the note. */
+  label: string;
+  branchId: string;
+  warehouseId: string;
+  date: Date;
+  customerId: string | null;
+  supplierId: string | null;
+  invoiceId: string | null;
+  lines: SourceLine[];
+}
+
+const CREATE_PERMISSION = { pos_sale: "pos.sell", sales_order: "sales.manage", supplier: "purchase.manage" } as const;
+
+async function loadSource(tx: Tx, kind: ReturnKind, id: string): Promise<Source> {
+  if (!z.uuid().safeParse(id).success) throw notFound("document");
+  if (kind === "pos_sale") {
+    const r = await tx.query<{ number: string; created_at: Date; customer_id: string | null; branch_id: string; warehouse_id: string }>(
+      `SELECT p.number, p.created_at, p.customer_id, g.branch_id, g.warehouse_id
+         FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id JOIN pos_registers g ON g.id = s.register_id WHERE p.id = $1`,
+      [id],
+    );
+    const p = r.rows[0];
+    if (!p) throw notFound("sale");
+    const ls = await tx.query<{ id: string; item_id: string; name: string; unit: string; qty: number; unit_price: string; discount: string; tax_bp: number; tax: string; cost: string }>(
+      `SELECT l.id, l.item_id, i.name, i.unit, l.qty, l.unit_price, l.discount, l.tax_bp, l.tax, l.cost
+         FROM pos_sale_lines l JOIN items i ON i.id = l.item_id WHERE l.sale_id = $1 ORDER BY l.id`,
+      [id],
+    );
+    return {
+      kind, id, number: p.number, label: "إيصال بيع", branchId: p.branch_id, warehouseId: p.warehouse_id, date: p.created_at,
+      customerId: p.customer_id, supplierId: null, invoiceId: null,
+      lines: ls.rows.map((l) => ({
+        id: l.id, itemId: l.item_id, name: l.name, unit: l.unit, qty: l.qty, unitPrice: toMinor(l.unit_price), taxBp: l.tax_bp,
+        net: lineAmount(l.qty, toMinor(l.unit_price)) - toMinor(l.discount), tax: toMinor(l.tax), cost: toMinor(l.cost),
+      })),
+    };
+  }
+  if (kind === "sales_order") {
+    const r = await tx.query<{ status: string; branch_id: string; warehouse_id: string; customer_id: string; inv_id: string | null; inv_number: string | null; inv_at: Date | null }>(
+      `SELECT s.status, s.branch_id, s.warehouse_id, s.customer_id, i.id AS inv_id, i.number AS inv_number, i.created_at AS inv_at
+         FROM sales_orders s LEFT JOIN invoices i ON i.sales_order_id = s.id WHERE s.id = $1`,
+      [id],
+    );
+    const so = r.rows[0];
+    if (!so) throw notFound("sales order");
+    if (so.status !== "invoiced" || !so.inv_id) throw new AppError(409, "not_returnable", "only an invoiced order can be returned");
+    const ls = await tx.query<{ id: string; item_id: string; name: string; unit: string; qty: number; unit_price: string; tax_bp: number }>(
+      `SELECT l.id, l.item_id, i.name, i.unit, l.qty, l.unit_price, l.tax_bp
+         FROM sales_order_lines l JOIN items i ON i.id = l.item_id WHERE l.so_id = $1 ORDER BY l.id`,
+      [id],
+    );
+    // The cost that left the warehouse for each item of this order, shared over its lines by quantity.
+    const mv = await tx.query<{ item_id: string; qty: number; value: string }>(
+      "SELECT item_id, -sum(qty) AS qty, -sum(value) AS value FROM stock_moves WHERE ref_type = 'sales_order' AND ref_id = $1 GROUP BY item_id",
+      [id],
+    );
+    return {
+      kind, id, number: so.inv_number!, label: "فاتورة", branchId: so.branch_id, warehouseId: so.warehouse_id, date: so.inv_at!,
+      customerId: so.customer_id, supplierId: null, invoiceId: so.inv_id,
+      lines: ls.rows.map((l) => {
+        const net = lineAmount(l.qty, toMinor(l.unit_price));
+        const m = mv.rows.find((x) => x.item_id === l.item_id);
+        return {
+          id: l.id, itemId: l.item_id, name: l.name, unit: l.unit, qty: l.qty, unitPrice: toMinor(l.unit_price), taxBp: l.tax_bp,
+          net, tax: taxOf(net, l.tax_bp), cost: m && m.qty > 0 ? shareOf(toMinor(m.value), Math.min(l.qty, m.qty), m.qty) : 0,
+        };
+      }),
+    };
+  }
+  const r = await tx.query<{ number: string; status: string; branch_id: string; warehouse_id: string; supplier_id: string; created_at: Date }>(
+    "SELECT number, status, branch_id, warehouse_id, supplier_id, created_at FROM purchase_orders WHERE id = $1",
+    [id],
+  );
+  const po = r.rows[0];
+  if (!po) throw notFound("purchase order");
+  if (po.status !== "received" && po.status !== "partially_received") throw new AppError(409, "not_returnable", "nothing was received on this order");
+  const ls = await tx.query<{ id: string; item_id: string; name: string; unit: string; billed_qty: number; unit_cost: string; tax_bp: number }>(
+    `SELECT l.id, l.item_id, i.name, i.unit, l.billed_qty, l.unit_cost, l.tax_bp
+       FROM purchase_order_lines l JOIN items i ON i.id = l.item_id WHERE l.po_id = $1 ORDER BY l.id`,
+    [id],
+  );
+  return {
+    kind, id, number: po.number, label: "أمر شراء", branchId: po.branch_id, warehouseId: po.warehouse_id, date: po.created_at,
+    customerId: null, supplierId: po.supplier_id, invoiceId: null,
+    // Only what the supplier billed can go back on a debit note; unbilled goods are corrected on the order.
+    lines: ls.rows.filter((l) => l.billed_qty > 0).map((l) => ({
+      id: l.id, itemId: l.item_id, name: l.name, unit: l.unit, qty: l.billed_qty, unitPrice: toMinor(l.unit_cost), taxBp: l.tax_bp,
+      net: 0, tax: 0, cost: 0,
+    })),
+  };
+}
+
+/** Quantity per original line already in returns that are open or posted (optionally only posted, and not counting one return). */
+async function returnedQty(tx: Tx, lineIds: string[], opts: { postedOnly?: boolean; except?: string } = {}): Promise<Map<string, number>> {
+  const r = await tx.query<{ source_line_id: string; qty: number }>(
+    `SELECT l.source_line_id, sum(l.qty) AS qty FROM return_lines l JOIN return_documents d ON d.id = l.return_id
+      WHERE l.source_line_id = ANY($1) AND d.status = ANY($2) AND ($3::uuid IS NULL OR d.id <> $3)
+      GROUP BY l.source_line_id`,
+    [lineIds, opts.postedOnly ? ["posted"] : OPEN, opts.except ?? null],
+  );
+  return new Map(r.rows.map((x) => [x.source_line_id, x.qty]));
+}
+
+/**
+ * The amounts of returning `qty` of a line when `before` of it was already
+ * posted back: the difference of rounded running shares, so returning a line
+ * in pieces adds up exactly to the whole line.
+ */
+function priceShare(kind: ReturnKind, l: SourceLine, before: number, qty: number) {
+  const after = qtyAdd(before, qty);
+  if (kind === "supplier") {
+    const subtotal = lineAmount(after, l.unitPrice) - lineAmount(before, l.unitPrice);
+    return { subtotal, tax: taxOf(subtotal, l.taxBp), cost: 0 };
+  }
+  const share = (v: number) => shareOf(v, after, l.qty) - shareOf(v, before, l.qty);
+  return { subtotal: share(l.net), tax: share(l.tax), cost: share(l.cost) };
+}
+
+/** Lock order: every change to the returns of one original document waits for the others. */
+const lockSource = (tx: Tx, kind: ReturnKind, id: string) => lockKey(tx, "return_source", `${kind}:${id}`);
+
+export interface ReturnableLine { sourceLineId: string; itemId: string; name: string; unit: string; qty: number; returned: number; returnable: number; unitPrice: number }
+
+/** What can still come back from an original document. */
+export async function returnableLines(tx: Tx, ctx: Ctx, kind: ReturnKind, sourceId: string): Promise<{ number: string; label: string; lines: ReturnableLine[] }> {
+  const src = await loadSource(tx, kind, sourceId);
+  requirePermission(ctx.access, CREATE_PERMISSION[kind], src.branchId);
+  const done = await returnedQty(tx, src.lines.map((l) => l.id));
+  return {
+    number: src.number, label: src.label,
+    lines: src.lines.map((l) => {
+      const returned = done.get(l.id) ?? 0;
+      return { sourceLineId: l.id, itemId: l.itemId, name: l.name, unit: l.unit, qty: l.qty, returned, returnable: qtySub(l.qty, returned), unitPrice: l.unitPrice };
+    }),
+  };
+}
+
+// ------------------------------------------------------------------ create --
+
+export const createReturnSchema = z.object({
+  kind: z.enum(["pos_sale", "sales_order", "supplier"]),
+  sourceId: z.uuid(),
+  reason: z.string().trim().min(3).max(500),
+  lines: z.array(z.object({
+    sourceLineId: z.uuid(),
+    qty: z.number().positive(),
+    /** Customer returns only. Until someone checks the item, "inspect". */
+    condition: z.enum(["sellable", "inspect", "damaged"]).optional(),
+  })).min(1),
+  idempotencyKey: z.string().min(8).max(100).optional(),
+});
+
+export async function createReturn(tx: Tx, ctx: Ctx, input: z.input<typeof createReturnSchema>): Promise<{ id: string; number: string; total: number }> {
+  const d = createReturnSchema.parse(input);
+  const hash = requestHash({ kind: d.kind, sourceId: d.sourceId, reason: d.reason, lines: d.lines });
+  if (d.idempotencyKey) {
+    await lockKey(tx, "return", d.idempotencyKey);
+    const prior = await tx.query<{ id: string; number: string; total: string; request_hash: string | null }>(
+      "SELECT id, number, total, request_hash FROM return_documents WHERE idempotency_key = $1", [d.idempotencyKey],
+    );
+    if (prior.rows[0]) {
+      assertSameRequest(prior.rows[0].request_hash, hash);
+      return { id: prior.rows[0].id, number: prior.rows[0].number, total: toMinor(prior.rows[0].total) };
+    }
+  }
+  await lockSource(tx, d.kind, d.sourceId);
+  const src = await loadSource(tx, d.kind, d.sourceId);
+  requirePermission(ctx.access, CREATE_PERMISSION[d.kind], src.branchId);
+
+  const settings = await getReturnSettings(tx);
+  if (settings.windowDays !== null && d.kind !== "supplier") {
+    const age = (Date.now() - src.date.getTime()) / 86400000;
+    if (age > settings.windowDays) throw new AppError(409, "return_window", `the return window of ${settings.windowDays} days has passed`);
+  }
+
+  const seen = new Set<string>();
+  const done = await returnedQty(tx, src.lines.map((l) => l.id));
+  const posted = await returnedQty(tx, src.lines.map((l) => l.id), { postedOnly: true });
+  const priced = [];
+  for (const w of d.lines) {
+    const l = src.lines.find((x) => x.id === w.sourceLineId);
+    if (!l) throw notFound("line");
+    if (seen.has(l.id)) throw invalid("each original line once per return");
+    seen.add(l.id);
+    await checkItemQty(tx, l.itemId, w.qty);
+    const left = qtySub(l.qty, done.get(l.id) ?? 0);
+    if (qtyCmp(w.qty, left) > 0) throw new AppError(409, "over_return", `only ${left} of this line can still come back`);
+    priced.push({ w, l, ...priceShare(d.kind, l, posted.get(l.id) ?? 0, w.qty) });
+  }
+  const subtotal = priced.reduce((a, p) => a + p.subtotal, 0);
+  const tax = priced.reduce((a, p) => a + p.tax, 0);
+
+  const number = await nextNumber(tx, ctx.orgId, d.kind === "supplier" ? "PRT" : "RET", await orgToday(tx));
+  const r = await tx.query<{ id: string }>(
+    `INSERT INTO return_documents (org_id, branch_id, warehouse_id, number, kind, pos_sale_id, sales_order_id, invoice_id, po_id,
+       customer_id, supplier_id, reason, subtotal, tax, total, idempotency_key, request_hash, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
+    [ctx.orgId, src.branchId, src.warehouseId, number, d.kind,
+      d.kind === "pos_sale" ? src.id : null, d.kind === "sales_order" ? src.id : null, src.invoiceId, d.kind === "supplier" ? src.id : null,
+      src.customerId, src.supplierId, d.reason, subtotal, tax, subtotal + tax, d.idempotencyKey ?? null, d.idempotencyKey ? hash : null, ctx.userId],
+  );
+  const id = r.rows[0]!.id;
+  for (const p of priced) {
+    await tx.query(
+      `INSERT INTO return_lines (org_id, return_id, source_line_id, item_id, qty, unit_price, tax_bp, subtotal, tax, condition)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [ctx.orgId, id, p.l.id, p.l.itemId, p.w.qty, p.l.unitPrice, p.l.taxBp, p.subtotal, p.tax,
+        d.kind === "supplier" ? null : (p.w.condition ?? "inspect")],
+    );
+  }
+  await audit(tx, ctx, "return.create", "return", id, { number, kind: d.kind, source: src.number, total: subtotal + tax });
+  return { id, number, total: subtotal + tax };
+}
+
+// ------------------------------------------------------------- the steps --
+
+async function lockReturn(tx: Tx, id: string) {
+  if (!z.uuid().safeParse(id).success) throw notFound("return");
+  const r = await tx.query<{ id: string; kind: ReturnKind; status: ReturnStatus; branch_id: string; created_by: string; approved_by: string | null; pos_sale_id: string | null; sales_order_id: string | null; po_id: string | null }>(
+    "SELECT id, kind, status, branch_id, created_by, approved_by, pos_sale_id, sales_order_id, po_id FROM return_documents WHERE id = $1",
+    [id],
+  );
+  const x = r.rows[0];
+  if (!x) throw notFound("return");
+  const sourceId = (x.pos_sale_id ?? x.sales_order_id ?? x.po_id)!;
+  // Same order as createReturn: the original document first, then the return row.
+  await lockSource(tx, x.kind, sourceId);
+  const again = await tx.query<{ status: ReturnStatus; refunded: string; total: string; approved_by: string | null }>(
+    "SELECT status, refunded, total, approved_by FROM return_documents WHERE id = $1 FOR UPDATE", [id],
+  );
+  return { ...x, ...again.rows[0]!, sourceId };
+}
+
+function step(from: ReturnStatus[], to: string, status: ReturnStatus) {
+  if (!from.includes(status)) throw new AppError(409, "bad_transition", `a ${status} return cannot be ${to}`);
+}
+
+/** The person who made the return sends it for review. */
+export async function submitReturn(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  const x = await lockReturn(tx, id);
+  requirePermission(ctx.access, CREATE_PERMISSION[x.kind], x.branch_id);
+  step(["draft"], "submitted", x.status);
+  await tx.query("UPDATE return_documents SET status = 'pending_review', submitted_at = now() WHERE id = $1", [id]);
+  await audit(tx, ctx, "return.submit", "return", id);
+}
+
+export async function approveReturn(tx: Tx, ctx: Ctx, id: string, note = ""): Promise<void> {
+  const x = await lockReturn(tx, id);
+  requirePermission(ctx.access, "return.approve", x.branch_id);
+  step(["pending_review"], "approved", x.status);
+  await tx.query("UPDATE return_documents SET status = 'approved', approved_by = $2, approved_at = now(), review_note = $3 WHERE id = $1", [id, ctx.userId, note || null]);
+  await audit(tx, ctx, "return.approve", "return", id, { note });
+}
+
+export async function rejectReturn(tx: Tx, ctx: Ctx, id: string, note: string): Promise<void> {
+  const x = await lockReturn(tx, id);
+  requirePermission(ctx.access, "return.approve", x.branch_id);
+  step(["pending_review", "approved"], "rejected", x.status);
+  if (note.trim().length < 3) throw new AppError(400, "reject_reason", "write why the return is rejected");
+  await tx.query("UPDATE return_documents SET status = 'rejected', review_note = $2 WHERE id = $1", [id, note.trim()]);
+  await audit(tx, ctx, "return.reject", "return", id, { note });
+}
+
+/** The maker withdraws a return that was not approved yet. */
+export async function cancelReturn(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  const x = await lockReturn(tx, id);
+  if (x.created_by !== ctx.userId) requirePermission(ctx.access, "return.approve", x.branch_id);
+  else requirePermission(ctx.access, CREATE_PERMISSION[x.kind], x.branch_id);
+  step(["draft", "pending_review"], "cancelled", x.status);
+  await tx.query("UPDATE return_documents SET status = 'cancelled' WHERE id = $1", [id]);
+  await audit(tx, ctx, "return.cancel", "return", id);
+}
+
+/** After checking an item: sellable goes back to stock, damaged does not. */
+export async function setLineCondition(tx: Tx, ctx: Ctx, id: string, lineId: string, condition: Condition): Promise<void> {
+  const x = await lockReturn(tx, id);
+  requirePermission(ctx.access, "return.approve", x.branch_id);
+  if (x.kind === "supplier") throw invalid("supplier returns have no item condition");
+  step(["draft", "pending_review", "approved"], "changed", x.status);
+  if (!["sellable", "inspect", "damaged"].includes(condition)) throw invalid("unknown condition");
+  const r = await tx.query("UPDATE return_lines SET condition = $3 WHERE id = $2 AND return_id = $1", [id, lineId, condition]);
+  if (!r.rowCount) throw notFound("line");
+  await audit(tx, ctx, "return.condition", "return", id, { lineId, condition });
+}
+
+/**
+ * Posts an approved return: stock and new reversing entries, and the credit
+ * note (customer) or debit note (supplier). Refused while the company's
+ * return policy has posting switched off.
+ */
+export async function postReturn(tx: Tx, ctx: Ctx, id: string): Promise<{ noteNumber: string; total: number; cost: number }> {
+  const x = await lockReturn(tx, id);
+  requirePermission(ctx.access, "return.approve", x.branch_id);
+  const settings = await getReturnSettings(tx);
+  if (!settings.postingEnabled) {
+    throw new AppError(409, "posting_disabled", "posting returns is off until the company's return policy is approved");
+  }
+  step(["approved"], "posted", x.status);
+  const src = await loadSource(tx, x.kind, x.sourceId);
+  const head = await tx.query<{ reason: string; warehouse_id: string; number: string }>("SELECT reason, warehouse_id, number FROM return_documents WHERE id = $1", [id]);
+  const h = head.rows[0]!;
+  const lines = await tx.query<{ id: string; source_line_id: string; item_id: string; qty: number; condition: Condition | null }>(
+    "SELECT id, source_line_id, item_id, qty, condition FROM return_lines WHERE return_id = $1 ORDER BY id", [id],
+  );
+  if (lines.rows.some((l) => l.condition === "inspect")) {
+    throw new AppError(409, "needs_inspection", "check every item (sellable or damaged) before posting");
+  }
+  const posted = await returnedQty(tx, src.lines.map((l) => l.id), { postedOnly: true, except: id });
+  const today = await orgToday(tx);
+  const ref = { kind: "return" as const, refType: "return", refId: id, note: h.number };
+
+  let subtotal = 0, tax = 0, cost = 0, backToStock = 0, damaged = 0;
+  const docLines = [];
+  for (const rl of lines.rows) {
+    const l = src.lines.find((s) => s.id === rl.source_line_id)!;
+    const before = posted.get(l.id) ?? 0;
+    // The original line may not have been returned more than once over, even counting other posted returns.
+    if (qtyCmp(qtyAdd(before, rl.qty), l.qty) > 0) throw new AppError(409, "over_return", "this line was already returned");
+    const p = priceShare(x.kind, l, before, rl.qty);
+    let lineCost = p.cost;
+    if (x.kind === "supplier") {
+      lineCost = await stockOut(tx, ctx, l.itemId, h.warehouse_id, rl.qty, ref);
+    } else if (await isStockItem(tx, l.itemId)) {
+      if (rl.condition === "sellable") {
+        // Back into the original warehouse at the cost it left with.
+        await stockIn(tx, ctx, l.itemId, h.warehouse_id, rl.qty, lineCost, ref);
+        backToStock += lineCost;
+      } else {
+        damaged += lineCost;
+      }
+    } else {
+      lineCost = 0;
+    }
+    await tx.query("UPDATE return_lines SET subtotal = $2, tax = $3, cost = $4 WHERE id = $1", [rl.id, p.subtotal, p.tax, lineCost]);
+    subtotal += p.subtotal; tax += p.tax; cost += lineCost;
+    docLines.push({ description: l.name, sku: null, unit: l.unit, qty: rl.qty, unitPrice: l.unitPrice, discount: 0, taxBp: l.taxBp, tax: p.tax, total: p.subtotal + p.tax });
+  }
+  const total = subtotal + tax;
+
+  const entry: LineInput[] = [];
+  if (x.kind === "supplier") {
+    // The supplier owes the purchase price back; stock leaves at average cost; the gap is a price difference.
+    if (total > 0) entry.push({ accountCode: ACCOUNT.payable, debit: total });
+    if (tax > 0) entry.push({ accountCode: ACCOUNT.vatReceivable, credit: tax });
+    if (cost > 0) entry.push({ accountCode: ACCOUNT.inventory, credit: cost });
+    const diff = subtotal - cost;
+    if (diff > 0) entry.push({ accountCode: ACCOUNT.purchaseReturnDiff, credit: diff });
+    if (diff < 0) entry.push({ accountCode: ACCOUNT.purchaseReturnDiff, debit: -diff });
+  } else {
+    if (subtotal > 0) entry.push({ accountCode: ACCOUNT.salesReturns, debit: subtotal });
+    if (tax > 0) entry.push({ accountCode: ACCOUNT.vatPayable, debit: tax });
+    if (total > 0) entry.push({ accountCode: ACCOUNT.refundsPayable, credit: total });
+    if (backToStock > 0) entry.push({ accountCode: ACCOUNT.inventory, debit: backToStock });
+    if (damaged > 0) entry.push({ accountCode: ACCOUNT.damagedReturns, debit: damaged });
+    if (backToStock + damaged > 0) entry.push({ accountCode: ACCOUNT.costOfSales, credit: backToStock + damaged });
+  }
+  const noteNumber = await nextNumber(tx, ctx.orgId, x.kind === "supplier" ? "DN" : "CN", today);
+  let entryId: string | null = null;
+  if (entry.length >= 2) {
+    entryId = await postSystemEntry(tx, ctx, {
+      date: today, branchId: x.branch_id, memo: `${x.kind === "supplier" ? "إشعار مدين" : "إشعار دائن"} ${noteNumber} عن ${src.number}`,
+      sourceType: "return", sourceId: id, lines: entry,
+    });
+  }
+  const now = (await tx.query<{ t: Date }>("SELECT now() AS t")).rows[0]!.t;
+  const parties = await docParties(tx, x.branch_id, src.customerId);
+  const supplier = src.supplierId
+    ? { name: (await tx.query<{ name: string }>("SELECT name FROM suppliers WHERE id = $1", [src.supplierId])).rows[0]?.name ?? "" }
+    : null;
+  const snapshot: DocSnapshot = {
+    version: 1, kind: x.kind === "supplier" ? "debit_note" : "credit_note", number: noteNumber, issuedAt: now.toISOString(), date: today,
+    ...parties, supplier, method: null, source: src.number, sourceLabel: src.label, reason: h.reason,
+    lines: docLines, subtotal, discount: 0, tax, total,
+  };
+  await tx.query(
+    `UPDATE return_documents SET status = 'posted', posted_by = $2, posted_at = now(), subtotal = $3, tax = $4, total = $5, cost = $6,
+            note_number = $7, snapshot = $8, journal_entry_id = $9 WHERE id = $1`,
+    [id, ctx.userId, subtotal, tax, total, cost, noteNumber, JSON.stringify(snapshot), entryId],
+  );
+  await audit(tx, ctx, "return.post", "return", id, { noteNumber, total, cost });
+  return { noteNumber, total, cost };
+}
+
+// ----------------------------------------------------------------- refunds --
+
+export const refundSchema = z.object({
+  amount: z.number().int().positive(),
+  method: z.enum(["cash", "card", "transfer"]),
+  idempotencyKey: z.string().min(8).max(100).optional(),
+});
+
+/** Pays (customer) or receives (supplier) the money of a posted return. Its own step and permission. */
+export async function refundReturn(tx: Tx, ctx: Ctx, id: string, input: z.input<typeof refundSchema>): Promise<{ id: string; amount: number }> {
+  const d = refundSchema.parse(input);
+  const hash = requestHash({ id, amount: d.amount, method: d.method });
+  if (d.idempotencyKey) {
+    await lockKey(tx, "refund", d.idempotencyKey);
+    const prior = await tx.query<{ id: string; amount: string; request_hash: string | null }>(
+      "SELECT id, amount, request_hash FROM refunds WHERE idempotency_key = $1", [d.idempotencyKey],
+    );
+    if (prior.rows[0]) {
+      assertSameRequest(prior.rows[0].request_hash, hash);
+      return { id: prior.rows[0].id, amount: toMinor(prior.rows[0].amount) };
+    }
+  }
+  const x = await lockReturn(tx, id);
+  requirePermission(ctx.access, "return.refund", x.branch_id);
+  if (x.status !== "posted") throw new AppError(409, "bad_transition", "only a posted return can be refunded");
+  const settings = await getReturnSettings(tx);
+  if (settings.refundNeedsSecondPerson && x.approved_by === ctx.userId) {
+    throw new AppError(409, "same_person", "the person who approved the return cannot also pay it");
+  }
+  const left = toMinor(x.total) - toMinor(x.refunded);
+  if (d.amount > left) throw invalid(`only ${left} is left to refund`);
+
+  // A cash refund of a cashier sale comes out of that register's drawer while its session is open.
+  let sessionId: string | null = null;
+  if (x.kind === "pos_sale" && d.method === "cash") {
+    const s = await tx.query<{ id: string }>(
+      `SELECT s2.id FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id
+         JOIN pos_sessions s2 ON s2.register_id = s.register_id AND s2.status = 'open' WHERE p.id = $1`,
+      [x.pos_sale_id],
+    );
+    sessionId = s.rows[0]?.id ?? null;
+  }
+  const money = d.method === "cash" ? ACCOUNT.cash : ACCOUNT.bank;
+  const lines: LineInput[] = x.kind === "supplier"
+    ? [{ accountCode: money, debit: d.amount }, { accountCode: ACCOUNT.payable, credit: d.amount }]
+    : [{ accountCode: ACCOUNT.refundsPayable, debit: d.amount }, { accountCode: money, credit: d.amount }];
+  const r = await tx.query<{ id: string }>(
+    `INSERT INTO refunds (org_id, return_id, amount, method, pos_session_id, idempotency_key, request_hash, paid_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [ctx.orgId, id, d.amount, d.method, sessionId, d.idempotencyKey ?? null, d.idempotencyKey ? hash : null, ctx.userId],
+  );
+  const refundId = r.rows[0]!.id;
+  const entryId = await postSystemEntry(tx, ctx, {
+    date: await orgToday(tx), branchId: x.branch_id, memo: x.kind === "supplier" ? "استرداد من المورد عن مرتجع" : "رد فلوس مرتجع للعميل",
+    sourceType: "refund", sourceId: refundId, lines,
+  });
+  await tx.query("UPDATE refunds SET journal_entry_id = $2 WHERE id = $1", [refundId, entryId]);
+  await tx.query("UPDATE return_documents SET refunded = refunded + $2 WHERE id = $1", [id, d.amount]);
+  await audit(tx, ctx, "return.refund", "return", id, { refundId, amount: d.amount, method: d.method });
+  return { id: refundId, amount: d.amount };
+}
+
+// ----------------------------------------------------------------- reading --
+
+const VIEW_PERMISSIONS = ["pos.sell", "sales.manage", "purchase.manage", "return.approve", "return.refund", "journal.view"] as const;
+
+function canSee(ctx: Ctx, branchId: string): boolean {
+  return VIEW_PERMISSIONS.some((p) => can(ctx.access, p, branchId));
+}
+
+export interface ReturnView {
+  id: string; number: string; kind: ReturnKind; status: ReturnStatus; reason: string; reviewNote: string | null;
+  sourceNumber: string; partyName: string | null; createdAt: string; createdBy: string;
+  subtotal: number; tax: number; total: number; cost: number; refunded: number; noteNumber: string | null;
+}
+
+type ReturnRow = { id: string; number: string; kind: ReturnKind; status: ReturnStatus; reason: string; review_note: string | null; src: string; party: string | null; created_at: Date; maker: string; subtotal: string; tax: string; total: string; cost: string; refunded: string; note_number: string | null };
+
+/** Returns with their original document's number and the customer or supplier; `where` filters on d. */
+async function selectReturns(tx: Tx, where: string, params: unknown[]): Promise<ReturnView[]> {
+  const r = await tx.query<ReturnRow>(
+    `SELECT d.id, d.number, d.kind, d.status, d.reason, d.review_note,
+            COALESCE(p.number, i.number, po.number) AS src, COALESCE(c.name, s.name) AS party, d.created_at, u.name AS maker,
+            d.subtotal, d.tax, d.total, d.cost, d.refunded, d.note_number
+       FROM return_documents d JOIN users u ON u.id = d.created_by
+       LEFT JOIN pos_sales p ON p.id = d.pos_sale_id LEFT JOIN invoices i ON i.id = d.invoice_id LEFT JOIN purchase_orders po ON po.id = d.po_id
+       LEFT JOIN customers c ON c.id = d.customer_id LEFT JOIN suppliers s ON s.id = d.supplier_id
+      WHERE ${where}
+      ORDER BY d.created_at DESC LIMIT 100`,
+    params,
+  );
+  return r.rows.map((x) => ({
+    id: x.id, number: x.number, kind: x.kind, status: x.status, reason: x.reason, reviewNote: x.review_note, sourceNumber: x.src,
+    partyName: x.party, createdAt: x.created_at.toISOString(), createdBy: x.maker, subtotal: toMinor(x.subtotal), tax: toMinor(x.tax),
+    total: toMinor(x.total), cost: toMinor(x.cost), refunded: toMinor(x.refunded), noteNumber: x.note_number,
+  }));
+}
+
+/** Returns in the branches this person works with. */
+export async function listReturns(tx: Tx, ctx: Ctx): Promise<ReturnView[]> {
+  const scopes = VIEW_PERMISSIONS.map((p) => branchesFor(ctx.access, p));
+  const all = scopes.some((sc) => sc === "*");
+  const ids = [...new Set(scopes.flatMap((sc) => (sc === "*" ? [] : sc)))];
+  if (!all && ids.length === 0) return [];
+  return selectReturns(tx, "($1::uuid[] IS NULL OR d.branch_id = ANY($1))", [all ? null : ids]);
+}
+
+export interface ReturnDetail extends ReturnView {
+  branchId: string;
+  sourceId: string;
+  lines: { id: string; itemName: string; unit: string; qty: number; unitPrice: number; subtotal: number; tax: number; condition: Condition | null; cost: number }[];
+  refunds: { amount: number; method: string; paidBy: string; paidAt: string }[];
+  snapshot: DocSnapshot | null;
+  approvedBy: string | null;
+  postingEnabled: boolean;
+  can: { review: boolean; refund: boolean; edit: boolean };
+}
+
+export async function getReturn(tx: Tx, ctx: Ctx, id: string): Promise<ReturnDetail> {
+  if (!z.uuid().safeParse(id).success) throw notFound("return");
+  const r = await tx.query<{ branch_id: string; created_by: string; approved: string | null; snapshot: DocSnapshot | null; pos_sale_id: string | null; sales_order_id: string | null; po_id: string | null }>(
+    `SELECT d.branch_id, d.created_by, a.name AS approved, d.snapshot, d.pos_sale_id, d.sales_order_id, d.po_id
+       FROM return_documents d LEFT JOIN users a ON a.id = d.approved_by WHERE d.id = $1`,
+    [id],
+  );
+  const h = r.rows[0];
+  if (!h) throw notFound("return");
+  if (!canSee(ctx, h.branch_id)) throw forbidden("return.approve");
+  const view = (await selectReturns(tx, "d.id = $1", [id]))[0]!;
+  const ls = await tx.query<{ id: string; name: string; unit: string; qty: number; unit_price: string; subtotal: string; tax: string; condition: Condition | null; cost: string }>(
+    `SELECT l.id, i.name, i.unit, l.qty, l.unit_price, l.subtotal, l.tax, l.condition, l.cost
+       FROM return_lines l JOIN items i ON i.id = l.item_id WHERE l.return_id = $1 ORDER BY l.id`,
+    [id],
+  );
+  const rf = await tx.query<{ amount: string; method: string; name: string; paid_at: Date }>(
+    "SELECT f.amount, f.method, u.name, f.paid_at FROM refunds f JOIN users u ON u.id = f.paid_by WHERE f.return_id = $1 ORDER BY f.paid_at",
+    [id],
+  );
+  return {
+    ...view, branchId: h.branch_id, sourceId: (h.pos_sale_id ?? h.sales_order_id ?? h.po_id)!,
+    lines: ls.rows.map((l) => ({ id: l.id, itemName: l.name, unit: l.unit, qty: l.qty, unitPrice: toMinor(l.unit_price), subtotal: toMinor(l.subtotal), tax: toMinor(l.tax), condition: l.condition, cost: toMinor(l.cost) })),
+    refunds: rf.rows.map((f) => ({ amount: toMinor(f.amount), method: f.method, paidBy: f.name, paidAt: f.paid_at.toISOString() })),
+    snapshot: h.snapshot, approvedBy: h.approved,
+    postingEnabled: (await getReturnSettings(tx)).postingEnabled,
+    can: {
+      review: can(ctx.access, "return.approve", h.branch_id),
+      refund: can(ctx.access, "return.refund", h.branch_id),
+      edit: can(ctx.access, CREATE_PERMISSION[view.kind], h.branch_id),
+    },
+  };
+}

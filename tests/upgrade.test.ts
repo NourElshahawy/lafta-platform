@@ -32,6 +32,14 @@ describe("upgrading an existing database", () => {
 
     const accounts = await su.query("SELECT code FROM accounts WHERE org_id = $1 AND code IN ('1301', '2101', '4102', '5102', '1501', '5201', '5107', '5108', '5109')", [orgId]);
     expect(accounts.rowCount).toBe(9);
+    // Return accounts and the owner's return, price and discount permissions.
+    expect((await su.query("SELECT code FROM accounts WHERE org_id = $1 AND code IN ('2103', '4103', '5110', '5111')", [orgId])).rowCount).toBe(4);
+    expect((await su.query(
+      "SELECT 1 FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.org_id = $1 AND rp.permission IN ('return.approve', 'return.refund', 'price.manage', 'price.override', 'discount.give')",
+      [orgId],
+    )).rowCount).toBe(5);
+    // Returns do not post for an existing company until its policy is approved.
+    expect((await su.query("SELECT 1 FROM return_settings WHERE org_id = $1", [orgId])).rowCount).toBe(0);
     const wh = await su.query("SELECT 1 FROM warehouses WHERE org_id = $1", [orgId]);
     expect(wh.rowCount).toBe(1);
     const perms = await su.query(
