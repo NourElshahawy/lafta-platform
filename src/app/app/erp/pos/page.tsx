@@ -3,6 +3,8 @@ import { withOrg } from "@/server/kernel/db";
 import { listWarehouses } from "@/modules/inventory/service";
 import { listRegisters, recentClosedSessions, sellableItems } from "@/modules/pos/service";
 import { getOrganization } from "@/modules/orgs/service";
+import { listCustomers } from "@/modules/catalog/service";
+import { can } from "@/server/kernel/access";
 import { Flash } from "../../flash";
 import { clock, count, money, requireSession } from "../../lib";
 import { addRegisterAction, closeSessionAction, openSessionAction, sellAction } from "../advanced-actions";
@@ -18,6 +20,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
     items: await sellableItems(tx, ctx),
     warehouses: ctx.access.grants.has("inventory.view") ? await listWarehouses(tx, ctx) : [],
     canManage: ctx.access.grants.has("pos.manage"),
+    customers: await listCustomers(tx),
+    canDiscount: Object.fromEntries((await listRegisters(tx, ctx)).map((g) => [g.id, can(ctx.access, "discount.give", g.branchId)])),
   }));
 
   return (
@@ -50,10 +54,14 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
                       {d.items.map((it) => <option key={it.id} value={it.id}>{it.name} · {money(it.salePrice)}</option>)}
                     </select>
                     <input name={`qty_${i}`} type="number" min={1} defaultValue={1} aria-label="الكمية" />
-                    <input name={`disc_${i}`} type="number" min={0} step="0.01" placeholder="خصم بالجنيه" aria-label="الخصم" />
+                    {d.canDiscount[g.id] && <input name={`disc_${i}`} type="number" min={0} step="0.01" placeholder="خصم بالجنيه" aria-label="الخصم" />}
                   </div>
                 ))}
                 <div className="row">
+                  <select name="customerId" defaultValue="" aria-label="العميل">
+                    <option value="">من غير عميل</option>
+                    {d.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
                   <select name="method" defaultValue="cash" aria-label="طريقة الدفع"><option value="cash">كاش</option><option value="card">كارت</option></select>
                   <button>بيع</button>
                 </div>

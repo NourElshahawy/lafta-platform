@@ -12,7 +12,7 @@ import { CrmNav } from "../../crm-nav";
 import { CHANNEL_AR, KIND_AR, PRIORITY_AR, STAGE_AR, TICKET_STATUS_AR } from "../../labels";
 
 const KIND_TITLE: Record<string, string> = {
-  booking: "حجز", invoice: "فاتورة", payment: "دفعة", activity: "متابعة", ticket: "تذكرة", opportunity: "فرصة بيع",
+  booking: "حجز", invoice: "فاتورة", payment: "دفعة", activity: "متابعة", ticket: "تذكرة", opportunity: "فرصة بيع", pos_sale: "شراء من الكاشير",
 };
 const METHOD_AR: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل" };
 const BOOKING_AR: Record<string, string> = { confirmed: "مؤكد", completed: "تم", cancelled: "ملغي", no_show: "ماحضرش" };
@@ -53,7 +53,7 @@ export default async function CustomerPage({
 
   const detail = (kind: string, v: string) => {
     if (kind === "invoice") return money(Number(v));
-    if (kind === "payment") return money(Number(v));
+    if (kind === "payment" || kind === "pos_sale") return money(Number(v));
     if (kind === "booking") return BOOKING_AR[v] ?? v;
     if (kind === "activity") return KIND_AR[v] ?? v;
     if (kind === "ticket") return TICKET_STATUS_AR[v] ?? v;

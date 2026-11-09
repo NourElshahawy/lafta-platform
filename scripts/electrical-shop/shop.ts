@@ -17,6 +17,7 @@ import { closeSession, createRegister, openSession, sell, type SaleResult } from
 import { cancelSalesOrder, confirmSalesOrder, createQuote, deliverSalesOrder, invoiceSalesOrder } from "@/modules/sales/service";
 import { addActivity, convertLead, createLead, qualifyLead } from "@/modules/crm/service";
 import { approveManualEntry, createManualEntry } from "@/modules/ledger/service";
+import { addException } from "@/modules/orgs/exceptions";
 import { orgToday } from "@/server/kernel/numbers";
 
 export const SHOP_NAME = "محل لفتة للأدوات الكهربائية";
@@ -219,7 +220,13 @@ export interface Pos { sessionId: string; cashSale: SaleResult; cardSale: SaleRe
 /** A cashier shift: cash and card sales, one with a customer, a retried request, and a close with 1 EGP short. */
 export async function cashierShift(shop: Shop, customerId: string): Promise<Pos> {
   const cashier = runAs(shop.team.cashierA.id, shop.orgId);
+  const owner = runAs(shop.owner.id, shop.orgId);
   const i = shop.items;
+  // Discounts need their own permission; the owner lets this cashier give them in this branch.
+  const membership = await owner(async (tx) => (await tx.query<{ id: string }>("SELECT id FROM memberships WHERE user_id = $1", [shop.team.cashierA.id])).rows[0]!.id);
+  await owner((tx, ctx) => addException(tx, ctx, {
+    membershipId: membership, permission: "discount.give", effect: "allow", branchId: shop.branchA, reason: "مثال: الكاشير ده مسموح له يدي خصم في فرعه",
+  }));
   const sessionId = await cashier((tx, ctx) => openSession(tx, ctx, shop.registerA, EGP(500)));
   const cashSale = await cashier((tx, ctx) => sell(tx, ctx, {
     sessionId, method: "cash", idempotencyKey: `sale-${sessionId}-1`,

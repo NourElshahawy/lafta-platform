@@ -10,7 +10,7 @@ import {
 } from "@/modules/purchasing/service";
 import { cancelSalesOrder, confirmSalesOrder, createQuote, deliverSalesOrder, invoiceSalesOrder } from "@/modules/sales/service";
 import { recordPayment } from "@/modules/billing/service";
-import { errorMessage, poundsToPiasters, requireSession } from "../lib";
+import { errorMessage, formQty, poundsToPiasters, requireSession } from "../lib";
 
 async function run(back: string, ok: string, fn: (tx: Tx, ctx: Ctx) => Promise<unknown>): Promise<never> {
   const { user, org } = await requireSession();
@@ -25,10 +25,6 @@ async function run(back: string, ok: string, fn: (tx: Tx, ctx: Ctx) => Promise<u
 }
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-const int = (f: FormData, k: string) => {
-  const n = Number(text(f, k) || "0");
-  return Number.isFinite(n) ? Math.round(n) : NaN;
-};
 const LINE_ROWS = 4;
 
 export async function addItemAction(f: FormData) {
@@ -40,7 +36,7 @@ export async function addItemAction(f: FormData) {
       kind: text(f, "kind") === "service" ? "service" : "stock",
       salePrice: poundsToPiasters(f.get("salePrice") || "0"),
       taxBp: Math.round(Number(text(f, "taxPercent") || "14") * 100),
-      reorderLevel: int(f, "reorderLevel"),
+      reorderLevel: formQty(f, "reorderLevel", { allowZero: true, label: "حد إعادة الطلب" }),
     }),
   );
 }
@@ -51,7 +47,7 @@ export async function addWarehouseAction(f: FormData) {
 
 export async function transferAction(f: FormData) {
   await run("/app/erp/stock", "اتنقلت البضاعة.", (tx, ctx) =>
-    transferStock(tx, ctx, { itemId: text(f, "itemId"), fromWarehouseId: text(f, "from"), toWarehouseId: text(f, "to"), qty: int(f, "qty") }),
+    transferStock(tx, ctx, { itemId: text(f, "itemId"), fromWarehouseId: text(f, "from"), toWarehouseId: text(f, "to"), qty: formQty(f, "qty") }),
   );
 }
 
@@ -61,7 +57,7 @@ export async function countAction(f: FormData) {
     countStock(tx, ctx, {
       warehouseId: text(f, "warehouseId"),
       reason: text(f, "reason"),
-      lines: [{ itemId: text(f, "itemId"), counted: int(f, "counted"), unitCost: unitCost ? poundsToPiasters(unitCost) : undefined }],
+      lines: [{ itemId: text(f, "itemId"), counted: formQty(f, "counted", { allowZero: true, label: "العدد" }), unitCost: unitCost ? poundsToPiasters(unitCost) : undefined }],
     }),
   );
 }
@@ -73,20 +69,20 @@ export async function addSupplierAction(f: FormData) {
 }
 
 export async function createPoAction(f: FormData) {
-  const lines: { itemId: string; qty: number; unitCost: number }[] = [];
-  for (let i = 0; i < LINE_ROWS; i++) {
-    const itemId = text(f, `item_${i}`);
-    if (!itemId) continue;
-    lines.push({ itemId, qty: int(f, `qty_${i}`), unitCost: poundsToPiasters(f.get(`cost_${i}`)) });
-  }
-  await run("/app/erp/purchases", "اتعمل أمر الشراء، ومستني الاعتماد.", (tx, ctx) =>
-    createPurchaseOrder(tx, ctx, {
+  await run("/app/erp/purchases", "اتعمل أمر الشراء، ومستني الاعتماد.", (tx, ctx) => {
+    const lines: { itemId: string; qty: number; unitCost: number }[] = [];
+    for (let i = 0; i < LINE_ROWS; i++) {
+      const itemId = text(f, `item_${i}`);
+      if (!itemId) continue;
+      lines.push({ itemId, qty: formQty(f, `qty_${i}`), unitCost: poundsToPiasters(f.get(`cost_${i}`)) });
+    }
+    return createPurchaseOrder(tx, ctx, {
       supplierId: text(f, "supplierId"),
       warehouseId: text(f, "warehouseId"),
       expectedDate: text(f, "expectedDate") || null,
       lines,
-    }),
-  );
+    });
+  });
 }
 
 export async function approvePoAction(f: FormData) {
@@ -98,10 +94,10 @@ export async function cancelPoAction(f: FormData) {
 }
 
 export async function receivePoAction(f: FormData) {
-  const lines = f.getAll("lineId").map((id) => ({ lineId: String(id), qty: int(f, `qty_${String(id)}`) }));
-  await run("/app/erp/purchases", "اتستلمت البضاعة ودخلت المخزن.", (tx, ctx) =>
-    receivePurchaseOrder(tx, ctx, text(f, "poId"), { lines, idempotencyKey: text(f, "formKey") || undefined }),
-  );
+  await run("/app/erp/purchases", "اتستلمت البضاعة ودخلت المخزن.", (tx, ctx) => {
+    const lines = f.getAll("lineId").map((id) => ({ lineId: String(id), qty: formQty(f, `qty_${String(id)}`, { allowZero: true }) }));
+    return receivePurchaseOrder(tx, ctx, text(f, "poId"), { lines, idempotencyKey: text(f, "formKey") || undefined });
+  });
 }
 
 export async function billPoAction(f: FormData) {
@@ -122,21 +118,21 @@ export async function paySupplierAction(f: FormData) {
 }
 
 export async function createQuoteAction(f: FormData) {
-  const lines: { itemId: string; qty: number; unitPrice?: number }[] = [];
-  for (let i = 0; i < LINE_ROWS; i++) {
-    const itemId = text(f, `item_${i}`);
-    if (!itemId) continue;
-    const price = text(f, `price_${i}`);
-    lines.push({ itemId, qty: int(f, `qty_${i}`), unitPrice: price ? poundsToPiasters(price) : undefined });
-  }
-  await run("/app/erp/sales", "اتعمل عرض السعر.", (tx, ctx) =>
-    createQuote(tx, ctx, {
+  await run("/app/erp/sales", "اتعمل عرض السعر.", (tx, ctx) => {
+    const lines: { itemId: string; qty: number; unitPrice?: number }[] = [];
+    for (let i = 0; i < LINE_ROWS; i++) {
+      const itemId = text(f, `item_${i}`);
+      if (!itemId) continue;
+      const price = text(f, `price_${i}`);
+      lines.push({ itemId, qty: formQty(f, `qty_${i}`), unitPrice: price ? poundsToPiasters(price) : undefined });
+    }
+    return createQuote(tx, ctx, {
       customerId: text(f, "customerId"),
       warehouseId: text(f, "warehouseId"),
       opportunityId: text(f, "opportunityId") || null,
       lines,
-    }),
-  );
+    });
+  });
 }
 
 export async function soStepAction(f: FormData) {
