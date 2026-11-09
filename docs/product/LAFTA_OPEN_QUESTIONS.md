@@ -68,3 +68,20 @@
 | Q-ERP-02 | OPEN | Can a payment ever go beyond the cash or bank book balance, up to what amount, and who may do it? | Refused for everyone without `payment.overdraw` (owner only by default); the holder goes ahead with a reason and the payment waits for review. The company can switch it off (`funds_settings.overdraw_policy = never`). |
 | Q-ERP-03 | OPEN | Is the cash check per company or per branch drawer? Is it on the book balance or the real bank balance? How often is the bank statement entered? | Per company, on the book balance; the real bank balance is entered by hand and only compared. |
 | Q-ERP-04 | OPEN | Final limits for fractional quantities (decimals per item or per unit, more than 3 decimals). | Per item, 0 to 3 decimals, whole units by default. |
+
+---
+
+## Hardening and UX questions (2026-11-09, recorded as BLOCKED — OPEN QUESTION)
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-SEC-01 | OPEN | When an owner adds someone who already has a LAFTA account, must that person accept first? | They are added directly (as before); new emails get a single-use 7-day invitation. |
+| Q-SEC-02 | OPEN | Signup says when an email is already registered. Hide it (and send a "you already have an account" email instead)? | Kept, slowed by the signup rate limit (5 per hour per address). |
+| Q-SEC-03 | OPEN | Which real email service, if any, and at what cost (D-COST-001)? | Local outbox only: files in `.lafta-mail/` in development, held in production. SMTP needs `LAFTA_PAID_SERVICES=email` and is not built. |
+| Q-ERP-05 | OPEN | May the person who created a purchase order approve it, or is a second approver required, and above what amount? | Allowed as before (flow check E-05e). |
+| Q-ERP-06 | OPEN | Discount and price-override limits per role. | Permission only (`discount.give`, `price.override`), audited, no amount limit. |
+| Q-ERP-07 | OPEN | Return posting policy (see Q-ERP-01) and who signs it off. | Posting stays off. Switching it on needs a recorded founder + accountant approval in `platform_policy_approvals` (written only by the operator script); none is recorded. |
+| Q-UX-01 | OPEN | Who may switch a product on or off for a company, and does the plan decide it? | Owner only (`org.manage`), audited, data kept. All products on by default. |
+| Q-UX-02 | OPEN | The LAFTA platform-owner console: what may LAFTA staff see of a company, under which approved policy? | Not built. The company app gives LAFTA no access to company data. |
+| Q-UX-03 | OPEN | Final visual design of the company app. | The frame is a reviewable prototype using the LAFTA paper/ink/highlighter identity; not approved as final. |
+| Q-UX-04 | OPEN | Offline use of the cashier (POS). | Not built; the cashier needs a connection. |
