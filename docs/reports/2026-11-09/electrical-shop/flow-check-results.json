@@ -1,0 +1,1433 @@
+{
+  "commit": "865bbae140d15d7767d077917a4685a61d22007a",
+  "database": "lafta_flow_check",
+  "startedAt": "2026-11-09T12:40:00.101Z",
+  "finishedAt": "2026-11-09T12:40:01.774Z",
+  "summary": {
+    "PASS": 21,
+    "FAIL": 7,
+    "NOT IMPLEMENTED": 5
+  },
+  "results": [
+    {
+      "kind": "decision",
+      "decision": "The final activity list is an open question (D-ORG-002 list); 'electrical tools' is not in the starting list.",
+      "tables": [
+        "organizations",
+        "branches",
+        "warehouses",
+        "memberships",
+        "role_assignments",
+        "roles"
+      ],
+      "files": [
+        "src/modules/orgs/service.ts",
+        "src/modules/orgs/activities.ts",
+        "src/modules/inventory/service.ts"
+      ],
+      "evidence": {
+        "company": "محل لفتة للأدوات الكهربائية",
+        "activity": "retail",
+        "branches": [
+          "فرع التجمع الخامس",
+          "فرع مدينة نصر"
+        ],
+        "warehouses": [
+          "المخزن الرئيسي ← فرع التجمع الخامس",
+          "مخزن مدينة نصر ← فرع مدينة نصر"
+        ],
+        "roles": [
+          "accountant (كل الفروع)",
+          "admin (كل الفروع)",
+          "branch_manager @فرع التجمع الخامس",
+          "branch_manager @فرع مدينة نصر",
+          "owner (كل الفروع)",
+          "receptionist @فرع التجمع الخامس"
+        ]
+      },
+      "id": "J-01",
+      "area": "Setup",
+      "title": "Company, branches, warehouses, team with different permissions",
+      "expected": "Company with primary activity, 2 branches each with a warehouse, owner + admin + 2 branch managers + branch cashier + accountant",
+      "actual": "Created. Activity is \"retail\" (محل بيع): the starting activity list has no \"electrical tools\" entry.",
+      "status": "PASS"
+    },
+    {
+      "kind": "decision",
+      "decision": "Is a standard/list cost on the item card needed (for quotes and margins before the first receipt)? Today cost comes only from receipts.",
+      "tables": [
+        "items"
+      ],
+      "files": [
+        "src/modules/inventory/service.ts"
+      ],
+      "evidence": [
+        {
+          "name": "بريزة (علبة 10 قطع)",
+          "unit": "علبة",
+          "kind": "stock",
+          "salePrice": 400,
+          "taxBp": 1400
+        },
+        {
+          "name": "خدمة تركيب نقطة كهرباء",
+          "unit": "خدمة",
+          "kind": "service",
+          "salePrice": 150,
+          "taxBp": 1400
+        },
+        {
+          "name": "سلك نحاس 2 مم",
+          "unit": "متر",
+          "kind": "stock",
+          "salePrice": 18,
+          "taxBp": 1400
+        },
+        {
+          "name": "سلك نحاس 3 مم (لفة 100 متر)",
+          "unit": "لفة",
+          "kind": "stock",
+          "salePrice": 1650,
+          "taxBp": 1400
+        },
+        {
+          "name": "كشاف LED 50 وات",
+          "unit": "قطعة",
+          "kind": "stock",
+          "salePrice": 480,
+          "taxBp": 1400
+        },
+        {
+          "name": "لمبة LED 18 وات",
+          "unit": "قطعة",
+          "kind": "stock",
+          "salePrice": 85,
+          "taxBp": 1400
+        },
+        {
+          "name": "لمبة LED 9 وات",
+          "unit": "قطعة",
+          "kind": "stock",
+          "salePrice": 45,
+          "taxBp": 1400
+        },
+        {
+          "name": "مفتاح إنارة مزدوج",
+          "unit": "قطعة",
+          "kind": "stock",
+          "salePrice": 55,
+          "taxBp": 1400
+        },
+        {
+          "name": "مفتاح إنارة مفرد",
+          "unit": "قطعة",
+          "kind": "stock",
+          "salePrice": 35,
+          "taxBp": 1400
+        }
+      ],
+      "id": "J-02",
+      "area": "Products",
+      "title": "Bulbs, cables and switches with different units, prices and costs",
+      "expected": "Items with units قطعة/متر/لفة/علبة, sale price and 14% tax; cost known per item",
+      "actual": "8 stock items + 1 service created with their units and prices. An item has no cost field: cost exists only after goods are received (weighted average from receipts).",
+      "status": "PASS"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "suppliers",
+        "purchase_orders",
+        "purchase_order_lines",
+        "goods_receipts",
+        "goods_receipt_lines",
+        "stock_levels",
+        "stock_moves",
+        "vendor_bills",
+        "vendor_bill_lines",
+        "supplier_payments",
+        "journal_entries",
+        "journal_lines"
+      ],
+      "files": [
+        "src/modules/purchasing/service.ts",
+        "src/modules/inventory/service.ts",
+        "src/modules/ledger/service.ts"
+      ],
+      "evidence": {
+        "stockBefore": {
+          "لمبة LED 9 وات": {
+            "qty": 0,
+            "reserved": 0,
+            "value": 0
+          },
+          "لمبة LED 18 وات": {
+            "qty": 0,
+            "reserved": 0,
+            "value": 0
+          },
+          "سلك نحاس 2 مم": {
+            "qty": 0,
+            "reserved": 0,
+            "value": 0
+          },
+          "مفتاح إنارة مفرد": {
+            "qty": 0,
+            "reserved": 0,
+            "value": 0
+          },
+          "مفتاح إنارة مزدوج": {
+            "qty": 0,
+            "reserved": 0,
+            "value": 0
+          },
+          "بريزة (علبة 10 قطع)": {
+            "qty": 0,
+            "reserved": 0,
+            "value": 0
+          },
+          "كشاف LED 50 وات": {
+            "qty": 0,
+            "reserved": 0,
+            "value": 0
+          },
+          "سلك نحاس 3 مم (لفة 100 متر)": {
+            "qty": 0,
+            "reserved": 0,
+            "value": 0
+          }
+        },
+        "stockAfter": {
+          "لمبة LED 9 وات": {
+            "qty": 100,
+            "reserved": 0,
+            "value": 280000
+          },
+          "لمبة LED 18 وات": {
+            "qty": 50,
+            "reserved": 0,
+            "value": 275000
+          },
+          "سلك نحاس 2 مم": {
+            "qty": 500,
+            "reserved": 0,
+            "value": 575000
+          },
+          "مفتاح إنارة مفرد": {
+            "qty": 80,
+            "reserved": 0,
+            "value": 160000
+          },
+          "مفتاح إنارة مزدوج": {
+            "qty": 40,
+            "reserved": 0,
+            "value": 128000
+          },
+          "بريزة (علبة 10 قطع)": {
+            "qty": 10,
+            "reserved": 0,
+            "value": 260000
+          },
+          "كشاف LED 50 وات": {
+            "qty": 1,
+            "reserved": 0,
+            "value": 30000
+          },
+          "سلك نحاس 3 مم (لفة 100 متر)": {
+            "qty": 10,
+            "reserved": 0,
+            "value": 1200000
+          }
+        },
+        "entries": [
+          {
+            "source": "goods_receipt",
+            "memo": "استلام GRN-2026-000001 على PO-2026-000002",
+            "status": "posted",
+            "lines": [
+              "Dr 1301 17080",
+              "Cr 2102 17080"
+            ],
+            "dr": 1708000,
+            "cr": 1708000
+          },
+          {
+            "source": "vendor_bill",
+            "memo": "فاتورة مورد NOUR-INV-1001 على PO-2026-000002",
+            "status": "posted",
+            "lines": [
+              "Dr 2102 17080",
+              "Dr 1401 2391.2",
+              "Cr 2101 19471.2"
+            ],
+            "dr": 1947120,
+            "cr": 1947120
+          },
+          {
+            "source": "supplier_payment",
+            "memo": "سداد للمورد NOUR-INV-1001",
+            "status": "posted",
+            "lines": [
+              "Dr 2101 10000",
+              "Cr 1102 10000"
+            ],
+            "dr": 1000000,
+            "cr": 1000000
+          }
+        ],
+        "balanceChange": {
+          "1102": -10000,
+          "1301": 29080,
+          "1401": 4071.2,
+          "2101": -23151.2,
+          "2102": 0
+        }
+      },
+      "id": "J-03",
+      "area": "Purchasing",
+      "title": "Supplier → PO → approval → receipt → supplier bill → payment; stock and accounts",
+      "expected": "Branch manager cannot approve; owner approves; stock +qty at cost; Dr 1301 / Cr 2102 17080; bill Dr 2102 + Dr 1401 VAT / Cr 2101 19471.2; payment Dr 2101 / Cr 1102",
+      "actual": "Manager approve → 403 forbidden. Receipt GRN-2026-000001 = 17080; bill = 19471.2; 3 balanced entries.",
+      "status": "PASS"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "purchase_order_lines",
+        "goods_receipts",
+        "vendor_bills"
+      ],
+      "files": [
+        "src/modules/purchasing/service.ts"
+      ],
+      "evidence": {
+        "po2": {
+          "status": "received",
+          "lines": [
+            {
+              "qty": 10,
+              "received": 10,
+              "billed": 10
+            }
+          ]
+        },
+        "entries": [
+          {
+            "source": "goods_receipt",
+            "memo": "استلام GRN-2026-000002 على PO-2026-000003",
+            "status": "posted",
+            "lines": [
+              "Dr 1301 4800",
+              "Cr 2102 4800"
+            ],
+            "dr": 480000,
+            "cr": 480000
+          },
+          {
+            "source": "vendor_bill",
+            "memo": "فاتورة مورد AMAL-55 على PO-2026-000003",
+            "status": "posted",
+            "lines": [
+              "Dr 2102 4800",
+              "Dr 1401 672",
+              "Cr 2101 5472"
+            ],
+            "dr": 547200,
+            "cr": 547200
+          },
+          {
+            "source": "goods_receipt",
+            "memo": "استلام GRN-2026-000003 على PO-2026-000003",
+            "status": "posted",
+            "lines": [
+              "Dr 1301 7200",
+              "Cr 2102 7200"
+            ],
+            "dr": 720000,
+            "cr": 720000
+          },
+          {
+            "source": "vendor_bill",
+            "memo": "فاتورة مورد AMAL-56 على PO-2026-000003",
+            "status": "posted",
+            "lines": [
+              "Dr 2102 7200",
+              "Dr 1401 1008",
+              "Cr 2101 8208"
+            ],
+            "dr": 820800,
+            "cr": 820800
+          }
+        ]
+      },
+      "id": "J-04",
+      "area": "Purchasing",
+      "title": "Partial receipt and partial bill (acceptance AT-06)",
+      "expected": "Receive 4 of 10, bill 4, receive 6, bill 6: stock and payable grow in parts, one entry per step, 2102 back to 0",
+      "actual": "PO status received; entries 4; 2102 balance 0",
+      "status": "PASS"
+    },
+    {
+      "kind": "bug",
+      "decision": null,
+      "tables": [
+        "crm_leads",
+        "customers",
+        "crm_opportunities",
+        "crm_activities",
+        "pos_sales"
+      ],
+      "files": [
+        "src/modules/crm/service.ts",
+        "src/modules/pos/service.ts"
+      ],
+      "evidence": {
+        "timeline": [
+          {
+            "at": "2026-11-09T12:40:00.710Z",
+            "kind": "activity",
+            "title": "مكالمة متابعة لعرض السعر",
+            "detail": "call"
+          },
+          {
+            "at": "2026-11-09T12:40:00.704Z",
+            "kind": "opportunity",
+            "title": "تشطيب كهرباء شقة التجمع",
+            "detail": "qualified"
+          }
+        ],
+        "posSalesWithCustomer": 1
+      },
+      "id": "J-05",
+      "area": "CRM",
+      "title": "CRM customer (from a lead) linked to their purchases",
+      "expected": "Lead → qualified → customer + deal; the customer's cashier purchase appears on the customer's timeline",
+      "actual": "Lead converted; the sale is stored with customer_id (1 row), but the CRM timeline shows 2 events and does NOT include the cashier sale.",
+      "status": "FAIL"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "pos_sessions",
+        "pos_sales",
+        "pos_sale_lines",
+        "stock_moves",
+        "journal_entries"
+      ],
+      "files": [
+        "src/modules/pos/service.ts"
+      ],
+      "evidence": {
+        "cashSale": {
+          "id": "e7950a95-cc47-43c7-a51b-f544f35e4c39",
+          "number": "POS-2026-000001",
+          "subtotal": 31500,
+          "discount": 500,
+          "tax": 4340,
+          "total": 35340,
+          "cost": 19900
+        },
+        "cardSale": {
+          "id": "8085c95a-4459-4f74-a7e3-9e18175b57a6",
+          "number": "POS-2026-000002",
+          "subtotal": 62000,
+          "discount": 0,
+          "tax": 8680,
+          "total": 70680,
+          "cost": 38800
+        },
+        "entries": [
+          {
+            "source": "pos_sale",
+            "memo": "كاشير POS-2026-000001",
+            "status": "posted",
+            "lines": [
+              "Dr 1101 353.4",
+              "Dr 5102 199",
+              "Cr 1301 199",
+              "Cr 2201 43.4",
+              "Cr 4102 310"
+            ],
+            "dr": 55240,
+            "cr": 55240
+          },
+          {
+            "source": "pos_sale",
+            "memo": "كاشير POS-2026-000002",
+            "status": "posted",
+            "lines": [
+              "Dr 1102 706.8",
+              "Dr 5102 388",
+              "Cr 1301 388",
+              "Cr 2201 86.8",
+              "Cr 4102 620"
+            ],
+            "dr": 109480,
+            "cr": 109480
+          },
+          {
+            "source": "pos_sale",
+            "memo": "كاشير POS-2026-000003",
+            "status": "posted",
+            "lines": [
+              "Dr 1101 900.6",
+              "Dr 5102 490",
+              "Cr 1301 490",
+              "Cr 2201 110.6",
+              "Cr 4102 790"
+            ],
+            "dr": 139060,
+            "cr": 139060
+          },
+          {
+            "source": "pos_sale",
+            "memo": "كاشير POS-2026-000004",
+            "status": "posted",
+            "lines": [
+              "Dr 1101 547.2",
+              "Dr 5102 300",
+              "Cr 1301 300",
+              "Cr 2201 67.2",
+              "Cr 4102 480"
+            ],
+            "dr": 84720,
+            "cr": 84720
+          }
+        ]
+      },
+      "id": "J-06",
+      "area": "POS",
+      "title": "Cash sale and card sale at the cashier, with discount and 14% VAT",
+      "expected": "Cash sale: subtotal 315, discount 5, VAT 43.4, total 353.4, cost 199; one balanced entry each (Dr 1101/1102, Cr 4102, Cr 2201, Dr 5102, Cr 1301)",
+      "actual": "Cash POS-2026-000001 total 353.4; card POS-2026-000002 total 706.8; 4 entries, all balanced",
+      "status": "PASS"
+    },
+    {
+      "kind": "missing",
+      "decision": "What must a receipt show (tax number, e-receipt requirements of the Egyptian Tax Authority)? Accountant/product decision before building.",
+      "tables": [],
+      "files": [
+        "src/app/app/erp/pos/page.tsx",
+        "src/app/app/erp/advanced-actions.ts"
+      ],
+      "evidence": null,
+      "id": "J-06b",
+      "area": "POS",
+      "title": "Receipt printed or shown to the customer",
+      "expected": "After a sale the cashier can show or print a receipt (shop name, number, lines, VAT, total)",
+      "actual": "The cashier screen only shows a one-line message «اتسجّل البيع POS-… بـ …». There is no receipt view or print, and the screen has no customer field (the service accepts one).",
+      "status": "NOT IMPLEMENTED"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "stock_levels"
+      ],
+      "files": [
+        "src/modules/inventory/service.ts"
+      ],
+      "evidence": {
+        "flood": {
+          "كشاف LED 50 وات": {
+            "qty": 0,
+            "reserved": 0,
+            "value": 0
+          }
+        },
+        "oversell": "409 insufficient_stock"
+      },
+      "id": "E-01",
+      "area": "Inventory",
+      "title": "Selling the last unit, then trying to sell it again",
+      "expected": "Last unit sells (stock 0, value 0); the next sale is refused (no negative stock)",
+      "actual": "Stock after: {\"qty\":0,\"reserved\":0,\"value\":0}; next sale → 409 insufficient_stock",
+      "status": "PASS"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "pos_sales"
+      ],
+      "files": [
+        "src/modules/pos/service.ts"
+      ],
+      "evidence": null,
+      "id": "E-03a",
+      "area": "POS",
+      "title": "Same sale sent again after a connection problem (sequential retry)",
+      "expected": "The retry returns the first sale; one sale row, stock taken once, one entry",
+      "actual": "Retry returned the same sale; rows with that key: 1",
+      "status": "PASS"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "pos_sessions",
+        "journal_entries"
+      ],
+      "files": [
+        "src/modules/pos/service.ts"
+      ],
+      "evidence": {
+        "close": {
+          "expected": 230120,
+          "counted": 230020,
+          "difference": -100
+        },
+        "entries": [
+          {
+            "source": "pos_close",
+            "memo": "عجز خزينة كاشير 1 - التجمع",
+            "status": "posted",
+            "lines": [
+              "Dr 5104 1",
+              "Cr 1101 1"
+            ],
+            "dr": 100,
+            "cr": 100
+          }
+        ]
+      },
+      "id": "E-14",
+      "area": "POS",
+      "title": "Closing the cashier shift with 1 EGP short (acceptance AT-11)",
+      "expected": "Expected cash = opening + cash sales only (card not mixed in); 1 EGP short posts Dr 5104 / Cr 1101",
+      "actual": "expected 2301.2, counted 2300.2, difference -1",
+      "status": "PASS"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "sales_orders",
+        "sales_order_lines",
+        "invoices",
+        "invoice_lines",
+        "payments",
+        "stock_levels"
+      ],
+      "files": [
+        "src/modules/sales/service.ts",
+        "src/modules/billing/service.ts"
+      ],
+      "evidence": {
+        "stockBefore": {
+          "لمبة LED 18 وات": {
+            "qty": 44,
+            "reserved": 0,
+            "value": 242000
+          },
+          "مفتاح إنارة مفرد": {
+            "qty": 72,
+            "reserved": 0,
+            "value": 144000
+          },
+          "سلك نحاس 3 مم (لفة 100 متر)": {
+            "qty": 10,
+            "reserved": 0,
+            "value": 1200000
+          }
+        },
+        "stockAfter": {
+          "لمبة LED 18 وات": {
+            "qty": 24,
+            "reserved": 0,
+            "value": 132000
+          },
+          "مفتاح إنارة مفرد": {
+            "qty": 42,
+            "reserved": 0,
+            "value": 84000
+          },
+          "سلك نحاس 3 مم (لفة 100 متر)": {
+            "qty": 8,
+            "reserved": 0,
+            "value": 960000
+          }
+        },
+        "entries": [
+          {
+            "source": "delivery",
+            "memo": "تسليم SO-2026-000001",
+            "status": "posted",
+            "lines": [
+              "Dr 5102 4100",
+              "Cr 1301 4100"
+            ],
+            "dr": 410000,
+            "cr": 410000
+          },
+          {
+            "source": "invoice",
+            "memo": "فاتورة INV-2026-000001 لأمر SO-2026-000001",
+            "status": "posted",
+            "lines": [
+              "Dr 1201 7752",
+              "Cr 2201 952",
+              "Cr 4102 6800"
+            ],
+            "dr": 775200,
+            "cr": 775200
+          },
+          {
+            "source": "payment",
+            "memo": "تحصيل INV-2026-000001",
+            "status": "posted",
+            "lines": [
+              "Dr 1102 3000",
+              "Cr 1201 3000"
+            ],
+            "dr": 300000,
+            "cr": 300000
+          }
+        ],
+        "receivables": [
+          {
+            "partyId": "2acffc1e-0ed3-4a58-a178-1253240d9c2b",
+            "name": "شركة المستقبل للمقاولات (عميل تجريبي)",
+            "current": 475200,
+            "d31to60": 0,
+            "d61to90": 0,
+            "over90": 0,
+            "total": 475200
+          }
+        ]
+      },
+      "id": "J-08",
+      "area": "Sales",
+      "title": "Customer order: quote → confirm (stock held) → deliver (COGS) → invoice (VAT) → part payment",
+      "expected": "Invoice 7752 (incl. installation service, no stock); delivery Dr 5102 / Cr 1301; invoice Dr 1201 / Cr 4102 / Cr 2201; payment Dr 1102 / Cr 1201; cancelled order releases its hold",
+      "actual": "Invoice INV-2026-000001 = 7752; 3 entries; led9 reserved after cancel = 0",
+      "status": "PASS"
+    },
+    {
+      "kind": "missing",
+      "decision": "Invoice layout and Egyptian e-invoice requirements need the accountant before building.",
+      "tables": [],
+      "files": [
+        "src/app/app/erp/sales/page.tsx"
+      ],
+      "evidence": null,
+      "id": "J-08b",
+      "area": "Sales",
+      "title": "Customer invoice shown or printed",
+      "expected": "An invoice page the shop can print or send",
+      "actual": "The sales screen lists the order with invoice number, total and paid; there is no invoice page to print or download.",
+      "status": "NOT IMPLEMENTED"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "journal_entries",
+        "journal_lines",
+        "accounts",
+        "stock_levels"
+      ],
+      "files": [
+        "src/modules/ledger/service.ts"
+      ],
+      "evidence": {
+        "integrity": {
+          "label": "after the journey",
+          "unbalancedEntries": 0,
+          "trialBalance": {
+            "debit": 152969.2,
+            "credit": 152969.2
+          },
+          "stockLevelsNotMatchingMoves": 0,
+          "negativeOrOverReserved": 0,
+          "inventoryAccount1301": 23603,
+          "inventoryValueFromStock": 23603
+        },
+        "accounts": {
+          "4102 sales revenue": {
+            "books": 9000,
+            "documents": 9000
+          },
+          "2201 VAT payable": {
+            "books": 1260,
+            "documents": 1260
+          },
+          "5102 cost of goods sold": {
+            "books": 5477,
+            "documents": 5477
+          },
+          "1401 VAT receivable": {
+            "books": 4071.2,
+            "documents": 4071.2
+          },
+          "2102 received not billed": {
+            "books": 0,
+            "documents": 0
+          },
+          "2101 payable": {
+            "books": 23151.2,
+            "documents": 23151.2
+          },
+          "1201 receivable": {
+            "books": 4752,
+            "documents": 4752
+          },
+          "5104 cash short": {
+            "books": 1,
+            "documents": 1
+          }
+        }
+      },
+      "id": "J-09",
+      "area": "Accounting",
+      "title": "Purchase and sale entries, COGS, VAT, balances; every entry balanced",
+      "expected": "Each account equals the sum of the original documents; all entries balanced; inventory account = stock value",
+      "actual": "4102 sales revenue: books 9000 vs documents 9000; 2201 VAT payable: books 1260 vs documents 1260; 5102 cost of goods sold: books 5477 vs documents 5477; 1401 VAT receivable: books 4071.2 vs documents 4071.2; 2102 received not billed: books 0 vs documents 0; 2101 payable: books 23151.2 vs documents 23151.2; 1201 receivable: books 4752 vs documents 4752; 5104 cash short: books 1 vs documents 1",
+      "status": "PASS"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "journal_lines",
+        "invoices",
+        "vendor_bills"
+      ],
+      "files": [
+        "src/modules/reports/service.ts"
+      ],
+      "evidence": {
+        "incomeStatement": {
+          "from": "2026-11-01",
+          "to": "2026-11-09",
+          "revenue": [
+            {
+              "code": "4102",
+              "nameAr": "إيرادات المبيعات",
+              "amount": 900000
+            }
+          ],
+          "expenses": [
+            {
+              "code": "5102",
+              "nameAr": "تكلفة البضاعة المباعة",
+              "amount": 547700
+            },
+            {
+              "code": "5104",
+              "nameAr": "عجز وزيادة الخزينة",
+              "amount": 100
+            }
+          ],
+          "totalRevenue": 900000,
+          "totalExpenses": 547800,
+          "netIncome": 352200
+        },
+        "balanceSheet": {
+          "totalAssets": 89933.2,
+          "totalLiabilitiesAndEquity": 89933.2,
+          "currentEarnings": 3522
+        },
+        "receivables": [
+          {
+            "partyId": "2acffc1e-0ed3-4a58-a178-1253240d9c2b",
+            "name": "شركة المستقبل للمقاولات (عميل تجريبي)",
+            "current": 475200,
+            "d31to60": 0,
+            "d61to90": 0,
+            "over90": 0,
+            "total": 475200
+          }
+        ],
+        "payables": [
+          {
+            "partyId": "662707bc-2080-4c34-8ab4-754fe2c20c4f",
+            "name": "مؤسسة الأمل للكابلات (مورد تجريبي)",
+            "current": 1368000,
+            "d31to60": 0,
+            "d61to90": 0,
+            "over90": 0,
+            "total": 1368000
+          },
+          {
+            "partyId": "8d9d30c9-afba-4562-b077-b78cbf14fa18",
+            "name": "شركة النور للتوريدات الكهربائية (مورد تجريبي)",
+            "current": 947120,
+            "d31to60": 0,
+            "d61to90": 0,
+            "over90": 0,
+            "total": 947120
+          }
+        ],
+        "sumAgeingRaw": {
+          "recv": 475200,
+          "pay": 2315120
+        }
+      },
+      "id": "J-10",
+      "area": "Reports",
+      "title": "Reports compared with the original transactions",
+      "expected": "Income statement revenue 9000, net 3522; balance sheet balances; receivable/payable lists match open documents",
+      "actual": "Revenue 9000, expenses 5478, net 3522; assets 89933.2 = liabilities+equity 89933.2",
+      "status": "PASS"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "stock_levels",
+        "pos_sales"
+      ],
+      "files": [
+        "src/modules/inventory/service.ts",
+        "src/modules/pos/service.ts"
+      ],
+      "evidence": {
+        "race": [
+          "ok",
+          "409 insufficient_stock"
+        ],
+        "raceStock": {
+          "qty": 0,
+          "reserved": 0,
+          "value": "0"
+        }
+      },
+      "id": "E-02",
+      "area": "Inventory",
+      "title": "Two cashiers sell the last unit at the same moment (acceptance AT-07, cashier side)",
+      "expected": "Exactly one sale succeeds; the other gets a clear 'not enough stock'; stock 0, never negative",
+      "actual": "Results: ok | 409 insufficient_stock; sale lines for the item: 1; stock {\"qty\":0,\"reserved\":0,\"value\":\"0\"}",
+      "status": "PASS"
+    },
+    {
+      "kind": "bug",
+      "decision": null,
+      "tables": [
+        "pos_sales"
+      ],
+      "files": [
+        "src/modules/pos/service.ts",
+        "src/server/kernel/errors.ts"
+      ],
+      "evidence": {
+        "twin": [
+          "409 duplicate",
+          "ok"
+        ],
+        "twinRows": 1,
+        "ledBefore": {
+          "لمبة LED 9 وات": {
+            "qty": 97,
+            "reserved": 0,
+            "value": 271600
+          }
+        },
+        "ledAfter": {
+          "لمبة LED 9 وات": {
+            "qty": 95,
+            "reserved": 0,
+            "value": 266000
+          }
+        },
+        "note": "No double sale either way; the question is only what the second request returns."
+      },
+      "id": "E-03b",
+      "area": "POS",
+      "title": "The same sale sent twice at the same moment (same key, concurrent)",
+      "expected": "One sale is recorded and both requests get that sale back (no error shown to the cashier)",
+      "actual": "Results: 409 duplicate | ok; rows: 1; stock taken: 2",
+      "status": "FAIL"
+    },
+    {
+      "kind": "bug",
+      "decision": null,
+      "tables": [
+        "supplier_payments"
+      ],
+      "files": [
+        "src/modules/purchasing/service.ts"
+      ],
+      "evidence": {
+        "payTwin": [
+          "409 duplicate",
+          "ok"
+        ],
+        "payRows": 1
+      },
+      "id": "E-03c",
+      "area": "Purchasing",
+      "title": "Supplier payment retried at the same moment (acceptance AT-09)",
+      "expected": "One payment, the rest of the payable correct, both requests answered with that payment",
+      "actual": "Results: 409 duplicate | ok; payment rows: 1",
+      "status": "FAIL"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "pos_sales",
+        "stock_levels",
+        "journal_entries"
+      ],
+      "files": [
+        "src/server/kernel/db.ts"
+      ],
+      "evidence": {
+        "before": {
+          "stock": {
+            "لمبة LED 9 وات": {
+              "qty": 95,
+              "reserved": 0,
+              "value": 266000
+            },
+            "كشاف LED 50 وات": {
+              "qty": 0,
+              "reserved": 0,
+              "value": 0
+            }
+          },
+          "sales": 6,
+          "entries": 20
+        },
+        "after": {
+          "stock": {
+            "لمبة LED 9 وات": {
+              "qty": 95,
+              "reserved": 0,
+              "value": 266000
+            },
+            "كشاف LED 50 وات": {
+              "qty": 0,
+              "reserved": 0,
+              "value": 0
+            }
+          },
+          "sales": 6,
+          "entries": 20
+        }
+      },
+      "id": "E-04",
+      "area": "Integrity",
+      "title": "Failure in the middle of a sale (second line short; crash before commit)",
+      "expected": "Nothing is kept: same stock, no sale row, no entry",
+      "actual": "Short line → 409 insufficient_stock; crash → error: simulated crash before commit; before/after identical: true",
+      "status": "PASS"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "role_assignments",
+        "role_permissions"
+      ],
+      "files": [
+        "src/server/kernel/access.ts",
+        "src/server/kernel/permissions.ts"
+      ],
+      "evidence": {
+        "cashier creates an item": "403 forbidden",
+        "cashier approves a PO": "403 forbidden",
+        "cashier reads the trial balance": "403 forbidden",
+        "cashier reads the income statement": "403 forbidden",
+        "cashier opens a shift in the other branch": "403 forbidden",
+        "cashier enters a supplier bill": "403 forbidden",
+        "branch A manager receives the branch B order": "403 forbidden",
+        "branch A manager confirms the branch B sales order": "403 forbidden",
+        "branch A manager moves stock out of branch B": "403 forbidden",
+        "accountant creates a quote": "403 forbidden"
+      },
+      "id": "E-05",
+      "area": "Permissions",
+      "title": "Employees reaching a function or branch without permission",
+      "expected": "Every attempt is refused with 403 and changes nothing",
+      "actual": "cashier creates an item → 403 forbidden; cashier approves a PO → 403 forbidden; cashier reads the trial balance → 403 forbidden; cashier reads the income statement → 403 forbidden; cashier opens a shift in the other branch → 403 forbidden; cashier enters a supplier bill → 403 forbidden; branch A manager receives the branch B order → 403 forbidden; branch A manager confirms the branch B sales order → 403 forbidden; branch A manager moves stock out of branch B → 403 forbidden; accountant creates a quote → 403 forbidden",
+      "status": "PASS"
+    },
+    {
+      "kind": "bug",
+      "decision": "Stock and cashier lists are filtered by branch; sales and purchase lists are not. Confirm that branch staff should see only their branch (the access code says lists are filtered).",
+      "tables": [
+        "sales_orders",
+        "purchase_orders",
+        "vendor_bills"
+      ],
+      "files": [
+        "src/modules/sales/service.ts (listSalesOrders)",
+        "src/modules/purchasing/service.ts (listPurchaseOrders, listBills)"
+      ],
+      "evidence": {
+        "mgrSeesB": false,
+        "cashierSeesB": false,
+        "mgrSeesBSo": true,
+        "mgrSeesBPo": true
+      },
+      "id": "E-05b",
+      "area": "Permissions",
+      "title": "Branch A manager's lists: stock and sales orders of branch B",
+      "expected": "A branch manager sees only their own branch",
+      "actual": "Stock list shows branch B: no. Cashier registers list shows branch B: no. Sales order list shows branch B's order SO-2026-000003: YES. Purchase order list shows branch B's order PO-2026-000006: YES (supplier bills use the same unfiltered query). Acting on them is refused (E-05); only reading leaks.",
+      "status": "FAIL"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "permission_exceptions"
+      ],
+      "files": [
+        "src/modules/orgs/exceptions.ts",
+        "src/server/kernel/access.ts"
+      ],
+      "evidence": null,
+      "id": "E-05c",
+      "area": "Permissions",
+      "title": "Role allows, exception denies, at branch level (acceptance AT-03)",
+      "expected": "Refused",
+      "actual": "sell → 403 forbidden",
+      "status": "PASS"
+    },
+    {
+      "kind": "decision",
+      "decision": "Who may change a price or give a discount at the cashier, and up to how much? Should an order need a second person above an amount? Product decisions, not decided.",
+      "tables": [
+        "pos_sale_lines",
+        "purchase_orders"
+      ],
+      "files": [
+        "src/modules/pos/service.ts",
+        "src/modules/purchasing/service.ts"
+      ],
+      "evidence": null,
+      "id": "E-05d",
+      "area": "Permissions",
+      "title": "Sensitive actions: approving one's own order; cashier changing the price",
+      "expected": "Company policy decides (AT-30): independent approval above a limit; a cashier price change needs a permission or a manager",
+      "actual": "Owner approves own PO → ok. Cashier sells an 85 EGP bulb at 0.01 EGP → ok. The service accepts any unit price from anyone with pos.sell (the screen does not offer it, the API does).",
+      "status": "FAIL"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "(all company tables, row level security)"
+      ],
+      "files": [
+        "db/migrations/*.sql (RLS)",
+        "src/server/kernel/db.ts"
+      ],
+      "evidence": {
+        "other owner enters our company": "403 not_member",
+        "our manager enters the other company": "403 not_member",
+        "other company sells our item by id": "404 not_found",
+        "other company quotes our customer": "404 not_found",
+        "other company pays our supplier bill": "404 not_found",
+        "other company reads our invoice payment": "404 not_found"
+      },
+      "id": "E-06",
+      "area": "Tenant isolation",
+      "title": "Another company tries to reach our data (and the reverse)",
+      "expected": "Not a member → 403; our ids look like they do not exist → 404; the other company sees 0 of our rows",
+      "actual": "other owner enters our company → 403 not_member; our manager enters the other company → 403 not_member; other company sells our item by id → 404 not_found; other company quotes our customer → 404 not_found; other company pays our supplier bill → 404 not_found; other company reads our invoice payment → 404 not_found; rows of ours visible there: 0",
+      "status": "PASS"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "stock_levels",
+        "pos_sale_lines"
+      ],
+      "files": [
+        "src/modules/inventory/service.ts"
+      ],
+      "evidence": {
+        "avgBefore": {
+          "لمبة LED 9 وات": {
+            "qty": 95,
+            "reserved": 0,
+            "value": 266000
+          }
+        },
+        "avgAfter": {
+          "لمبة LED 9 وات": {
+            "qty": 145,
+            "reserved": 0,
+            "value": 426000
+          }
+        },
+        "afterSale": {
+          "id": "951f23d6-79fc-4dc4-aab8-a43c76445f42",
+          "number": "POS-2026-000008",
+          "subtotal": 45000,
+          "discount": 0,
+          "tax": 6300,
+          "total": 51300,
+          "cost": 29379
+        }
+      },
+      "id": "E-07a",
+      "area": "Inventory",
+      "title": "Cost changes: a second receipt at a higher cost (acceptance AT-08)",
+      "expected": "Weighted average cost is recomputed; the next sale uses it; earlier sales keep their cost",
+      "actual": "Stock 95 @ value 2660 + 50 @ 32 → 145 @ 4260; next 10 cost 293.79 (expected 293.79); old line {\"unit_price\":\"4500\",\"cost\":\"8400\"} → {\"unit_price\":\"4500\",\"cost\":\"8400\"}",
+      "status": "PASS"
+    },
+    {
+      "kind": "missing",
+      "decision": "Who may change prices, and whether price history is kept: product decision.",
+      "tables": [],
+      "files": [
+        "src/modules/inventory/service.ts",
+        "src/app/app/erp/items/page.tsx"
+      ],
+      "evidence": null,
+      "id": "E-07b",
+      "area": "Products",
+      "title": "Changing an item's sale price after earlier sales",
+      "expected": "The shop can change the price; earlier sales and invoices keep the old price",
+      "actual": "No function or screen changes an item's sale price (no UPDATE of items anywhere in src/). Earlier lines keep their own price (they store unit_price), which is right, but the price itself cannot be changed: a new price needs a new item.",
+      "status": "NOT IMPLEMENTED"
+    },
+    {
+      "kind": "bug",
+      "decision": "Should supplier invoice numbers be compared ignoring letter case and spaces? Likely yes, but it is a rule to confirm.",
+      "tables": [
+        "vendor_bills"
+      ],
+      "files": [
+        "src/modules/purchasing/service.ts"
+      ],
+      "evidence": {
+        "dupSame": "409 duplicate_bill",
+        "dupRace": [
+          "ok",
+          "409 duplicate"
+        ],
+        "dupSpaced": "ok",
+        "dupBills": 2
+      },
+      "id": "E-08",
+      "area": "Purchasing",
+      "title": "A duplicate supplier bill (same number again, two at once, different letter case)",
+      "expected": "The same supplier invoice number is refused, also when two people enter it at the same moment and when typed in small letters",
+      "actual": "Same number on another order → 409 duplicate_bill; two at once → ok | 409 duplicate; same number in small letters → ok; bills now with that number: 2",
+      "status": "FAIL"
+    },
+    {
+      "kind": null,
+      "decision": "VAT is rounded per line (half up). Whether the Egyptian e-invoice rules want per line or per invoice rounding is for the accountant.",
+      "tables": [
+        "pos_sales",
+        "journal_entries"
+      ],
+      "files": [
+        "src/modules/pos/service.ts",
+        "src/server/kernel/money.ts"
+      ],
+      "evidence": {
+        "bad": {
+          "discount larger than the line": "400 invalid",
+          "quantity 0": "zod: lines.0.qty Too small: expected number to be >0",
+          "quantity -1": "zod: lines.0.qty Too small: expected number to be >0",
+          "negative price": "zod: lines.0.unitPrice Too small: expected number to be >=0",
+          "negative discount": "zod: lines.0.discount Too small: expected number to be >=0",
+          "PO quantity 0": "zod: lines.0.qty Too small: expected number to be >0",
+          "negative opening cash": "400 invalid",
+          "payment above what is due": "400 invalid"
+        },
+        "fullDiscount": {
+          "id": "344fc4af-68db-4373-baea-110c458b9569",
+          "number": "POS-2026-000009",
+          "subtotal": 4500,
+          "discount": 4500,
+          "tax": 0,
+          "total": 0,
+          "cost": 2938
+        },
+        "fullDiscountEntry": [
+          {
+            "source": "pos_sale",
+            "memo": "كاشير POS-2026-000009",
+            "status": "posted",
+            "lines": [
+              "Dr 5102 29.38",
+              "Cr 1301 29.38"
+            ],
+            "dr": 2938,
+            "cr": 2938
+          }
+        ],
+        "oddPrice": {
+          "id": "7da86372-0839-4aa7-b9a2-9f40afce092e",
+          "number": "POS-2026-000010",
+          "subtotal": 21,
+          "discount": 0,
+          "tax": 3,
+          "total": 24,
+          "cost": 3450
+        }
+      },
+      "id": "E-09",
+      "area": "Validation",
+      "title": "Discounts, tax, zero quantity and negative values",
+      "expected": "Bad values refused; a 100% discount gives total 0 but still posts the cost; VAT on the discounted amount, rounded to the piaster",
+      "actual": "discount larger than the line → 400 invalid; quantity 0 → zod: lines.0.qty Too small: expected number to be >0; quantity -1 → zod: lines.0.qty Too small: expected number to be >0; negative price → zod: lines.0.unitPrice Too small: expected number to be >=0; negative discount → zod: lines.0.discount Too small: expected number to be >=0; PO quantity 0 → zod: lines.0.qty Too small: expected number to be >0; negative opening cash → 400 invalid; payment above what is due → 400 invalid; 100% discount → total 0, entry [[\"Dr 5102 29.38\",\"Cr 1301 29.38\"]]; 3 × 0.07 EGP → VAT 3 piasters (14% of 21 = 2.94 → 3)",
+      "status": "PASS"
+    },
+    {
+      "kind": "missing",
+      "decision": "Which units allow fractions and how many decimals (meters 2, kilos 3?) is a product decision; it changes the database columns.",
+      "tables": [
+        "stock_levels",
+        "stock_moves",
+        "*_lines.qty"
+      ],
+      "files": [
+        "src/modules/inventory/service.ts",
+        "src/modules/pos/service.ts",
+        "src/app/app/erp/advanced-actions.ts"
+      ],
+      "evidence": {
+        "sell 2.5 m of cable": "zod: lines.0.qty Invalid input: expected int, received number",
+        "order 2.5 m from a supplier": "zod: lines.0.qty Invalid input: expected int, received number",
+        "quote 2.5 m": "zod: lines.0.qty Invalid input: expected int, received number"
+      },
+      "id": "E-10",
+      "area": "Inventory",
+      "title": "A fractional quantity: 2.5 m of cable",
+      "expected": "Sell 2.5 m; stock and cost in fractions",
+      "actual": "sell 2.5 m of cable → zod: lines.0.qty Invalid input: expected int, received number; order 2.5 m from a supplier → zod: lines.0.qty Invalid input: expected int, received number; quote 2.5 m → zod: lines.0.qty Invalid input: expected int, received number. Quantities are whole numbers everywhere (schema int, stock_levels.qty integer). Work-around today: sell cable by 10 cm or by the meter. The cashier form would round 2.5 to 3 if a browser let it through (Math.round in advanced-actions.ts), and turns 0 into 1.",
+      "status": "NOT IMPLEMENTED"
+    },
+    {
+      "kind": "missing",
+      "decision": "Return policy (time limit, cash refund or credit, who approves, cost at which the item comes back) needs Nour and the accountant before building.",
+      "tables": [],
+      "files": [
+        "src/modules/pos/service.ts",
+        "src/modules/sales/service.ts",
+        "src/modules/billing/service.ts",
+        "src/modules/purchasing/service.ts"
+      ],
+      "evidence": {
+        "cancel a delivered order": "409 bad_transition",
+        "cancel an order that received goods": "409 bad_transition"
+      },
+      "id": "E-11",
+      "area": "Sales",
+      "title": "A return after a sale, with the financial correction document",
+      "expected": "Return goods to stock at their cost, reverse revenue and VAT with a credit note, refund or reduce the receivable",
+      "actual": "cancel a delivered order → 409 bad_transition; cancel an order that received goods → 409 bad_transition. There is no return, credit note, refund or cashier void anywhere (POS, sales orders, invoices, purchasing). The only way today is a manual journal entry plus a stock count, which does not make a customer document. Acceptance AT-16 (partial refund) cannot run.",
+      "status": "NOT IMPLEMENTED"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "purchase_orders",
+        "sales_orders",
+        "invoices",
+        "payments",
+        "pos_sessions"
+      ],
+      "files": [
+        "src/modules/purchasing/service.ts",
+        "src/modules/sales/service.ts",
+        "src/modules/billing/service.ts",
+        "src/modules/pos/service.ts"
+      ],
+      "evidence": {
+        "receive on a cancelled PO": "409 bad_transition",
+        "approve a cancelled PO": "409 bad_transition",
+        "cancel it again": "409 bad_transition",
+        "confirm a cancelled sales order": "409 bad_transition",
+        "deliver the order twice": "409 bad_transition",
+        "invoice the order twice": "409 bad_transition",
+        "close the closed shift again": "409 session_closed",
+        "sell on the closed shift": "409 session_closed",
+        "receive again on a fully received PO": "409 bad_transition"
+      },
+      "id": "E-12",
+      "area": "Integrity",
+      "title": "Cancelling an operation and trying to repeat it",
+      "expected": "Every repeat is refused with a clear reason; a repeated payment with the same key is not recorded twice",
+      "actual": "receive on a cancelled PO → 409 bad_transition; approve a cancelled PO → 409 bad_transition; cancel it again → 409 bad_transition; confirm a cancelled sales order → 409 bad_transition; deliver the order twice → 409 bad_transition; invoice the order twice → 409 bad_transition; close the closed shift again → 409 session_closed; sell on the closed shift → 409 session_closed; receive again on a fully received PO → 409 bad_transition; payment repeated with its key → same payment: true, payments on the invoice: 1",
+      "status": "PASS"
+    },
+    {
+      "kind": null,
+      "decision": null,
+      "tables": [
+        "journal_lines",
+        "stock_levels",
+        "stock_moves"
+      ],
+      "files": [
+        "src/modules/ledger/service.ts",
+        "src/modules/inventory/service.ts"
+      ],
+      "evidence": {
+        "label": "after all edge cases",
+        "unbalancedEntries": 0,
+        "trialBalance": {
+          "debit": 159035.72,
+          "credit": 159035.72
+        },
+        "stockLevelsNotMatchingMoves": 0,
+        "negativeOrOverReserved": 0,
+        "inventoryAccount1301": 25334.33,
+        "inventoryValueFromStock": 25334.33
+      },
+      "id": "E-15",
+      "area": "Integrity",
+      "title": "Books and stock still consistent after all edge cases",
+      "expected": "All entries balanced; trial balance equal; stock levels = sum of stock moves; nothing negative; inventory account = stock value",
+      "actual": "{\"label\":\"after all edge cases\",\"unbalancedEntries\":0,\"trialBalance\":{\"debit\":159035.72,\"credit\":159035.72},\"stockLevelsNotMatchingMoves\":0,\"negativeOrOverReserved\":0,\"inventoryAccount1301\":25334.33,\"inventoryValueFromStock\":25334.33}",
+      "status": "PASS"
+    },
+    {
+      "kind": "decision",
+      "decision": "Should LAFTA refuse, warn, or allow (overdraft) a payment above the bank/cash balance? Not decided.",
+      "tables": [
+        "supplier_payments",
+        "journal_lines"
+      ],
+      "files": [
+        "src/modules/purchasing/service.ts"
+      ],
+      "evidence": null,
+      "id": "E-16",
+      "area": "Accounting",
+      "title": "Paying a supplier more than the bank (or drawer) holds",
+      "expected": "Company policy: warn or refuse when a payment takes the bank or cash account below zero",
+      "actual": "Bank before 53706.8; payment of 136800 → ok; bank after -83093.2. Nothing checks the balance of the paying account.",
+      "status": "FAIL"
+    },
+    {
+      "kind": null,
+      "decision": "With no reversal/credit-note flow, a mistake found after closing can only be fixed by a manual entry in an open period.",
+      "tables": [
+        "accounting_periods",
+        "journal_entries"
+      ],
+      "files": [
+        "db/migrations/0002_booking_billing_ledger.sql"
+      ],
+      "evidence": {
+        "cashier sale in the closed month": "409 rejected",
+        "approve a manual entry dated in it (draft allowed, posting must fail)": "409 rejected",
+        "edit a posted entry": "409 rejected"
+      },
+      "id": "E-13",
+      "area": "Accounting",
+      "title": "A closed accounting period (acceptance AT-10)",
+      "expected": "Postings dated in the closed period are refused and nothing changes; posted entries cannot be edited",
+      "actual": "cashier sale in the closed month → 409 rejected; approve a manual entry dated in it (draft allowed, posting must fail) → 409 rejected; edit a posted entry → 409 rejected",
+      "status": "PASS"
+    }
+  ]
+}
