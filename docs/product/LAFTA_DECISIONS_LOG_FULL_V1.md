@@ -1,4 +1,5 @@
 > **CURRENT APPROVAL UPDATE — 2026-11-09:** D-COST-001 is **CONFIRMED**, in addition to the previously confirmed D-ORG-001..053. D-ORG-054 remains OPEN. Historical headings below saying "zero new approvals" refer to the 2026-11-07 snapshot only. See the D-COST-001 entry at the end of this file and `LAFTA_ZERO_ADDITIONAL_COST_POLICY.md`.
+> **APPROVAL UPDATE — 2026-11-09 (later):** D-COST-003 (OCR quota renewal on the 1st of each calendar month, no carry-over) is **CONFIRMED**. Quota amounts are NOT approved. All earlier decisions unchanged; see the entry at the end of this file.
 > **APPROVAL UPDATE — 2026-11-09 (later):** D-COST-002 (OCR quota accounting policy) is **CONFIRMED** under D-COST-001. All earlier decisions stay unchanged. See the D-COST-002 entry at the end of this file.
 
 # LAFTA — Decisions Log
@@ -945,3 +946,41 @@
 
 - Implemented in `src/modules/ai/documents.ts`, `src/modules/plans/service.ts` and migration `0015_ocr_quota_accounting.sql`; tests in `tests/ocr-quota-accounting.test.ts` (rules 1–5) and `tests/zero-cost-reading.test.ts`. Evidence: `docs/reports/2026-11-09/LAFTA_OCR_QUOTA_D-COST-002_TEST_EVIDENCE.md`.
 - Same bytes in a branch the person cannot open: the local engine reads again for them (no result is shared across branches), and the reading is not charged because the company already used a unit for those bytes.
+
+---
+
+## D-COST-003 — OCR quota renewal and no carryover (2026-11-09)
+
+**Date:** 2026-11-09
+**Status:** CONFIRMED — explicitly approved by founder
+**Related:** D-COST-001 (zero additional development cost), D-COST-002 (OCR quota counting)
+**Source:** Founder's explicit approval: «أوافق على قرار تجديد حصة OCR في LAFTA: التجديد أول كل شهر ميلادي، وعدم ترحيل الحصة غير المستخدمة. سجّل القرار كـ CONFIRMED، لكن لا تعتمد أرقام الحصص الحالية.»
+
+### Approved business rules
+1. The organization's OCR monthly allowance renews at the **start of each calendar month** (the 1st), not on its individual subscription anniversary.
+2. **Unused units expire** when the next calendar month starts; they are **not carried forward**.
+3. Quota remains **per organization** under D-COST-002; failed engine executions and duplicates are governed by that decision and do not newly consume an allowance.
+4. This decision **does not approve** any specific package allocation. The existing `30 / 50 / 300 / 2000` values are **provisional** and must remain labeled as such.
+
+### Rationale
+- A single consistent monthly accounting period is simpler to explain, display and reconcile across multiple businesses and their employees.
+- No carryover avoids accumulating liability/complex balance calculations while LAFTA is in its early phase.
+
+### Implementation clarifications NOT YET APPROVED (OPEN QUESTIONS)
+- Which timezone defines the calendar boundary across organizations (e.g., local organization timezone vs a common platform timezone).
+- Handling an OCR operation/reservation started just before midnight on the last day of a month and completed in the next month; precise month attribution and concurrency behavior.
+- Package unit counts, daily caps, refund when user deletes a document, and completed-but-unusable reading remain open.
+- Any production change must first compare against current code and test behavior; do not infer deployment or tests from this decision file.
+
+### Minimal acceptance scenarios
+- Usage on November 30 does not reduce December's allowance after December 1 boundary.
+- November's unused units do not increase December's allowance.
+- Two organizations are governed by the same defined *calendar-month rule*, subject to the still-open timezone interpretation.
+- No double charge or leaked branch/tenant data across month boundary; D-COST-002 remains intact.
+- UI displays the current accounting period, consumption and remaining units without implying provisional tier counts are founder-approved.
+
+### Implementation status (code)
+
+- Before: the month line was `date_trunc('month', now())` in the database server's time zone (UTC on the test server, unspecified in production); no carry-over already; the screen showed no period.
+- Now (`src/modules/plans/service.ts`, `usage()`): units are counted from the 1st 00:00 to the next 1st 00:00 in the company's own time zone, or in `LAFTA_OCR_PERIOD_TIMEZONE` for every company when it is set (the time zone choice is still OPEN, so it is a setting). A reading belongs to the month its reservation started. The plan screen shows the period, units used and units left, and labels the amount as provisional.
+- Tests: `tests/ocr-quota-renewal.test.ts`. Evidence: `docs/reports/2026-11-09/LAFTA_OCR_RENEWAL_D-COST-003_TEST_EVIDENCE.md`.
