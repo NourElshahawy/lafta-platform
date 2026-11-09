@@ -79,7 +79,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </table>
       <p className="muted small">{d.bs.totalAssets === d.bs.totalLiabilitiesAndEquity ? "الميزانية متوازنة." : "الميزانية مش متوازنة، راجع المحاسب."}</p>
 
-      <h2>ليك عند العملاء</h2>
+      <h2 id="receivables">ليك عند العملاء</h2>
       <Ageing rows={d.ar} empty="مفيش فلوس متأخرة عند العملاء." />
       <h2>عليك للموردين</h2>
       <Ageing rows={d.ap} empty="مفيش فلوس عليك للموردين." />

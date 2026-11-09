@@ -28,7 +28,7 @@ export interface SystemInfo {
   links: { labelAr: string; href: string; permission: Permission | readonly Permission[] | null }[];
 }
 
-export const MATURITY_AR: Record<Maturity, string> = { working: "شغال", partial: "أول مسار متاح" };
+export const MATURITY_AR: Record<Maturity, string> = { working: "شغال", partial: "نسخة أولى، فيها أجزاء ناقصة" };
 
 export const SYSTEMS: readonly SystemInfo[] = [
   {
@@ -96,7 +96,7 @@ export const SYSTEMS: readonly SystemInfo[] = [
     gapsAr: ["الدفع بالكارت مش متاح (خدمة مدفوعة، محتاجة موافقة)", "مرتجعات المتجر بعد التوصيل مش مربوطة"],
     links: [
       { labelAr: "الطلبات", href: "/app/store", permission: "store.view" },
-      { labelAr: "المنتجات", href: "/app/store/products", permission: "store.view" },
+      { labelAr: "منتجات المتجر", href: "/app/store/products", permission: "store.view" },
       { labelAr: "إعدادات المتجر", href: "/app/store/settings", permission: "store.manage" },
     ],
   },

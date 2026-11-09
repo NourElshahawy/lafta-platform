@@ -4,7 +4,7 @@
 
 ## Where the decisions live
 
-- `docs/product/LAFTA_DECISIONS_LOG_FULL_V1.md` and `LAFTA_DECISIONS_LOG.md`: every confirmed decision (D-ORG-001 to D-ORG-053, D-COST-001, D-COST-002, D-COST-003). D-ORG-054 is still OPEN.
+- `docs/product/LAFTA_DECISIONS_LOG_FULL_V1.md` and `LAFTA_DECISIONS_LOG.md`: every confirmed decision (D-ORG-001 to D-ORG-053, D-COST-001, D-COST-002, D-COST-003, D-UX-ADAPT-001). D-ORG-054 is still OPEN.
 - `docs/product/LAFTA_OPEN_QUESTIONS.md`: what is not decided. Do not turn an open question into code as if it were decided; keep it configurable and say so.
 - `docs/product/LAFTA_ZERO_ADDITIONAL_COST_POLICY.md` and `docs/architecture/LAFTA_ARCHITECTURE_COST_GUARDRAILS.md`: the cost rule in detail.
 - `docs/product/LAFTA_PROJECT_CONTEXT*.md` and `LAFTA_FEATURE_REGISTRY_PROPOSED.md`: context; proposed items there are not approved.

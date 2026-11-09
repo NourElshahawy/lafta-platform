@@ -42,19 +42,20 @@ export function navSystems(access: Access): NavSystem[] {
   return SYSTEMS.map((s) => ({ system: s, state: workspaceState(s, access), entry: entryHref(s, access), links: visibleLinks(s, access).map(({ labelAr, href }) => ({ labelAr, href })) }));
 }
 
-export interface QuickAction { labelAr: string; href: string; permission: Permission }
+/** `system` is the product the action belongs to (for ordering by activity), null for company-wide ones. */
+export interface QuickAction { labelAr: string; href: string; permission: Permission; system: string | null }
 
 const QUICK: QuickAction[] = [
-  { labelAr: "بيع على الكاشير", href: "/app/erp/pos", permission: "pos.sell" },
-  { labelAr: "حجز جديد", href: "/app/bookings#new", permission: "booking.manage" },
-  { labelAr: "عميل محتمل جديد", href: "/app/crm#new-lead", permission: "crm.manage" },
-  { labelAr: "أمر شراء", href: "/app/erp/purchases#new", permission: "purchase.manage" },
-  { labelAr: "عرض سعر لعميل", href: "/app/erp/sales#new", permission: "sales.manage" },
-  { labelAr: "مهمة جديدة", href: "/app/ops#new", permission: "ops.manage" },
-  { labelAr: "سجّل حادثة", href: "/app/ops/incidents#new", permission: "ops.work" },
-  { labelAr: "ارفع فاتورة مصروف", href: "/app/analytics/documents", permission: "expense.record" },
-  { labelAr: "قيد يدوي", href: "/app/erp/treasury", permission: "journal.create" },
-  { labelAr: "ضيف حد للفريق", href: "/app/settings/team#invite", permission: "members.manage" },
+  { labelAr: "بيع على الكاشير", href: "/app/erp/pos", permission: "pos.sell", system: "erp" },
+  { labelAr: "حجز جديد", href: "/app/bookings#new", permission: "booking.manage", system: "booking" },
+  { labelAr: "عميل محتمل جديد", href: "/app/crm#new-lead", permission: "crm.manage", system: "crm" },
+  { labelAr: "أمر شراء", href: "/app/erp/purchases#new", permission: "purchase.manage", system: "erp" },
+  { labelAr: "عرض سعر لعميل", href: "/app/erp/sales#new", permission: "sales.manage", system: "erp" },
+  { labelAr: "مهمة جديدة", href: "/app/ops#new", permission: "ops.manage", system: "operations" },
+  { labelAr: "سجّل حادثة", href: "/app/ops/incidents#new", permission: "ops.work", system: "operations" },
+  { labelAr: "ارفع فاتورة مصروف", href: "/app/analytics/documents", permission: "expense.record", system: "ai" },
+  { labelAr: "قيد يدوي", href: "/app/erp/treasury", permission: "journal.create", system: "erp" },
+  { labelAr: "ضيف حد للفريق", href: "/app/settings/team#invite", permission: "members.manage", system: null },
 ];
 
 /** Quick actions this member may do, limited to products the company uses. */
