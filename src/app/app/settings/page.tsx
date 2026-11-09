@@ -19,9 +19,13 @@ export default async function SettingsPage() {
           <strong>بيانات الشركة</strong>
           <span className="muted small">النشاط الأساسي والأنشطة التانية، والفروع، وشركاتك التانية.</span>
         </Link>
+        <Link href="/app/settings/team" className="card system">
+          <strong>الفريق والصلاحيات</strong>
+          <span className="muted small">الناس اللي شغالين معاك وأدوارهم، والسماح أو المنع لحد معيّن.</span>
+        </Link>
         <Link href="/app/setup" className="card system">
-          <strong>الخدمات والعملاء والفريق</strong>
-          <span className="muted small">الخدمات ومقدّمو الخدمة والفروع والناس اللي شغالين معاك.</span>
+          <strong>الخدمات والعملاء</strong>
+          <span className="muted small">الخدمات ومقدّمو الخدمة والعملاء.</span>
         </Link>
         {d.integrations && (
           <Link href="/app/settings/integrations" className="card system">
