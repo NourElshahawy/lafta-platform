@@ -76,6 +76,14 @@ A module talks to another module through its exported functions, never by readin
 - Every answer carries `X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`, `nosniff`, `Referrer-Policy: same-origin` (portal, order and recovery links carry secrets in the path) and a closed `Permissions-Policy`.
 - The scheduled job (`/api/cron/run`) also deletes finished rate-limit windows and ended sessions.
 
+### Accounts: password, recovery, invitations
+
+- **Change password** (Settings → حسابي): needs the current password (5 wrong tries per 15 minutes, then 429). Every other session ends; this one stays. A notice mail is written.
+- **Recovery** (`/forgot` → `/reset/<token>`): the answer is the same whether the email has an account or not, and also when the limit (3 per email, 10 per address per hour) is reached. The link works once, for 30 minutes; a newer link cancels the older one; two uses at the same moment cannot both pass. Setting the new password ends every session of the account.
+- **Invitations** (Settings → الفريق): a person without a LAFTA account becomes "invited" and gets a link (7 days, once) to choose a password; accepting activates the membership and signs in. "رابط جديد" cancels the old link; "الغي الدعوة" cancels it. Someone who already has a LAFTA account is added directly, as before (whether they should accept first is an open question).
+- Links hold 32 random bytes; only their sha256 is stored. Links are built from `LAFTA_APP_URL`, never from the request's Host header (production without it builds no links).
+- **Mail (D-COST-001):** no real mail service is used. `LAFTA_MAIL_DRIVER=file` (default outside production) writes each message as a `.eml` file in `LAFTA_MAIL_DIR` (default `.lafta-mail/`, git-ignored); `off` (default in production) only records it as held. `smtp` is a placeholder that needs `email` in `LAFTA_PAID_SERVICES` and is not built. `mail_outbox` records recipient, kind and outcome, never the message (which holds the link). While mail does not leave the server, the team page shows the invitation link once (2 minutes) so the inviter can pass it on by hand.
+
 ### Tenant isolation
 
 - The app connects as `lafta_app`: not a superuser, no `BYPASSRLS`, owns no tables.

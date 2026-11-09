@@ -11,6 +11,9 @@ import type { User } from "@/modules/identity/service";
 /** Cookie holding the organization the person chose to work in. It is only a choice: membership is checked on every request. */
 export const ORG_COOKIE = "lafta_org";
 
+/** Cookie that carries a fresh invitation link to the team page once (2 minutes, that page only). */
+export const INVITE_LINK_COOKIE = "lafta_invite_link";
+
 /**
  * The signed-in user, the organization they are working in, and all their
  * organizations. The organization is the one they chose (cookie) when they
@@ -115,6 +118,8 @@ export function errorMessage(e: unknown): string {
       case "last_admin": return "لازم يفضل في الشركة شخص واحد على الأقل بيدير الصلاحيات.";
       case "too_many_uploads": return "اترفع ملفات كتير النهارده. جرّب بكرة.";
       case "forbidden": return "مالكش صلاحية تعمل ده.";
+      case "not_invited": return "الشخص ده مش مستني دعوة (حسابه شغال بالفعل).";
+      case "invalid_link": return "الرابط ده مش شغال (اتستخدم أو مدته خلصت أو اتلغى).";
       case "rate_limited": return "محاولات كتير في وقت قصير. استنى شوية وجرّب تاني.";
       case "already_invoiced": return "الحجز ده عليه فاتورة بالفعل.";
       case "already_paid": return "الفاتورة دي اتدفعت بالكامل.";

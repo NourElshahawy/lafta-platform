@@ -10,6 +10,7 @@ export function SettingsNav() {
       <Link href="/app/settings/integrations">الربط مع خدمات تانية</Link>
       <Link href="/app/settings/plan">باقة لفتة</Link>
       <Link href="/app/notifications">الإشعارات</Link>
+      <Link href="/app/settings/account">حسابي وكلمة السر</Link>
     </nav>
   );
 }
