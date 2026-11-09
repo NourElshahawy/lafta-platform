@@ -1,10 +1,5 @@
-import Link from "next/link";
 
+/** The workspace tabs (shell/workspace.tsx) replaced this list; kept so pages need no change. */
 export function AnalyticsNav() {
-  return (
-    <nav className="subnav" aria-label="AI والتحليلات">
-      <Link href="/app/analytics">التحليلات</Link>
-      <Link href="/app/analytics/documents">قراءة الفواتير والمصروفات</Link>
-    </nav>
-  );
+  return null;
 }

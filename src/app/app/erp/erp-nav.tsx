@@ -1,22 +1,7 @@
-import Link from "next/link";
 
+/** The workspace tabs (shell/workspace.tsx) replaced this list; kept so pages need no change. */
 export function ErpNav() {
-  return (
-    <nav className="subnav" aria-label="ERP">
-      <Link href="/app/erp">نظرة عامة</Link>
-      <Link href="/app/erp/items">الأصناف</Link>
-      <Link href="/app/erp/stock">المخزون</Link>
-      <Link href="/app/erp/purchases">المشتريات</Link>
-      <Link href="/app/erp/sales">المبيعات</Link>
-      <Link href="/app/erp/pos">الكاشير</Link>
-      <Link href="/app/erp/returns">المرتجعات</Link>
-      <Link href="/app/erp/manufacturing">التصنيع</Link>
-      <Link href="/app/erp/payroll">المرتبات</Link>
-      <Link href="/app/erp/assets">الأصول</Link>
-      <Link href="/app/erp/treasury">الخزنة والبنك</Link>
-      <Link href="/app/erp/reports">التقارير المالية</Link>
-    </nav>
-  );
+  return null;
 }
 
 export const PO_STATUS_AR: Record<string, string> = {

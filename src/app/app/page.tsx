@@ -1,8 +1,13 @@
+// The company dashboard (D-UX-001): one view of the company and its products,
+// shaped by what the member may see. Owners and managers get the numbers for
+// the branches they may see (or the one branch they chose); someone without
+// company numbers (a cashier) gets their work for today instead.
 import Link from "next/link";
 import { after } from "next/server";
 import { runOrgJobs } from "@/modules/notifications/outbox";
 import { withOrg } from "@/server/kernel/db";
 import { can } from "@/server/kernel/access";
+import { logError } from "@/server/kernel/errors";
 import { todaySummary } from "@/modules/dashboard/service";
 import { attentionItems, branchComparison } from "@/modules/dashboard/overview";
 import { crmSummary } from "@/modules/crm/service";
@@ -12,136 +17,153 @@ import { storeSummary } from "@/modules/store/service";
 import { siteSummary } from "@/modules/website/service";
 import { marketSummary } from "@/modules/marketplace/service";
 import { analyticsReport } from "@/modules/analytics/service";
-import { SYSTEMS } from "@/modules/products/registry";
+import { MATURITY_AR } from "@/modules/products/registry";
 import { clock, count, money, requireSession } from "./lib";
-import { logError } from "@/server/kernel/errors";
+import { Flash } from "./flash";
+import { chosenBranch, navSystems, quickActions, visibleBranches } from "./shell/context";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const flash = await searchParams;
   const { user, org } = await requireSession();
   const data = await withOrg(user.id, org.id, async (tx, ctx) => {
+    const has = (p: Parameters<typeof can>[1]) => ctx.access.grants.has(p);
+    const vb = await visibleBranches(tx, ctx.access);
+    const branch = await chosenBranch(vb.branches);
     const setup = await tx.query<{ services: number; providers: number }>(
       "SELECT (SELECT count(*)::int FROM services) AS services, (SELECT count(*)::int FROM providers) AS providers",
     );
     return {
-      summary: can(ctx.access, "dashboard.view") ? await todaySummary(tx, ctx) : null,
-      ready: setup.rows[0]!.services > 0 && setup.rows[0]!.providers > 0,
+      branch,
+      summary: has("dashboard.view") ? await todaySummary(tx, ctx, new Date(), { branchId: branch?.id ?? null }) : null,
+      bookingReady: setup.rows[0]!.services > 0 && setup.rows[0]!.providers > 0,
       alerts: await attentionItems(tx, ctx),
       branches: await branchComparison(tx, ctx),
-      crm: ctx.access.grants.has("crm.view") ? await crmSummary(tx, ctx) : null,
-      stock: ctx.access.grants.has("inventory.view")
-        ? { value: await inventoryValue(tx, ctx), low: (await reorderAlerts(tx, ctx)).length }
-        : null,
-      ops: ctx.access.grants.has("ops.view") ? await opsSummary(tx, ctx) : null,
-      store: ctx.access.grants.has("store.view") ? await storeSummary(tx, ctx) : null,
-      site: ctx.access.grants.has("site.view") ? await siteSummary(tx, ctx) : null,
-      market: ctx.access.grants.has("market.manage") ? await marketSummary(tx, ctx) : null,
-      month: ctx.access.grants.has("reports.view") ? (await analyticsReport(tx, ctx, 2)).thisMonth : null,
-      allowed: new Set(SYSTEMS.filter((s) => !s.permission || ctx.access.grants.has(s.permission)).map((s) => s.key)),
+      crm: has("crm.view") ? await crmSummary(tx, ctx) : null,
+      stock: has("inventory.view") ? { value: await inventoryValue(tx, ctx), low: (await reorderAlerts(tx, ctx)).length } : null,
+      ops: has("ops.view") ? await opsSummary(tx, ctx) : null,
+      store: has("store.view") ? await storeSummary(tx, ctx) : null,
+      site: has("site.view") ? await siteSummary(tx, ctx) : null,
+      market: has("market.manage") ? await marketSummary(tx, ctx) : null,
+      month: has("reports.view") ? (await analyticsReport(tx, ctx, 2)).thisMonth : null,
+      systems: navSystems(ctx.access),
+      quick: quickActions(ctx.access),
+      manageOrg: has("org.manage"),
+      bookingOn: has("booking.manage") && has("catalog.manage"),
     };
   });
   // Background work (reminders to customers) also runs when someone opens the
   // dashboard, after the page is sent, in case the scheduled job is not set up.
   after(() => runOrgJobs(org.id, fetch, { onlyIfDue: true }).catch((e) => logError("background jobs failed", e)));
-  const { summary, ready, alerts, branches, crm, stock, ops, store, site, market, month, allowed } = data;
+  const { summary, alerts, branches, crm, stock, ops, store, site, market, month } = data;
 
+  // "none" reads better than a lone Arabic zero (٠), which looks like a dot.
+  const n = (x: number, one: string, none: string) => (x > 0 ? `${count(x)} ${one}` : none);
   const kpi: Record<string, string | null> = {
-    booking: summary ? `${count(summary.bookings)} حجز النهاردة · ${money(summary.revenue)} إيراد` : null,
-    crm: crm ? `${count(crm.openLeads)} عميل محتمل · فرص مفتوحة ${money(crm.pipelineValue)}` : null,
+    booking: summary ? n(summary.bookings, "حجز النهاردة", "مفيش حجوزات النهاردة") : null,
+    crm: crm ? `${n(crm.openLeads, "عميل محتمل مفتوح", "مفيش عملاء محتملين مفتوحين")}${crm.pipelineValue ? ` · فرص بـ ${money(crm.pipelineValue)}` : ""}` : null,
     erp: stock ? `مخزون بـ ${money(stock.value)}${stock.low ? ` · ${count(stock.low)} صنف قرّب يخلص` : ""}` : null,
-    store: store ? (store.hasStore ? `${count(store.monthOrders)} طلب الشهر ده · ${money(store.monthSales)} اتسلّم${store.published ? "" : " · مش منشور"}` : "لسه ماعملتش المتجر") : null,
-    website: site ? (site.hasSite ? `${site.published ? "منشور" : "مش منشور"} · ${count(site.pages)} صفحة · ${count(site.leads30d)} رسالة آخر 30 يوم` : "لسه ماعملتش الموقع") : null,
-    marketplace: market ? (market.listed ? `ظاهر في الدليل · ${count(market.leads30d)} سؤال آخر 30 يوم` : "مش ظاهر في الدليل لسه") : null,
-    ai: month ? `الشهر ده: إيراد ${money(month.revenue)} · مصروفات ${money(month.expenses)}` : null,
-    operations: ops ? `${count(ops.openTasks)} مهمة مفتوحة${ops.overdueTasks ? ` · ${count(ops.overdueTasks)} متأخرة` : ""}` : null,
+    store: store ? (store.hasStore ? `${count(store.monthOrders)} طلب الشهر ده${store.published ? "" : " · مش منشور"}` : "لسه ماتعملش") : null,
+    website: site ? (site.hasSite ? `${site.published ? "منشور" : "مش منشور"} · ${count(site.leads30d)} رسالة في 30 يوم` : "لسه ماتعملش") : null,
+    marketplace: market ? (market.listed ? `ظاهر في الدليل · ${count(market.leads30d)} سؤال في 30 يوم` : "مش ظاهر في الدليل") : null,
+    ai: month ? `الشهر ده: مصروفات ${money(month.expenses)}` : null,
+    operations: ops ? `${n(ops.openTasks, "مهمة مفتوحة", "مفيش مهام مفتوحة")}${ops.overdueTasks ? ` · ${count(ops.overdueTasks)} متأخرة` : ""}` : null,
   };
+  const products = data.systems.filter((s) => s.state === "open" || (s.state === "off" && data.manageOrg));
+  const scopeName = data.branch ? data.branch.name : "كل الفروع اللي تقدر تشوفها";
 
   return (
-    <>
-      {summary && !ready && (
+    <div className="dash">
+      <Flash {...flash} />
+      <header className="dash-head">
+        <h1>{org.name}</h1>
+        <p className="muted">{summary ? <>النهاردة، {scopeName}. آخر تحديث {clock(summary.asOf, summary.timezone)}.</> : "شغلك النهاردة."}</p>
+      </header>
+
+      {summary ? (
+        <section aria-label="أرقام النهاردة" className="figures">
+          <div className="figure lead">
+            <span className="figure-label">الإيراد قبل الضريبة</span>
+            <span className="figure-value">{money(summary.revenue)}</span>
+            <span className="figure-note">من القيود المحاسبية، مش من الحجوزات</span>
+          </div>
+          <div className="figure"><span className="figure-label">المحصّل</span><span className="figure-value">{money(summary.collected)}</span></div>
+          <div className="figure"><span className="figure-label">الحجوزات</span><span className="figure-value">{count(summary.bookings)}</span></div>
+          {month && <div className="figure"><span className="figure-label">إيراد الشهر</span><span className="figure-value">{money(month.revenue)}</span></div>}
+        </section>
+      ) : (
+        data.quick.length > 0 && (
+          <section aria-label="شغلك" className="today-work">
+            <h2>تبدأ بإيه؟</h2>
+            <ul className="work-list">{data.quick.map((q) => <li key={q.href}><Link className="button" href={q.href}>{q.labelAr}</Link></li>)}</ul>
+          </section>
+        )
+      )}
+
+      {data.bookingOn && !data.bookingReady && (
         <div className="card next-step">
-          <p><strong>ابدأ من هنا.</strong> ضيف خدمة بسعرها ومقدّم خدمة (دكتور أو كوافير)، وبعدها تقدر تحجز.</p>
+          <p><strong>الحجوزات لسه ناقصها خطوة.</strong> ضيف خدمة بسعرها ومقدّم خدمة، وبعدها تقدر تحجز.</p>
           <Link className="button" href="/app/setup">ضيف الخدمات</Link>
         </div>
       )}
 
-      <h2>النهاردة</h2>
-      {summary ? (
-        <>
-          <div className="stats">
-            <div className="card stat main">
-              <div className="label">الإيراد (قبل الضريبة)</div>
-              <div className="value">{money(summary.revenue)}</div>
-            </div>
-            <div className="card stat">
-              <div className="label">المحصّل</div>
-              <div className="value">{money(summary.collected)}</div>
-            </div>
-            <div className="card stat">
-              <div className="label">الحجوزات</div>
-              <div className="value">{count(summary.bookings)}</div>
-            </div>
-          </div>
-          <p className="muted small">
-            آخر تحديث: {clock(summary.asOf, summary.timezone)}. الإيراد من القيود المحاسبية لما الفاتورة تطلع، والمحصّل لما الفلوس تتسجّل.
-          </p>
-        </>
-      ) : (
-        <p className="muted">مالكش صلاحية تشوف أرقام الشركة.</p>
-      )}
-
-      <h2>محتاج انتباهك</h2>
-      {alerts.length === 0 ? (
-        <p className="muted">مفيش حاجة مستنياك دلوقتي.</p>
-      ) : (
-        <ul className="alerts">
-          {alerts.map((a) => (
-            <li key={a.key} className={`card alert ${a.tone}`}>
-              <Link href={a.href}>
-                {a.count > 0 ? <><strong>{count(a.count)}</strong> </> : null}{a.textAr}
-                {a.amount !== undefined ? <> · <bdi>{money(a.amount)}</bdi></> : null}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <h2>الأنظمة</h2>
-      <div className="systems">
-        {SYSTEMS.map((s) => {
-          const open = s.status === "live" && allowed.has(s.key);
-          const body = (
-            <>
-              <div className="system-head">
-                <strong>{s.nameAr}</strong>
-                <span className={`badge ${s.status === "live" ? "completed" : ""}`}>{s.status === "live" ? "شغال" : "قيد البناء"}</span>
-              </div>
-              <p className="muted small">{s.summaryAr}</p>
-              {open && kpi[s.key] ? <p className="small">{kpi[s.key]}</p> : null}
-            </>
-          );
-          return open ? (
-            <Link key={s.key} href={s.href} className="card system">{body}</Link>
+      <div className="dash-grid">
+        <section aria-labelledby="attention">
+          <h2 id="attention">محتاج انتباهك</h2>
+          {alerts.length === 0 ? (
+            <p className="empty">مفيش حاجة مستنياك دلوقتي.</p>
           ) : (
-            <div key={s.key} className="card system off" aria-disabled="true">{body}</div>
-          );
-        })}
+            <ul className="alerts">
+              {alerts.map((a) => (
+                <li key={a.key} className={`alert ${a.tone}`}>
+                  <Link href={a.href}>
+                    {a.count > 0 ? <strong>{count(a.count)} </strong> : null}{a.textAr}
+                    {a.amount !== undefined ? <> · <bdi>{money(a.amount)}</bdi></> : null}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {branches && branches.length > 0 && (
+          <section aria-labelledby="branches-month">
+            <h2 id="branches-month">الفروع الشهر ده</h2>
+            <div className="table-wrap">
+              <table className="table compact">
+                <thead><tr><th scope="col">الفرع</th><th scope="col" className="num">الإيراد</th><th scope="col" className="num">الحجوزات</th></tr></thead>
+                <tbody>
+                  {branches.map((b) => (
+                    <tr key={b.branchId} className={data.branch?.id === b.branchId ? "chosen" : ""}>
+                      <td>{b.name}</td><td className="num">{money(b.revenue)}</td><td className="num">{count(b.bookings)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
       </div>
 
-      {branches && branches.length > 0 && (
-        <>
-          <h2>الفروع هذا الشهر</h2>
-          <table className="table">
-            <thead>
-              <tr><th>الفرع</th><th>الإيراد</th><th>الحجوزات</th></tr>
-            </thead>
-            <tbody>
-              {branches.map((b) => (
-                <tr key={b.branchId}><td>{b.name}</td><td>{money(b.revenue)}</td><td>{count(b.bookings)}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      )}
-    </>
+      <section aria-labelledby="products">
+        <h2 id="products">المنتجات</h2>
+        {products.length === 0 ? (
+          <p className="empty">مفيش منتج مسموحلك تفتحه. اطلب من مدير الشركة يديك دور.</p>
+        ) : (
+          <ul className="products-grid">
+            {products.map(({ system: s, state, entry }) => (
+              <li key={s.key}>
+                <Link href={state === "off" ? s.href : entry} className={`product-tile${state === "off" ? " off" : ""}`}>
+                  <span className="tile-name">{s.nameAr}</span>
+                  <span className={`state ${state === "off" ? "disabled" : s.maturity === "working" ? "posted" : "approved"}`}>
+                    {state === "off" ? "غير مفعّل" : MATURITY_AR[s.maturity]}
+                  </span>
+                  <span className="tile-kpi">{state === "off" ? "بياناته محفوظة؛ فعّله من الإعدادات" : kpi[s.key] ?? s.summaryAr}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }

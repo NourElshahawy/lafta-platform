@@ -49,7 +49,7 @@ describe("tenant isolation (row level security)", () => {
     // purpose: they map an address or a due time to an organization id and hold
     // nothing else. Writing to them is still limited to the own organization.
     const directories = tables.rows.filter(({ t }) => t.endsWith("_directory")).map(({ t }) => t);
-    expect(directories.sort()).toEqual(["invitation_directory", "portal_directory", "scheduler_directory", "site_directory", "store_directory"]);
+    expect(directories.sort()).toEqual(["invitation_directory", "portal_directory", "product_directory", "scheduler_directory", "site_directory", "store_directory"]);
     tables.rows = tables.rows.filter(({ t }) => !t.endsWith("_directory"));
 
     await as(a.owner, a.orgId, async (tx) => {
