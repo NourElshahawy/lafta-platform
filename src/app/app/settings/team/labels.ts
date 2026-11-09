@@ -8,7 +8,7 @@ export const PERMISSION_AR: Record<Permission, string> = {
   "audit.view": "سجل التغييرات", "crm.view": "عرض العملاء المحتملين", "crm.manage": "إدارة العملاء المحتملين",
   "inventory.view": "عرض المخزون", "inventory.manage": "إدارة المخزون", "purchase.manage": "المشتريات",
   "purchase.approve": "اعتماد المشتريات", "sales.manage": "المبيعات", "reports.view": "التقارير", "pos.sell": "البيع على الكاشير",
-  "pos.manage": "إدارة الكاشير", "price.override": "البيع بسعر غير سعر الصنف", "discount.give": "إعطاء خصم في الكاشير", "payroll.manage": "المرتبات", "payroll.approve": "اعتماد المرتبات",
+  "pos.manage": "إدارة الكاشير", "price.override": "البيع بسعر غير سعر الصنف", "discount.give": "إعطاء خصم في الكاشير", "price.manage": "تغيير سعر بيع الصنف", "payroll.manage": "المرتبات", "payroll.approve": "اعتماد المرتبات",
   "manufacturing.manage": "التصنيع", "assets.manage": "الأصول", "ops.view": "عرض التشغيل", "ops.work": "تنفيذ مهام التشغيل",
   "ops.manage": "إدارة التشغيل", "store.view": "عرض المتجر", "store.manage": "إدارة المتجر", "site.view": "عرض الموقع",
   "site.manage": "إدارة الموقع", "market.manage": "دليل لفتة", "expense.record": "تسجيل المصروفات",

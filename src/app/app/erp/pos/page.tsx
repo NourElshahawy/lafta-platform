@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
 import { listWarehouses } from "@/modules/inventory/service";
-import { listRegisters, recentClosedSessions, sellableItems } from "@/modules/pos/service";
+import { listRegisters, recentClosedSessions, recentSales, sellableItems } from "@/modules/pos/service";
 import { getOrganization } from "@/modules/orgs/service";
 import { listCustomers } from "@/modules/catalog/service";
 import { can } from "@/server/kernel/access";
@@ -17,6 +18,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
     tz: (await getOrganization(tx)).timezone,
     registers: await listRegisters(tx, ctx),
     closed: await recentClosedSessions(tx, ctx),
+    sales: await recentSales(tx, ctx),
     items: await sellableItems(tx, ctx),
     warehouses: ctx.access.grants.has("inventory.view") ? await listWarehouses(tx, ctx) : [],
     canManage: ctx.access.grants.has("pos.manage"),
@@ -76,6 +78,25 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
           )}
         </section>
       ))}
+
+      {d.sales.length > 0 && (
+        <>
+          <h3>آخر المبيعات</h3>
+          <table className="table">
+            <thead><tr><th>الرقم</th><th>الكاشير</th><th>الوقت</th><th>العميل</th><th>الدفع</th><th>الإجمالي</th><th></th></tr></thead>
+            <tbody>
+              {d.sales.map((s) => (
+                <tr key={s.id}>
+                  <td><bdi dir="ltr">{s.number}</bdi></td><td>{s.registerName}</td>
+                  <td>{new Date(s.createdAt).toLocaleDateString("ar-EG", { timeZone: d.tz })} {clock(s.createdAt, d.tz)}</td>
+                  <td>{s.customerName ?? "-"}</td><td>{s.method === "card" ? "كارت" : "كاش"}</td><td>{money(s.total)}</td>
+                  <td><Link href={`/app/erp/pos/receipts/${s.id}`}>الإيصال</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
 
       {d.closed.length > 0 && (
         <>

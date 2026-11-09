@@ -72,8 +72,8 @@ async function lockSo(tx: Tx, id: string) {
 }
 
 async function soLines(tx: Tx, id: string) {
-  const r = await tx.query<{ item_id: string; name: string; qty: number; unit_price: string; tax_bp: number }>(
-    `SELECT l.item_id, i.name, l.qty, l.unit_price, l.tax_bp FROM sales_order_lines l JOIN items i ON i.id = l.item_id
+  const r = await tx.query<{ item_id: string; name: string; sku: string | null; unit: string; qty: number; unit_price: string; tax_bp: number }>(
+    `SELECT l.item_id, i.name, i.sku, i.unit, l.qty, l.unit_price, l.tax_bp FROM sales_order_lines l JOIN items i ON i.id = l.item_id
       WHERE l.so_id = $1 ORDER BY l.item_id`,
     [id],
   );
@@ -143,7 +143,7 @@ export async function invoiceSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<I
     branchId: so.branch_id,
     customerId: so.customer_id,
     orderNumber: so.number,
-    lines: lines.map((l) => ({ description: l.name, quantity: l.qty, unitPrice: toMinor(l.unit_price), taxBp: l.tax_bp })),
+    lines: lines.map((l) => ({ description: l.name, sku: l.sku, unit: l.unit, quantity: l.qty, unitPrice: toMinor(l.unit_price), taxBp: l.tax_bp })),
   });
   await tx.query("UPDATE sales_orders SET status = 'invoiced' WHERE id = $1", [id]);
   return invoice;

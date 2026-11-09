@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
 import { listItems } from "@/modules/inventory/service";
 import { Flash } from "../../flash";
@@ -22,7 +23,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
               <tr key={i.id} className={i.kind === "stock" && i.reorderLevel > 0 && i.onHand <= i.reorderLevel ? "late" : ""}>
                 <td>{i.name}{i.kind === "service" ? <span className="badge">خدمة</span> : null}</td>
                 <td><bdi dir="ltr">{i.sku ?? "-"}</bdi></td>
-                <td>{money(i.salePrice)}</td>
+                <td>{money(i.salePrice)} <Link href={`/app/erp/items/${i.id}`} className="small">السعر وتاريخه</Link></td>
                 <td>{i.kind === "stock" ? `${count(i.onHand)} ${i.unit}` : "-"}</td>
                 <td>{i.kind === "stock" ? money(i.value) : "-"}</td>
               </tr>

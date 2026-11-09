@@ -88,6 +88,15 @@ Code checks permissions such as `invoice.issue`, never role names. A role can be
 - Invoice numbers are gap-free per organization per year: `INV-2026-000001`.
 - The dashboard revenue is read from posted journal lines, so it cannot disagree with the books.
 
+### Prices, receipts and invoices
+
+- An item has one sale price for the whole company. Changing it needs `price.manage` (owner and admin by default, or an explicit company-wide exception) and a reason; every change is kept in `item_price_changes` (old price, new price, who, when, why), which the app can only add to. A new price applies to new sales and quotes only.
+- Selling at another price needs `price.override` and a cashier discount needs `discount.give`, checked in the service, so the API cannot skip them.
+- Each cashier sale and each invoice stores a fixed copy (`snapshot`) of what was printed: company, branch, customer, item names, quantities, prices, discounts, taxes, totals, payment method. Renaming an item or branch later does not change it, and the database refuses to change an invoice's copy. Documents made before this copy existed are shown from their own amounts with today's names, and the page says so.
+- The receipt page (`/app/erp/pos/receipts/:id`) and invoice page (`/app/erp/invoices/:id`) print from the browser; "Save as PDF" in the print window downloads them. No outside PDF, email or print service is used.
+- These are internal documents, not official Egyptian Tax Authority e-invoices or e-receipts. No ETA compliance is claimed.
+- Open (not decided, kept as the careful default): prices per branch, scheduled price changes, whether a confirmed quote keeps its price after a change (today it does), and who besides the owner and admin may change prices.
+
 ### Bookings
 
 A Postgres exclusion constraint refuses two live bookings for the same provider that overlap in time, even when the requests arrive together.
@@ -140,6 +149,9 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 | GET | `/api/orgs/:orgId/reports/income-statement?from=&to=`, `balance-sheet?asOf=`, `receivables`, `payables` | `reports.view` |
 | GET/POST | `/api/orgs/:orgId/pos/registers` `{name, warehouseId}`; POST `/pos/registers/:id` `{openingCash}` opens a session | `pos.manage` / `pos.sell` |
 | POST | `/api/orgs/:orgId/pos/sessions/:id` `{action: "sell", method, lines: [{itemId, qty, unitPrice?, discount?}]}` (+ `Idempotency-Key`) or `{action: "close", countedCash}` | `pos.sell` |
+| GET | `/api/orgs/:orgId/pos/sales/:id` the receipt as printed (fixed copy) | `pos.sell`, `pos.manage`, `reports.view` or `journal.view` in the sale's branch |
+| GET/POST | `/api/orgs/:orgId/items/:id/price` history; POST `{newPrice, reason}` changes the sale price for new sales only | `inventory.view` / `price.manage` (company-wide) |
+| GET | `/api/orgs/:orgId/invoices/:id` the invoice as issued, plus payments so far | `invoice.issue`, `payment.collect`, `sales.manage`, `journal.view` or `reports.view` in its branch |
 | GET/POST | `/api/orgs/:orgId/employees`, `/payroll` `{period: "2026-11"}` | `payroll.manage` |
 | POST | `/api/orgs/:orgId/payroll-lines/:id` `{daysWorked, allowances, deductions}`; `/payroll/:id` `{action: "approve"}` (`payroll.approve`) or `{action: "pay", method}` | `payroll.manage` |
 | GET/POST | `/api/orgs/:orgId/boms` `{itemId, outputQty, lines}`, `/manufacturing-orders` `{bomId, warehouseId, qty}` | `manufacturing.manage` |

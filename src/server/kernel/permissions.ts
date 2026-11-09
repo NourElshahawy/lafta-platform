@@ -29,6 +29,8 @@ export const PERMISSIONS = [
   "price.override",
   /** Give a discount at the cashier. */
   "discount.give",
+  /** Change an item's own sale price (kept in the item's price history). */
+  "price.manage",
   "payroll.manage",
   "payroll.approve",
   "manufacturing.manage",
@@ -64,7 +66,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       "members.manage", "branches.manage", "catalog.manage", "booking.view", "booking.manage",
       "payment.collect", "invoice.issue", "journal.view", "dashboard.view", "audit.view",
       "crm.view", "crm.manage", "inventory.view", "inventory.manage", "purchase.manage", "purchase.approve",
-      "sales.manage", "reports.view", "pos.sell", "pos.manage", "price.override", "discount.give", "payroll.manage", "manufacturing.manage", "assets.manage",
+      "sales.manage", "reports.view", "pos.sell", "pos.manage", "price.override", "discount.give", "price.manage", "payroll.manage", "manufacturing.manage", "assets.manage",
       "ops.view", "ops.work", "ops.manage", "store.view", "store.manage", "site.view", "site.manage",
       "market.manage", "expense.record", "integrations.manage",
     ],

@@ -1,0 +1,38 @@
+import Link from "next/link";
+import { withOrg } from "@/server/kernel/db";
+import { getInvoiceDocument } from "@/modules/billing/service";
+import { errorMessage, money, requireSession } from "../../../lib";
+import { PrintButton } from "../../../print-button";
+import { DocumentSheet } from "../../document-sheet";
+
+const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل" };
+
+export default async function InvoicePage({ params }: { params: Promise<{ invoiceId: string }> }) {
+  const { invoiceId } = await params;
+  const { user, org } = await requireSession();
+  let doc;
+  try {
+    doc = await withOrg(user.id, org.id, (tx, ctx) => getInvoiceDocument(tx, ctx, invoiceId));
+  } catch (e) {
+    return <section className="card"><p>{errorMessage(e)}</p><Link href="/app/erp/sales">ارجع للمبيعات</Link></section>;
+  }
+  const due = doc.snapshot.total - doc.paid;
+  const tz = doc.snapshot.timezone;
+  return (
+    <>
+      <div className="row no-print"><Link href="/app/erp/sales">ارجع للمبيعات</Link><PrintButton /></div>
+      <DocumentSheet doc={doc.snapshot} rebuilt={doc.rebuilt}>
+        <section className="doc-payments">
+          <p><strong>المدفوع لحد دلوقتي:</strong> {money(doc.paid)} · {due > 0 ? `المتبقي ${money(due)}` : "اتدفعت بالكامل"}</p>
+          {doc.payments.length > 0 && (
+            <ul className="small">
+              {doc.payments.map((p, i) => (
+                <li key={i}>{new Date(p.receivedAt).toLocaleDateString("ar-EG", { timeZone: tz })} · {METHOD[p.method] ?? p.method} · {money(p.amount)}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </DocumentSheet>
+    </>
+  );
+}

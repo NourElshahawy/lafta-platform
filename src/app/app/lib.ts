@@ -127,6 +127,8 @@ export function errorMessage(e: unknown): string {
         return "البيانات دي مرفوضة من قواعد الحسابات.";
       case "duplicate": return "ده متسجّل قبل كده.";
       case "bad_quantity": return e.message;
+      case "price_reason": return "اكتب سبب تغيير السعر (مثلًا: زيادة سعر المورد).";
+      case "same_price": return "ده سعر الصنف الحالي بالفعل.";
       case "idempotency_conflict": return "العملية دي اتبعتت قبل كده ببيانات مختلفة. افتح الصفحة من جديد وابدأ عملية جديدة.";
       case "payroll_exists": return "الشهر ده عليه كشف رواتب بالفعل.";
       case "assignee_branch": return "الشخص ده مش بيشتغل في الفرع ده.";
