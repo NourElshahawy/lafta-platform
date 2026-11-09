@@ -120,6 +120,7 @@ export function errorMessage(e: unknown): string {
       case "forbidden": return "مالكش صلاحية تعمل ده.";
       case "not_invited": return "الشخص ده مش مستني دعوة (حسابه شغال بالفعل).";
       case "invalid_link": return "الرابط ده مش شغال (اتستخدم أو مدته خلصت أو اتلغى).";
+      case "policy_not_approved": return "ترحيل المرتجعات مقفول لحد ما اعتماد سياسة المرتجعات (من المؤسس والمحاسب) يتسجّل على مستوى منصة لفتة. امتلاك صلاحية إدارة الشركة مش كفاية.";
       case "rate_limited": return "محاولات كتير في وقت قصير. استنى شوية وجرّب تاني.";
       case "already_invoiced": return "الحجز ده عليه فاتورة بالفعل.";
       case "already_paid": return "الفاتورة دي اتدفعت بالكامل.";

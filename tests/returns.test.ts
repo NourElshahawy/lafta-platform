@@ -4,7 +4,7 @@
 // is approved; balanced reversing entries; branch and company isolation.
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { ownerPool } from "./helpers";
+import { ownerPool, recordReturnPolicyApproval } from "./helpers";
 import { createShop, EGP, poLines, runAs, type Shop } from "../scripts/electrical-shop/shop";
 import { AppError } from "@/server/kernel/errors";
 import { createItem, inventoryValue, stockLevels } from "@/modules/inventory/service";
@@ -46,8 +46,10 @@ async function books(s: Shop) {
   };
 }
 
-const enablePosting = (s: Shop, refundNeedsSecondPerson = true) =>
-  runAs(s.owner.id, s.orgId)((tx, ctx) => updateReturnSettings(tx, ctx, { postingEnabled: true, windowDays: null, refundNeedsSecondPerson }));
+const enablePosting = async (s: Shop, refundNeedsSecondPerson = true) => {
+  await recordReturnPolicyApproval(s.orgId);
+  return runAs(s.owner.id, s.orgId)((tx, ctx) => updateReturnSettings(tx, ctx, { postingEnabled: true, windowDays: null, refundNeedsSecondPerson }));
+};
 
 /** A cashier sale of 4 lamps at 85 with 10 off the line, paid cash. */
 async function lampSale(s: Shop) {
@@ -170,6 +172,7 @@ describe("cashier returns", () => {
     expect(await code(intruder((tx, ctx) => getReturn(tx, ctx, r.id)))).toBe("not_found");
     expect(await code(intruder((tx, ctx) => createReturn(tx, ctx, { kind: "pos_sale", sourceId: sale.id, reason: "سرقة", lines: [{ sourceLineId: lineId, qty: 1 }] })))).toBe("not_found");
     // Turning posting on in one company does not turn it on in another, and a branch manager cannot turn it on.
+    await recordReturnPolicyApproval(other.orgId);
     await intruder((tx, ctx) => updateReturnSettings(tx, ctx, { postingEnabled: true, windowDays: null, refundNeedsSecondPerson: false }));
     expect(await code(runAs(s.team.managerA.id, s.orgId)((tx, ctx) => updateReturnSettings(tx, ctx, { postingEnabled: true, windowDays: null, refundNeedsSecondPerson: false })))).toBe("forbidden");
     await cashier((tx, ctx) => submitReturn(tx, ctx, r.id));

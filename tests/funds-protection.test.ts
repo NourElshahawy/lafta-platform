@@ -5,7 +5,7 @@
 // cross-company cases.
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { addTeamMember, as, newOrg, openingBalance } from "./helpers";
+import { addTeamMember, as, newOrg, openingBalance, recordReturnPolicyApproval } from "./helpers";
 import { createShop, EGP, openingCapital, poLines, runAs, type Shop } from "../scripts/electrical-shop/shop";
 import { AppError } from "@/server/kernel/errors";
 import { orgToday } from "@/server/kernel/numbers";
@@ -133,6 +133,7 @@ describe("payments out of cash and bank", () => {
     await openingCapital(s);
     const owner = runAs(s.owner.id, s.orgId);
     const admin = runAs(s.team.admin.id, s.orgId);
+    await recordReturnPolicyApproval(s.orgId);
     await owner((tx, ctx) => updateReturnSettings(tx, ctx, { postingEnabled: true, windowDays: null, refundNeedsSecondPerson: true }));
     await bill(s, 10, EGP(10), "SW-1");
     const cashier = runAs(s.team.cashierA.id, s.orgId);

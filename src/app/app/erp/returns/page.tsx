@@ -22,10 +22,11 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
       <Flash {...flash} />
       <h2>المرتجعات</h2>
       {!d.settings.postingEnabled && (
-        <p className="card small">
-          ترحيل المرتجعات للمخزون والحسابات <strong>متوقف</strong> لحد ما سياسة المرتجعات تتعتمد (مدة المرتجع، طريقة رد الفلوس، تكلفة البضاعة الراجعة، ومعاملة الضريبة).
-          تقدر تعمل المرتجع وتراجعه وتعتمده، لكن مفيش حاجة بتتقيّد ولا فلوس بتترد لحد ما الترحيل يتفعّل.
-        </p>
+        <div className="card small state-note" role="note">
+          <p><span className="state disabled">الترحيل غير متاح</span> ترحيل المرتجعات للمخزون والحسابات <strong>متوقف</strong> لحد ما سياسة المرتجعات تتعتمد (مدة المرتجع، طريقة رد الفلوس، تكلفة البضاعة الراجعة، ومعاملة الضريبة).</p>
+          <p>تقدر تعمل المرتجع (<span className="state draft">مسودة</span>) وتبعته للمراجعة (<span className="state pending">مستني مراجعة</span>) وتعتمده (<span className="state approved">معتمد</span>)، لكن مفيش حاجة بتوصل المخزون أو الدفاتر (<span className="state posted">مترحّل</span>) ولا فلوس بتترد.</p>
+          {!d.settings.policyApproved && <p className="muted">حتى المالك مايقدرش يفعّل الترحيل من هنا: لازم اعتماد السياسة من المؤسس والمحاسب يتسجّل على مستوى منصة لفتة الأول. <strong>BLOCKED — OPEN QUESTION</strong></p>}
+        </div>
       )}
       <p className="muted small">المرتجع بيبدأ من المستند الأصلي: إيصال الكاشير، أو فاتورة أمر البيع، أو أمر الشراء (للمورد).</p>
       {d.returns.length === 0 ? <p className="muted">مفيش مرتجعات لسه.</p> : (
@@ -46,7 +47,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
         <form action={returnSettingsAction} className="card stack">
           <h3>سياسة المرتجعات</h3>
           <p className="muted small">فعّل الترحيل بس بعد ما المحاسب يعتمد السياسة. الطريقة المقترحة: المرتجع بيرجع بنفس سعر البيع والخصم والضريبة وتكلفة البضاعة وقت البيع، بقيود عكسية جديدة.</p>
-          <label className="row"><input type="checkbox" name="postingEnabled" defaultChecked={d.settings.postingEnabled} /> ترحيل المرتجعات للمخزون والحسابات</label>
+          <label className="row"><input type="checkbox" name="postingEnabled" defaultChecked={d.settings.postingEnabled} disabled={!d.settings.policyApproved} /> ترحيل المرتجعات للمخزون والحسابات{!d.settings.policyApproved && " (مقفول لحد ما اعتماد السياسة يتسجّل)"}</label>
           <label>مدة المرتجع بالأيام (فاضي = مفيش حد)<input name="windowDays" type="number" min={1} defaultValue={d.settings.windowDays ?? ""} /></label>
           <label className="row"><input type="checkbox" name="refundNeedsSecondPerson" defaultChecked={d.settings.refundNeedsSecondPerson} /> اللي اعتمد المرتجع مايصرفش فلوسه بنفسه</label>
           <button type="submit">احفظ السياسة</button>
