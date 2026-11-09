@@ -4,6 +4,10 @@ import { count, requireSession } from "../../lib";
 import { SettingsNav } from "../settings-nav";
 
 const limit = (n: number | null) => (n === null ? "من غير حد" : count(n));
+/** A day of the OCR period, in the time zone that draws its month line. */
+const day = (iso: string, timeZone: string) => new Intl.DateTimeFormat("ar-EG", { day: "numeric", month: "long", year: "numeric", timeZone }).format(new Date(iso));
+/** The period ends at 00:00 on the 1st of next month; show the last day it covers. */
+const lastDay = (iso: string, timeZone: string) => day(new Date(Date.parse(iso) - 1).toISOString(), timeZone);
 const STATUS: Record<string, string> = { trialing: "فترة تجريبية", active: "شغال", past_due: "متأخر في الدفع", cancelled: "ملغي" };
 
 export default async function PlanPage() {
@@ -14,6 +18,8 @@ export default async function PlanPage() {
     { label: "الناس في الفريق", used: u.members, max: s.plan.members },
     { label: "فواتير اتقرت الشهر ده", used: u.aiDocsThisMonth, max: s.plan.aiDocsPerMonth },
   ];
+  const p = u.ocrPeriod;
+  const left = Math.max(0, s.plan.aiDocsPerMonth - u.aiDocsThisMonth);
   return (
     <>
       <SettingsNav />
@@ -40,6 +46,12 @@ export default async function PlanPage() {
             )}
           </div>
         ))}
+      </div>
+
+      <div className="card" style={{ maxWidth: 620 }}>
+        <p><strong>قراءة الفواتير الشهر ده:</strong> من {day(p.start, p.timeZone)} لحد {lastDay(p.end, p.timeZone)}.</p>
+        <p>اتقرا {count(u.aiDocsThisMonth)}، وفاضل {count(left)} من {count(s.plan.aiDocsPerMonth)}.</p>
+        <p className="muted small">الحصة بتتجدد أول كل شهر، واللي ما اتستخدمش ما بيترحّلش للشهر اللي بعده. الملف المكرر، والكتابة باليد، والقراءة اللي فشلت ما بيتحسبوش. العدد {count(s.plan.aiDocsPerMonth)} رقم مؤقت لسه ما اتعتمدش.</p>
       </div>
 
       <h2>الباقات</h2>

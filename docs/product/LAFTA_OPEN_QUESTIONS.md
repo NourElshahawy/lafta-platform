@@ -50,7 +50,7 @@
 | ID | Status | Question |
 |---|---|---|
 | Q-COST-01 | OPEN | Which company/plan gets which monthly OCR quota? Twenty was an example; source defaults of 30/50/300/2000 are not business approval. |
-| Q-COST-02 | PARTLY CLOSED by D-COST-002 | **Counting is decided** (one unit per completed reading; same-org duplicates, manual entry and technical failures are free; no double charge). **Still OPEN:** calendar-month vs subscription-anniversary reset, carry-over, daily upload cap (code uses 300/day as a provisional guard), quota when a user cancels a document, and refunds for a completed but wholly unusable reading. |
+| Q-COST-02 | PARTLY CLOSED by D-COST-002 and D-COST-003 | **Decided:** counting (D-COST-002); renewal on the 1st of each calendar month and no carry-over (D-COST-003). **Still OPEN:** which time zone draws the month line (org's own vs one platform zone; code default: org's own, setting `LAFTA_OCR_PERIOD_TIMEZONE`), month of a reading in flight at midnight (code: the month its reservation started), daily upload/processing cap (code: 300/day, provisional), quota when a user cancels or deletes a document, and refunds for a completed but wholly unusable reading. |
 | Q-COST-03 | OPEN | Which exact OCR pipeline meets Arabic/English receipt accuracy and CPU/RAM limits on existing hardware? |
 | Q-COST-04 | OPEN | How do duplicate recognition, branch permissions and audit history work without cross-tenant data leaks or duplicate postings? |
 | Q-COST-05 | DEFERRED | Which live external hosting, messaging, payment and statutory integrations will need explicit budget approval before launch? |

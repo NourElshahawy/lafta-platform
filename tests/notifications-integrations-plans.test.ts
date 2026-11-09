@@ -236,7 +236,7 @@ describe("LAFTA plans", () => {
     await expect(as(org.owner, org.orgId, (tx) => tx.query("UPDATE subscriptions SET plan = 'pro', status = 'active'")))
       .rejects.toThrow(/permission denied/);
     const o = await as(org.owner, org.orgId, (tx, ctx) => planOverview(tx, ctx));
-    expect(o.usage).toEqual({ branches: 1, members: 1, aiDocsThisMonth: 0 });
+    expect(o.usage).toMatchObject({ branches: 1, members: 1, aiDocsThisMonth: 0 });
   });
 
   it("refuses a branch over the plan's limit, and everything new once the trial has ended", async () => {
