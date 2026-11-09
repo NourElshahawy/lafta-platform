@@ -74,6 +74,13 @@ export async function readJson(req: NextRequest): Promise<Record<string, unknown
   throw new AppError(400, "bad_json", "body must be a JSON object");
 }
 
+/** The signed-in user of an API request, read from the request's own cookie. */
+export async function userFromRequest(req: Pick<NextRequest, "cookies">): Promise<User | null> {
+  const token = req.cookies.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  return withUser(null, (tx) => userForSession(tx, token));
+}
+
 export async function currentUser(): Promise<User | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
@@ -99,7 +106,7 @@ export function userRoute<P extends Params>(
   return async (req: NextRequest, { params }: { params: Promise<P> }) => {
     try {
       assertJsonWrite(req);
-      const user = await currentUser();
+      const user = await userFromRequest(req);
       if (!user) throw unauthorized();
       const result = await fn({ req, user, params: await params });
       return result instanceof NextResponse ? result : NextResponse.json(result ?? { ok: true });
@@ -116,7 +123,7 @@ export function orgRoute<P extends Params & { orgId: string }>(
   return async (req: NextRequest, { params }: { params: Promise<P> }) => {
     try {
       assertJsonWrite(req);
-      const user = await currentUser();
+      const user = await userFromRequest(req);
       if (!user) throw unauthorized();
       const p = await params;
       const body = req.method === "GET" ? {} : await readJson(req);
