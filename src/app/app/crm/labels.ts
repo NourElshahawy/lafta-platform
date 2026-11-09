@@ -1,5 +1,5 @@
 export const SOURCE_AR: Record<string, string> = {
-  walk_in: "زيارة", phone: "تليفون", whatsapp: "واتساب", website: "الموقع", social: "سوشيال", referral: "ترشيح", other: "تاني",
+  walk_in: "زيارة", phone: "تليفون", whatsapp: "واتساب", website: "الموقع", marketplace: "دليل لفتة", social: "سوشيال", referral: "ترشيح", other: "تاني",
 };
 export const STAGE_AR: Record<string, string> = {
   new: "جديدة", qualified: "مؤهلة", quoted: "اتبعتلها عرض", won: "اتكسبت", lost: "اتخسرت",

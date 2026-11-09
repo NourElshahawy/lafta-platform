@@ -62,6 +62,20 @@ export const SYSTEMS: readonly SystemInfo[] = [
     status: "live",
     permission: "site.view",
   },
-  { key: "marketplace", nameAr: "Marketplace", summaryAr: "ظهور نشاطك في دليل لفتة", href: "#", status: "building", permission: null },
-  { key: "ai", nameAr: "AI والتحليلات", summaryAr: "قراءة الفواتير والإيصالات وتقارير الأداء", href: "#", status: "building", permission: null },
+  {
+    key: "marketplace",
+    nameAr: "Marketplace",
+    summaryAr: "نشاطك في دليل لفتة بالمجال والمدينة، والأسئلة بتوصلك كعملاء محتملين",
+    href: "/app/marketplace",
+    status: "live",
+    permission: "market.manage",
+  },
+  {
+    key: "ai",
+    nameAr: "AI والتحليلات",
+    summaryAr: "تحليلات كل الأنظمة وملخص بالذكاء الاصطناعي، وقراءة الفواتير والإيصالات كمصروفات",
+    href: "/app/analytics",
+    status: "live",
+    permission: "reports.view",
+  },
 ];

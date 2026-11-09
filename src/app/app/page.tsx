@@ -8,6 +8,8 @@ import { inventoryValue, reorderAlerts } from "@/modules/inventory/service";
 import { opsSummary } from "@/modules/operations/service";
 import { storeSummary } from "@/modules/store/service";
 import { siteSummary } from "@/modules/website/service";
+import { marketSummary } from "@/modules/marketplace/service";
+import { analyticsReport } from "@/modules/analytics/service";
 import { SYSTEMS } from "@/modules/products/registry";
 import { clock, count, money, requireSession } from "./lib";
 
@@ -29,10 +31,12 @@ export default async function DashboardPage() {
       ops: ctx.access.grants.has("ops.view") ? await opsSummary(tx, ctx) : null,
       store: ctx.access.grants.has("store.view") ? await storeSummary(tx, ctx) : null,
       site: ctx.access.grants.has("site.view") ? await siteSummary(tx, ctx) : null,
+      market: ctx.access.grants.has("market.manage") ? await marketSummary(tx, ctx) : null,
+      month: ctx.access.grants.has("reports.view") ? (await analyticsReport(tx, ctx, 2)).thisMonth : null,
       allowed: new Set(SYSTEMS.filter((s) => !s.permission || ctx.access.grants.has(s.permission)).map((s) => s.key)),
     };
   });
-  const { summary, ready, alerts, branches, crm, stock, ops, store, site, allowed } = data;
+  const { summary, ready, alerts, branches, crm, stock, ops, store, site, market, month, allowed } = data;
 
   const kpi: Record<string, string | null> = {
     booking: summary ? `${count(summary.bookings)} حجز النهاردة · ${money(summary.revenue)} إيراد` : null,
@@ -40,6 +44,8 @@ export default async function DashboardPage() {
     erp: stock ? `مخزون بـ ${money(stock.value)}${stock.low ? ` · ${count(stock.low)} صنف قرّب يخلص` : ""}` : null,
     store: store ? (store.hasStore ? `${count(store.monthOrders)} طلب الشهر ده · ${money(store.monthSales)} اتسلّم${store.published ? "" : " · مش منشور"}` : "لسه ماعملتش المتجر") : null,
     website: site ? (site.hasSite ? `${site.published ? "منشور" : "مش منشور"} · ${count(site.pages)} صفحة · ${count(site.leads30d)} رسالة آخر 30 يوم` : "لسه ماعملتش الموقع") : null,
+    marketplace: market ? (market.listed ? `ظاهر في الدليل · ${count(market.leads30d)} سؤال آخر 30 يوم` : "مش ظاهر في الدليل لسه") : null,
+    ai: month ? `الشهر ده: إيراد ${money(month.revenue)} · مصروفات ${money(month.expenses)}` : null,
     operations: ops ? `${count(ops.openTasks)} مهمة مفتوحة${ops.overdueTasks ? ` · ${count(ops.overdueTasks)} متأخرة` : ""}` : null,
   };
 

@@ -150,6 +150,15 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 | GET/POST | `/api/orgs/:orgId/website/pages` `{title, path}` | `site.view` / `site.manage` |
 | GET/POST | `/api/orgs/:orgId/website/pages/:id` `{action: "add_section" \| "update_section" \| "move_section" \| "remove_section" \| "info" \| "publish" \| "restore" \| "delete", ...}` | `site.manage` |
 | GET/POST/DELETE | `/api/orgs/:orgId/customers/:id/portal-links` (POST returns the link secret once; DELETE revokes all) | `crm.view` / `crm.manage` |
+| GET/POST | `/api/orgs/:orgId/marketplace` `{name, slug, category, city, area?, tagline?, description?, phone?, whatsapp?, isListed?}` | `market.manage` |
+| GET | `/api/market?q=&category=&city=` search listed businesses | none |
+| GET | `/api/market/:slug` one listed business | none |
+| POST | `/api/market/:slug/inquiries` `{name, phone, message}` becomes a CRM lead | none |
+| GET/POST | `/api/orgs/:orgId/expenses` `{branchId, date, supplierName, supplierRef?, accountCode, description?, subtotal, tax?, paidFrom: "cash" \| "bank"}` | `expense.record` |
+| GET/POST | `/api/orgs/:orgId/ai/documents` `{branchId, fileName, contentBase64}` (photo or PDF, up to 5 MB; read by AI when it is on) | `expense.record` |
+| GET/POST | `/api/orgs/:orgId/ai/documents/:id` `{action: "read" \| "post" \| "discard", ...expense fields for post}` | `expense.record` |
+| GET | `/api/orgs/:orgId/analytics?months=6` | `reports.view` |
+| POST | `/api/orgs/:orgId/analytics/notes` asks the AI for a short summary and keeps it | `reports.view` |
 
 ### CRM
 
@@ -193,3 +202,17 @@ Phone OTP and password reset, inviting by email (an added member without a passw
 - The contact form creates a CRM lead with source "website" (once per open lead with the same phone or email). A hidden field catches simple bots.
 - Customer portal: staff make a private link from the CRM customer page. Only the SHA-256 of its secret is stored, the secret is shown once, links expire (30 days by default) and can be revoked. With the link, the customer sees only their own bookings, invoices, online orders and support tickets, and can open a ticket (at most 5 open).
 - Not built yet: custom domains (needs DNS setup), image upload (images are https links for now), and rate limiting on the public forms.
+
+### Marketplace
+
+- Public directory at `/market`: a business fills its listing (category, city, area, contact) and chooses to be listed. Row level security lets anyone read listed rows only; a draft is visible only inside its organization.
+- The listing links to the business's website and online store when they are published. Listing needs a phone, WhatsApp, or a published site or store.
+- "Ask them" creates a CRM lead with source "marketplace" in that business only (once per open lead with the same phone).
+- Not built yet: reviews and ratings (need moderation), paid placement, and maps.
+
+### AI and analytics
+
+- AI uses the Anthropic API (`ANTHROPIC_API_KEY`; model from `LAFTA_AI_MODEL`, default `claude-opus-5-5`, with the server-side refusal fallback on). Without a key everything still works and people type the fields themselves.
+- Invoices and receipts: a photo or PDF is checked by its first bytes, stored in the database (never changed after upload), and read by the model into fixed fields with structured output. A person reviews the fields next to the image; only then is an expense recorded. The AI call runs between two short transactions, never inside one. A failed read is saved and the document waits for manual entry.
+- Expenses (paid in cash or from the bank) post Dr the expense account + Dr 1401 input VAT / Cr cash or bank. Accounts the system posts by itself (cost of sales, depreciation, salaries, etc.) cannot be picked. The same supplier receipt number cannot be entered twice. New accounts: 5108 rent, 5109 utilities. Expenses on credit and goods for stock go through purchasing.
+- Analytics: revenue, expenses and net by month from the ledger, bookings and no-shows, new and returning customers, lead sources and conversions, top services and products, and biggest expenses. The AI summary gets these numbers only (no customer names or phones) and is kept as an append-only note.
