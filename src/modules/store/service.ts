@@ -17,6 +17,7 @@
 // The delivery fee is a service item, so it is on the invoice like any line.
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { qtySub } from "@/server/kernel/quantity";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { requireInAnyBranch, requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
@@ -165,7 +166,7 @@ async function catalog(tx: Tx, warehouseId: string, opts: { all?: boolean } = {}
     return {
       itemId: x.item_id, name: x.name, description: x.description ?? "", imageUrl: x.image_url, unit: x.unit, price, taxBp: x.tax_bp,
       priceWithTax: price + taxOf(price, x.tax_bp), isStock,
-      available: isStock ? Math.max(0, (x.qty ?? 0) - (x.reserved ?? 0)) : null, isPublished: x.is_published ?? false,
+      available: isStock ? Math.max(0, qtySub(x.qty ?? 0, x.reserved ?? 0)) : null, isPublished: x.is_published ?? false,
     };
   });
 }

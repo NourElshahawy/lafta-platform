@@ -83,7 +83,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                 <option value="">{i === 0 ? "اختار صنف" : "صنف تاني (اختياري)"}</option>
                 {d.items.map((it) => <option key={it.id} value={it.id}>{it.name} ({money(it.salePrice)})</option>)}
               </select>
-              <input name={`qty_${i}`} type="number" min={1} placeholder="الكمية" aria-label="الكمية" />
+              <input name={`qty_${i}`} type="number" min={0.001} step="any" placeholder="الكمية" aria-label="الكمية" />
               <input name={`price_${i}`} type="number" min={0} step="0.01" placeholder="السعر (فاضي = سعر الصنف)" aria-label="سعر الوحدة" />
             </div>
           ))}

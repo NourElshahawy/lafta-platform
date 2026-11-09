@@ -16,7 +16,8 @@ import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
 import { docParties, type DocSnapshot, type DocumentView } from "@/server/kernel/document";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
-import { isStockItem, stockOut, warehouseBranch } from "@/modules/inventory/service";
+import { checkItemQty, isStockItem, stockOut, warehouseBranch } from "@/modules/inventory/service";
+import { lineAmount } from "@/server/kernel/quantity";
 
 export const registerSchema = z.object({ name: z.string().trim().min(1).max(80), warehouseId: z.uuid() });
 
@@ -114,7 +115,7 @@ export const saleSchema = z.object({
   customerId: z.uuid().nullable().default(null),
   lines: z.array(z.object({
     itemId: z.uuid(),
-    qty: z.number().int().positive(),
+    qty: z.number().positive(),
     /** Defaults to the item's sale price. */
     unitPrice: z.number().int().nonnegative().optional(),
     /** Discount on the whole line, in piasters, before tax. */
@@ -159,7 +160,8 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
     // whatever the screen shows: a direct API call is checked the same way.
     if (unitPrice !== listPrice) requirePermission(ctx.access, "price.override", s.register.branch_id);
     if (l.discount > 0) requirePermission(ctx.access, "discount.give", s.register.branch_id);
-    const gross = unitPrice * l.qty;
+    await checkItemQty(tx, l.itemId, l.qty);
+    const gross = lineAmount(l.qty, unitPrice);
     if (l.discount > gross) throw invalid("a discount cannot be more than the line");
     const tax = taxOf(gross - l.discount, it.rows[0].tax_bp);
     const cost = (await isStockItem(tx, l.itemId))
@@ -326,7 +328,7 @@ export async function getReceipt(tx: Tx, ctx: Ctx, saleId: string): Promise<Docu
       date: localDate(p.created_at, parties.timezone), ...parties,
       register: p.register, cashier: p.cashier, method: p.method, source: null,
       lines: ls.rows.map((l) => {
-        const gross = l.qty * toMinor(l.unit_price);
+        const gross = lineAmount(l.qty, toMinor(l.unit_price));
         return {
           description: l.name, sku: l.sku, unit: l.unit, qty: l.qty, unitPrice: toMinor(l.unit_price), discount: toMinor(l.discount),
           taxBp: l.tax_bp, tax: toMinor(l.tax), total: gross - toMinor(l.discount) + toMinor(l.tax),

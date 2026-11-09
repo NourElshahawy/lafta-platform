@@ -11,7 +11,8 @@ import { AppError, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry } from "@/modules/ledger/service";
-import { isStockItem, release, reserve, stockOut, warehouseBranch } from "@/modules/inventory/service";
+import { checkItemQty, isStockItem, release, reserve, stockOut, warehouseBranch } from "@/modules/inventory/service";
+import { lineAmount } from "@/server/kernel/quantity";
 import { issueInvoiceForSalesOrder, type InvoiceView } from "@/modules/billing/service";
 
 export type SoStatus = "quote" | "confirmed" | "delivered" | "invoiced" | "cancelled";
@@ -24,7 +25,7 @@ export const quoteSchema = z.object({
   notes: z.string().max(1000).default(""),
   lines: z.array(z.object({
     itemId: z.uuid(),
-    qty: z.number().int().positive(),
+    qty: z.number().positive(),
     /** Defaults to the item's sale price. */
     unitPrice: z.number().int().nonnegative().optional(),
     taxBp: z.number().int().min(0).max(10000).optional(),
@@ -48,6 +49,7 @@ export async function createQuote(tx: Tx, ctx: Ctx, input: z.input<typeof quoteS
   for (const l of d.lines) {
     const it = await tx.query<{ sale_price: string; tax_bp: number }>("SELECT sale_price, tax_bp FROM items WHERE id = $1 AND is_active", [l.itemId]);
     if (!it.rows[0]) throw notFound("item");
+    await checkItemQty(tx, l.itemId, l.qty);
     const listPrice = toMinor(it.rows[0].sale_price);
     if ((l.unitPrice !== undefined && l.unitPrice !== listPrice) || (l.taxBp !== undefined && l.taxBp !== it.rows[0].tax_bp)) {
       requirePermission(ctx.access, "price.override", branchId);
@@ -184,8 +186,8 @@ export async function listSalesOrders(tx: Tx, ctx: Ctx): Promise<SoView[]> {
   );
   return r.rows.map((s) => {
     const ls = lines.rows.filter((l) => l.so_id === s.id);
-    const subtotal = ls.reduce((a, l) => a + l.qty * toMinor(l.unit_price), 0);
-    const tax = ls.reduce((a, l) => a + taxOf(l.qty * toMinor(l.unit_price), l.tax_bp), 0);
+    const subtotal = ls.reduce((a, l) => a + lineAmount(l.qty, toMinor(l.unit_price)), 0);
+    const tax = ls.reduce((a, l) => a + taxOf(lineAmount(l.qty, toMinor(l.unit_price)), l.tax_bp), 0);
     return {
       id: s.id, number: s.number, status: s.status, customerId: s.customer_id, customerName: s.customer, warehouseName: s.warehouse,
       createdAt: s.created_at.toISOString(), subtotal, tax, total: subtotal + tax, cost: toMinor(s.cost),

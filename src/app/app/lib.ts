@@ -35,8 +35,11 @@ export function money(piasters: number): string {
   return `${numberFmt(fraction).format(piasters / 100)} جنيه`;
 }
 
+const qtyFmt = new Intl.NumberFormat("ar-EG", { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+
+/** A count or a quantity, with its decimals when it has them (٢٫٥), never rounded away. */
 export function count(n: number): string {
-  return numberFmt(0).format(n);
+  return qtyFmt.format(n);
 }
 
 /** "12:30" style time in the organization's time zone. */
@@ -54,7 +57,8 @@ export function poundsToPiasters(v: FormDataEntryValue | null): number {
 /**
  * A quantity typed in a form, exactly as typed: never rounded, and never
  * replaced by 1 when it is empty or 0. Throws a clear message instead.
- * Whole numbers only for now; fractions depend on the item's unit.
+ * Decimals are kept as typed (2.5); whether the item accepts them is checked
+ * by the service against the item's own setting.
  */
 export function formQty(f: FormData, key: string, opts: { allowZero?: boolean; label?: string } = {}): number {
   const raw = String(f.get(key) ?? "").trim().replace(",", ".");
@@ -126,9 +130,15 @@ export function errorMessage(e: unknown): string {
         if (e.message.includes("is closed")) return "الفترة المحاسبية دي مقفولة.";
         return "البيانات دي مرفوضة من قواعد الحسابات.";
       case "duplicate": return "ده متسجّل قبل كده.";
-      case "bad_quantity": return e.message;
+      case "bad_quantity":
+        if (/[\u0600-\u06FF]/.test(e.message)) return e.message;
+        if (e.message.includes("whole units only")) return "الصنف ده بيتباع ويتشال بالوحدة الكاملة بس (من غير كسور). لو بيتباع بالمتر مثلًا، فعّل الكسور في إعدادات الصنف.";
+        if (e.message.includes("allows at most")) return `الصنف ده بيقبل كسور لحد ${e.message.match(/\d+/)?.[0] ?? ""} رقم عشري بس.`;
+        if (e.message.includes("at most 3 decimals")) return "الكمية لحد 3 أرقام عشرية بس.";
+        return "الكمية مش مظبوطة. اكتب رقم أكبر من صفر.";
       case "price_reason": return "اكتب سبب تغيير السعر (مثلًا: زيادة سعر المورد).";
       case "same_price": return "ده سعر الصنف الحالي بالفعل.";
+      case "decimals_in_use": return "فيه مخزون أو أوامر شراء للصنف ده بكسور أدق. مينفعش تقلل الكسور دلوقتي.";
       case "idempotency_conflict": return "العملية دي اتبعتت قبل كده ببيانات مختلفة. افتح الصفحة من جديد وابدأ عملية جديدة.";
       case "payroll_exists": return "الشهر ده عليه كشف رواتب بالفعل.";
       case "assignee_branch": return "الشخص ده مش بيشتغل في الفرع ده.";

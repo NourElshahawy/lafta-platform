@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { withOrg } from "@/server/kernel/db";
+import { qtySub } from "@/server/kernel/quantity";
 import { listItems, listWarehouses } from "@/modules/inventory/service";
 import { listBills, listPurchaseOrders, listSuppliers } from "@/modules/purchasing/service";
 import { Flash } from "../../flash";
@@ -58,7 +59,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                       {toReceive.map((l) => (
                         <label key={l.id} className="small">{l.itemName}
                           <input type="hidden" name="lineId" value={l.id} />
-                          <input name={`qty_${l.id}`} type="number" min={0} max={l.qty - l.receivedQty} defaultValue={l.qty - l.receivedQty} />
+                          <input name={`qty_${l.id}`} type="number" min={0} step="any" max={qtySub(l.qty, l.receivedQty)} defaultValue={qtySub(l.qty, l.receivedQty)} />
                         </label>
                       ))}
                       <button>استلم</button>
@@ -92,7 +93,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                 <option value="">{i === 0 ? "اختار صنف" : "صنف تاني (اختياري)"}</option>
                 {d.items.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
               </select>
-              <input name={`qty_${i}`} type="number" min={1} placeholder="الكمية" aria-label="الكمية" />
+              <input name={`qty_${i}`} type="number" min={0.001} step="any" placeholder="الكمية" aria-label="الكمية" />
               <input name={`cost_${i}`} type="number" min={0} step="0.01" placeholder="سعر الوحدة بالجنيه" aria-label="سعر الوحدة" />
             </div>
           ))}
