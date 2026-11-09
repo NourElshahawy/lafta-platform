@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addTeamMember, as, newOrg, ownerPool, seedCatalog, type TestOrg } from "./helpers";
 import { withVisitor } from "@/server/kernel/db";
 import { AppError } from "@/server/kernel/errors";
@@ -132,6 +132,28 @@ describe("integrations", () => {
 });
 
 describe("booking reminders over WhatsApp", () => {
+  // Sending costs money, so it is off by default (decision D-COST-001); these tests approve it.
+  const before = process.env.LAFTA_PAID_SERVICES;
+  beforeAll(() => { process.env.LAFTA_PAID_SERVICES = "whatsapp"; });
+  afterAll(() => { process.env.LAFTA_PAID_SERVICES = before; });
+
+  it("sends nothing while WhatsApp sending is not approved, even with a connected account", async () => {
+    const org = await newOrg("مركز نور");
+    const cat = await seedCatalog(org);
+    const fake = fakeHttp();
+    await connectWhatsApp(org, fake.http);
+    await bookIn(org, cat, 20);
+    process.env.LAFTA_PAID_SERVICES = "";
+    try {
+      const sentBefore = fake.calls.filter((c) => c.url.endsWith("/messages")).length;
+      expect(await runOrgJobs(org.orgId, fake.http)).toMatchObject({ queued: 0, sent: 0 });
+      expect(fake.calls.filter((c) => c.url.endsWith("/messages")).length).toBe(sentBefore);
+    } finally {
+      process.env.LAFTA_PAID_SERVICES = "whatsapp";
+    }
+    expect(await runOrgJobs(org.orgId, fake.http)).toMatchObject({ queued: 1, sent: 1 });
+  });
+
   it("queues one reminder per booking, sends it once with the template, and never twice", async () => {
     const org = await newOrg("عيادة د. هالة");
     const cat = await seedCatalog(org);

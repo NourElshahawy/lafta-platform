@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { withOrg, isUuid } from "@/server/kernel/db";
 import { orgToday } from "@/server/kernel/numbers";
 import { getDocument } from "@/modules/ai/documents";
+import { readerKind } from "@/modules/ai/providers";
 import { expenseAccounts, KIND_ACCOUNT } from "@/modules/expenses/service";
 import { Flash } from "../../../flash";
 import { money, requireSession } from "../../../lib";
@@ -18,6 +19,18 @@ const ERROR_AR: Record<string, string> = {
   ai_busy: "خدمة الذكاء الاصطناعي عليها ضغط، جرّب كمان دقيقة.",
   ai_unreadable: "الذكاء الاصطناعي ماعرفش يقرا الملف. جرّب صورة أوضح.",
   ai_refused: "الذكاء الاصطناعي رفض يقرا الملف ده.",
+  ocr_unavailable: "مفيش برنامج قراءة متسطّب على السيرفر.",
+  ocr_timeout: "قراءة الملف خدت وقت أطول من المسموح.",
+  ocr_unreadable: "برنامج القراءة ماعرفش يطلّع كلام من الملف. جرّب صورة أوضح.",
+  reader_crashed: "حصلت مشكلة في برنامج القراءة.",
+};
+
+const WARNING_AR: Record<string, string> = {
+  no_total: "مالقيناش الإجمالي، اكتبه من الفاتورة.",
+  no_date: "مالقيناش التاريخ، راجعه.",
+  totals_mismatch: "المبلغ قبل الضريبة + الضريبة مش بيساوي الإجمالي المكتوب. راجع الأرقام.",
+  lines_mismatch: "مجموع البنود مش بيساوي المبلغ قبل الضريبة. راجع الأرقام.",
+  little_text: "الكلام اللي اتقرا من الملف قليل، غالبًا الصورة مش واضحة.",
 };
 
 type P = { params: Promise<{ docId: string }>; searchParams: Promise<{ ok?: string; error?: string }> };
@@ -27,12 +40,13 @@ export default async function DocumentPage({ params, searchParams }: P) {
   if (!isUuid(docId)) notFound();
   const flash = await searchParams;
   const { user, org } = await requireSession();
+  const reader = await readerKind();
   const d = await withOrg(user.id, org.id, async (tx, ctx) => ({
     doc: await getDocument(tx, ctx, docId), accounts: await expenseAccounts(tx, ctx), today: await orgToday(tx),
   }));
   const { doc } = d;
   const r = doc.reading;
-  const open = doc.status === "uploaded" || doc.status === "read" || doc.status === "failed";
+  const open = doc.status === "uploaded" || doc.status === "processing" || doc.status === "read" || doc.status === "failed";
   const fileUrl = `/app/analytics/documents/${doc.id}/file`;
   const suggested = r ? KIND_ACCOUNT[r.kind] : "5101";
   const account = d.accounts.some((a) => a.code === suggested) ? suggested : d.accounts[0]?.code;
@@ -45,7 +59,9 @@ export default async function DocumentPage({ params, searchParams }: P) {
       <Flash {...flash} />
       <h2>{doc.fileName} <span className="badge">{STATUS_AR[doc.status]}</span></h2>
       {doc.error ? <p className="flash error">{ERROR_AR[doc.error] ?? "الملف ماتقراش."} اكتب البيانات بإيدك من الصورة.</p> : null}
-      {r && open ? <p className="muted small">البيانات دي قراها الذكاء الاصطناعي. راجعها على الصورة وصلّح أي حاجة قبل ما تسجّل.</p> : null}
+      {r && open ? <p className="muted small">{doc.model?.startsWith("local:") ? "البيانات دي طلّعها برنامج قراءة مجاني على السيرفر" : "البيانات دي قراها الذكاء الاصطناعي"}. راجعها على الصورة وصلّح أي حاجة قبل ما تسجّل.</p> : null}
+      {r?.warnings?.length && open ? <ul className="flash error">{r.warnings.map((w) => <li key={w}>{WARNING_AR[w] ?? w}</li>)}</ul> : null}
+      {doc.status === "processing" ? <p className="muted small">الملف بيتقرا دلوقتي. حدّث الصفحة بعد شوية، أو اكتب البيانات بإيدك.</p> : null}
       <div className="doc-review">
         <div className="doc-preview">
           {doc.mediaType === "application/pdf"
@@ -79,8 +95,8 @@ export default async function DocumentPage({ params, searchParams }: P) {
               <button type="submit">البيانات صح، سجّل المصروف</button>
             </form>
             <div className="row" style={{ marginTop: 12 }}>
-              {process.env.ANTHROPIC_API_KEY ? (
-                <form action={rereadDocumentAction}><input type="hidden" name="docId" value={doc.id} /><button className="secondary" type="submit">اقرا تاني بالذكاء الاصطناعي</button></form>
+              {reader !== "manual" && doc.status !== "read" ? (
+                <form action={rereadDocumentAction}><input type="hidden" name="docId" value={doc.id} /><button className="secondary" type="submit">{doc.status === "uploaded" ? "اقرا البيانات" : "جرّب تقرا تاني"}</button></form>
               ) : null}
               <form action={discardDocumentAction}><input type="hidden" name="docId" value={doc.id} /><button className="secondary" type="submit">شيل الملف ده</button></form>
             </div>

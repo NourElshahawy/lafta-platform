@@ -1,0 +1,13 @@
+// Decision D-COST-001 — Zero Additional Cost for Development.
+//
+// Any outside service that can charge money or use up credit is OFF unless the
+// founder approved it and the server lists it in LAFTA_PAID_SERVICES (comma
+// separated): "ai" (Claude reading and summaries), "whatsapp" (sending
+// WhatsApp messages). Having an API key or a connected account is not
+// approval on its own. Nothing falls back to a paid service automatically.
+export type PaidService = "ai" | "whatsapp";
+
+export function paidServiceApproved(service: PaidService, env: NodeJS.ProcessEnv = process.env): boolean {
+  const list = (env.LAFTA_PAID_SERVICES ?? "").split(",").map((s) => s.trim().toLowerCase());
+  return list.includes(service);
+}

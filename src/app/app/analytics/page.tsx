@@ -32,7 +32,6 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     ctx.access.grants.has("reports.view") ? { a: await analyticsReport(tx, ctx), note: await latestNote(tx, ctx) } : null);
   if (!d) return (<><AnalyticsNav /><p className="muted">مالكش صلاحية تشوف التقارير.</p></>);
   const { a, note } = d;
-  const aiOn = !!process.env.ANTHROPIC_API_KEY;
   const change = a.lastMonth.revenue > 0 ? ((a.thisMonth.revenue - a.lastMonth.revenue) / a.lastMonth.revenue) * 100 : null;
   const noShowRate = a.thisMonth.bookings > 0 ? (a.thisMonth.noShows / a.thisMonth.bookings) * 100 : null;
   const max = Math.max(...a.months.flatMap((m) => [m.revenue, m.expenses]), 0);
@@ -59,17 +58,15 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         </div>
       </div>
 
-      <h2>ملخص بالذكاء الاصطناعي</h2>
+      <h2>ملخص الأرقام</h2>
       <div className="card">
         {note ? (
           <>
             <p className="note">{note.body}</p>
-            <p className="muted small">اتكتب {new Date(note.createdAt).toLocaleDateString("ar-EG")} بطلب من {note.by}. الملخص بيقرا الأرقام اللي في الصفحة دي بس، من غير أسماء عملاء.</p>
+            <p className="muted small">اتكتب {new Date(note.createdAt).toLocaleDateString("ar-EG")} بطلب من {note.by}. الملخص معمول من الأرقام اللي في الصفحة دي بس، من غير أسماء عملاء.</p>
           </>
         ) : <p className="muted">لسه مفيش ملخص.</p>}
-        {aiOn ? (
-          <form action={writeNoteAction}><button type="submit" className={note ? "secondary" : ""}>{note ? "اكتب ملخص جديد" : "اكتب ملخص للأرقام"}</button></form>
-        ) : <p className="muted small">الملخص بالذكاء الاصطناعي هيشتغل لما يتحط مفتاح Claude على السيرفر.</p>}
+        <form action={writeNoteAction}><button type="submit" className={note ? "secondary" : ""}>{note ? "اكتب ملخص جديد" : "اكتب ملخص للأرقام"}</button></form>
       </div>
 
       <h2>الإيراد والمصروفات آخر 6 شهور</h2>

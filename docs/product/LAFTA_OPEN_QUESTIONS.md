@@ -1,0 +1,58 @@
+> **Approval checkpoint 2026-11-09:** D-COST-001 is now **CONFIRMED** and supplements the previous 53 confirmed D-ORG decisions. Existing question list remains open unless a later explicit approval resolves it. The questions at the end about OCR quotas, paid integrations and local hardware are still **OPEN**.
+
+# LAFTA — Open Questions & Approval Gates | 2026-11-07
+
+**Current:** 53 CONFIRMED; all expansion proposals remain PROPOSED. No further approval has been granted in this turn.
+
+## أسئلة حاسمة قبل اعتماد المنتج الأول أو تحديد الـMVP
+
+| Gate | OPEN QUESTION | Why it matters | Recommendation |
+|---|---|---|---|
+| G-01 | من أول عميل مستهدف؟ شركة ملاعب / مساحات / خدمات / أخرى؟ | يحدد رحلة المستخدم والإيراد | مقابلات قصيرة مع عملاء حقيقيين قبل MVP |
+| G-02 | ما المشكلة التجارية الأشد إلحاحًا التي سندفع لحلها؟ | يمنع بناء منصّة ضخمة قبل التحقق من الطلب | تعريف مهمة واحدة قابلة للقياس |
+| G-03 | هل أول منتج هو حجز أم إدارة عمليات أم متجر؟ | محرك المنصة يتغيّر وفق المنتج الأول | لا نفترض أن الحجز معتمد MVP |
+| G-04 | ما الـMVP الذي يحقق قيمة مستقلة في 1–2 سيناريو؟ | يناسب تأسيس فردي | Core صغير + مسار عمل واحد |
+| G-05 | ما السوق والبلد والقوانين الملزمة؟ | يؤثر على الهوية والخصوصية والإخطارات والمدفوعات | مراجعة قانونية حسب الاختصاص |
+| G-06 | ما نموذج سعر الشركة والباقات وتكلفة الخدمة؟ | يحدد استدامة SaaS | اختبار التسعير قبل الالتزام |
+| G-07 | هل تنشأ عدة شركات لنفس المستخدم وكيف تنتقل بينها؟ | حدود العزل والتفويض | فصل عضويات الشركات بوضوح |
+| G-08 | ما تعريف Tenant في النشر المشترك والمخصص؟ | أمان البيانات وقابلية التوسع | فصله عن تعريف Organization حتى يقرّر |
+| G-09 | أي العمليات تتطلب شخصين حقيقيين؟ ومن المُعتمد الخارجي عند فريق فردي؟ | قرارات استعادة عالية الخطورة | بدون مُعتمد متاح، لا استعادة متنازع عليها |
+| G-10 | متى وكيف يُحذف أو يُحتفظ بملف هوية؟ | مسؤولية كبيرة على المنصة | حد جمع البيانات قدر الإمكان |
+| G-11 | من يسمح بخفض تصنيف النسخة المحجوبة؟ | D-ORG-054 مفتوح | تفويض صريح واعتماد مستقل للحالات الخطرة |
+| G-12 | متى يُعتبر خطر كشف البيانات جسيمًا؟ | يحكم D-ORG-050 | تقييم الحالة والأثر على الأشخاص |
+| G-13 | ما سجلات الإثبات عند الكشف الأمني وكم مدة حفظها؟ | التحقيق والدفاع عن الحقوق | تحديد الحد الأدنى من البيانات |
+| G-14 | ما تصاريح الدعم وكيف تُراجع؟ | لا تداخل بين منصة LAFTA وشركات العملاء | نطاق قضية محدود وسجل وصول |
+| G-15 | أي حالات للفرع/المنتج وعند الإغلاق ماذا يحدث للالتزامات؟ | سلامة الحجوزات والمخزون | منع الحذف دون مسار مراجعة |
+| G-16 | متى يكون الفرع جاهزًا في كل منتج؟ | تفعيل العملاء | قائمة مخصصة لكل منتج |
+| G-17 | ما جدول الأدوار الافتراضية، وتصنيف الصلاحيات الحساسة؟ | يحدد UX الأمن | قوالب ثم تخصيص ومراجعة |
+| G-18 | ما البيانات المشتركة بين المنتجات ومن يراها؟ | CRM وتقارير موحدة | لا مشاركة تلقائية للبيانات الحساسة |
+| G-19 | ما مدة إعادة المحاولة للمدفوعات والإشعارات والتكاملات؟ | تكرار العمليات | فصل العملية والرسالة والنتيجة |
+| G-20 | أي وظائف السوق/ERP/AI/التجارة ستُؤجّل؟ | منع تمدد الـMVP | DEFERRED افتراضيًا حتى تحقق الطلب |
+
+## هل هناك تعارض مع القرارات المعتمدة؟
+
+- لا يجوز تحويل صلاحية مؤقتة أو قيد أمني إلى امتياز دائم؛ أي صياغة توحي بذلك تُرفض.
+- أي تصور يسمح بالتخصيص الفردي من دون أولوية المنع الصريح يتعارض مع D-ORG-017.
+- أي تصور يربط فرعًا جديدًا أو يفعله للعملاء تلقائيًا يتعارض مع D-ORG-007 وD-ORG-008.
+- أي تصور يسمح بنقل/إلغاء التزامات متأثرة بالتعطل آليًا يتعارض مع D-ORG-011.
+- أي تصور يمنح الدعم أو المُعتمد بيانات التشغيل لمجرد دوره يتعارض مع D-ORG-024 وD-ORG-027.
+- أي تصور يسمح باستمرار قيد أمني بعد Hard Expiry بلا تجديد مستقل يتعارض مع D-ORG-032.
+
+## نقاط ينبغي مراجعتها خارجيًا
+
+الأطر الأمنية العامة (NIST وOWASP) صالحة كمقارنة؛ لا تُفسّر كالتزام قانوني لـLAFTA. خصوصية البيانات، حقوق الأفراد، الإخطارات وأزمنة الاحتفاظ والمدفوعات تحتاج دراسة قانونية حسب السوق المختار. 
+
+
+---
+
+## Cost-policy implementation questions (D-COST-001 — CONFIRMED governing constraint)
+
+| ID | Status | Question |
+|---|---|---|
+| Q-COST-01 | OPEN | Which company/plan gets which monthly OCR quota? Twenty was an example; source defaults of 30/50/300/2000 are not business approval. |
+| Q-COST-02 | OPEN | How does quota consumption work (attempt, unique accepted job, successful read), when does it reset, and how are technical failures retried/refunded? |
+| Q-COST-03 | OPEN | Which exact OCR pipeline meets Arabic/English receipt accuracy and CPU/RAM limits on existing hardware? |
+| Q-COST-04 | OPEN | How do duplicate recognition, branch permissions and audit history work without cross-tenant data leaks or duplicate postings? |
+| Q-COST-05 | DEFERRED | Which live external hosting, messaging, payment and statutory integrations will need explicit budget approval before launch? |
+
+**Clarification:** Choosing an OCR library or a plan limit is **not** authorized merely because D-COST-001 is confirmed.

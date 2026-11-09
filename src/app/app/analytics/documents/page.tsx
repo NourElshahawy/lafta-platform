@@ -3,6 +3,7 @@ import { withOrg } from "@/server/kernel/db";
 import { branchesFor } from "@/server/kernel/access";
 import { listBranches } from "@/modules/orgs/service";
 import { documentSummary, listDocuments } from "@/modules/ai/documents";
+import { readerKind } from "@/modules/ai/providers";
 import { expenseAccounts, listExpenses } from "@/modules/expenses/service";
 import { orgToday } from "@/server/kernel/numbers";
 import { Flash } from "../../flash";
@@ -14,7 +15,8 @@ import { STATUS_AR } from "./labels";
 export default async function DocumentsPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { user, org } = await requireSession();
   const flash = await searchParams;
-  const aiOn = !!process.env.ANTHROPIC_API_KEY;
+  const reader = await readerKind();
+  const aiOn = reader !== "manual";
   const d = await withOrg(user.id, org.id, async (tx, ctx) => {
     if (!ctx.access.grants.has("expense.record")) return null;
     const scope = branchesFor(ctx.access, "expense.record");
@@ -37,7 +39,11 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
       <AnalyticsNav />
       <Flash {...flash} />
       <h2>قراءة الفواتير والإيصالات</h2>
-      <p className="muted">صوّر فاتورة أو إيصال (كهربا، إيجار، صيانة، مشتريات صغيرة) وارفعه. {aiOn ? "الذكاء الاصطناعي هيقرا البيانات، وإنت تراجعها قبل ما تتسجّل." : "الذكاء الاصطناعي مش متفعّل على السيرفر لسه، فهتكتب البيانات بإيدك جنب الصورة."}</p>
+      <p className="muted">صوّر فاتورة أو إيصال (كهربا، إيجار، صيانة، مشتريات صغيرة) وارفعه. {reader === "local"
+        ? "برنامج قراءة مجاني على السيرفر هيطلّع البيانات (عربي وإنجليزي)، وإنت تراجعها وتصلّحها قبل ما تتسجّل."
+        : reader === "paid"
+          ? "الذكاء الاصطناعي هيقرا البيانات، وإنت تراجعها قبل ما تتسجّل."
+          : "مفيش برنامج قراءة متسطّب على السيرفر، فهتكتب البيانات بإيدك جنب الصورة."} نفس الملف لو اترفع تاني بيفتح نفس الفاتورة ومش بيتقري تاني.</p>
       <div className="stats">
         <div className="card stat main"><div className="label">مستني مراجعتك</div><div className="value">{count(d.summary.toReview + d.summary.failed)}</div></div>
         <div className="card stat"><div className="label">مصروفات الشهر ده</div><div className="value">{money(d.summary.monthExpenses)}</div></div>
@@ -48,7 +54,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
           <input type="file" name="file" required accept="image/jpeg,image/png,image/webp,application/pdf" capture="environment" />
         </label>
         {branchSelect}
-        <button type="submit">{aiOn ? "ارفع واقرا بالذكاء الاصطناعي" : "ارفع"}</button>
+        <button type="submit">{aiOn ? "ارفع واقرا البيانات" : "ارفع"}</button>
       </form>
 
       <h2>الملفات</h2>

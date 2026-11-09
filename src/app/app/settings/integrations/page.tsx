@@ -8,6 +8,7 @@ import { requireSession } from "../../lib";
 import { SettingsNav } from "../settings-nav";
 import { INTEGRATION_STATUS, OUTBOX_KIND, OUTBOX_STATUS, providerError } from "../labels";
 import { removeIntegrationAction, savePaymobAction, saveWhatsAppAction, verifyIntegrationAction } from "../actions";
+import { paidServiceApproved } from "@/server/kernel/cost-policy";
 
 function Status({ i }: { i: IntegrationView | undefined }) {
   if (!i) return <p className="muted small">مش مربوط.</p>;
@@ -47,6 +48,9 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
       {!keyReady && <p className="flash error">تخزين المفاتيح السرية مش متفعّل على السيرفر لسه. اللي بيدير السيرفر لازم يحط LAFTA_SECRET_KEY.</p>}
 
       <h2>واتساب بيزنس (تذكير العملاء بالحجز)</h2>
+      {!paidServiceApproved("whatsapp") && (
+        <p className="flash error" role="status">إرسال رسايل واتساب متوقف دلوقتي لأنه بيتحاسب عليه فلوس، لحد ما لفتة توافق عليه. تقدر تحفظ الربط وتجرّبه، بس مفيش رسايل هتتبعت.</p>
+      )}
       <div className="card" style={{ maxWidth: 620 }}>
         <Status i={wa} />
         {wc.displayNumber && <p className="small">الرقم اللي بيبعت: <bdi dir="ltr">{wc.displayNumber}</bdi></p>}
@@ -62,6 +66,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
       </div>
 
       <h2>Paymob (الدفع بالكارت)</h2>
+      <p className="muted small">الدفع بالكارت لسه مش شغال جوه لفتة. الربط هنا بيتأكد من المفاتيح بس، ومفيش أي عملية دفع بتتعمل.</p>
       <div className="card" style={{ maxWidth: 620 }}>
         <Status i={pm} />
         <form action={savePaymobAction}>

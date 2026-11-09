@@ -114,7 +114,7 @@ describe("expenses read from documents", () => {
   it("AI reads a receipt, a person checks it, and the expense posts with its VAT", async () => {
     const org = await newOrg();
     const ai = fakeAi({});
-    const id = await as(org.owner, org.orgId, (tx, ctx) => uploadDocument(tx, ctx, { branchId: org.branchId, fileName: "electricity.jpg", content: JPEG }));
+    const { id } = await as(org.owner, org.orgId, (tx, ctx) => uploadDocument(tx, ctx, { branchId: org.branchId, fileName: "electricity.jpg", content: JPEG }));
     expect(await readDocument(org.owner.id, org.orgId, id, ai)).toBe("read");
     const doc = await as(org.owner, org.orgId, (tx, ctx) => getDocument(tx, ctx, id));
     expect(doc).toMatchObject({ status: "read", mediaType: "image/jpeg", model: "test-model", reading: { supplierName: "شركة الكهرباء", total: 114000 } });
@@ -149,7 +149,7 @@ describe("expenses read from documents", () => {
   it("when the AI fails, the document waits for the fields to be typed by hand; it can also be discarded", async () => {
     const org = await newOrg();
     const down = fakeAi(new AppError(503, "ai_unavailable", "down"));
-    const id = await as(org.owner, org.orgId, (tx, ctx) => uploadDocument(tx, ctx, { branchId: org.branchId, fileName: "bill.pdf", content: PDF }));
+    const { id } = await as(org.owner, org.orgId, (tx, ctx) => uploadDocument(tx, ctx, { branchId: org.branchId, fileName: "bill.pdf", content: PDF }));
     expect(await readDocument(org.owner.id, org.orgId, id, down)).toBe("failed");
     expect(await as(org.owner, org.orgId, (tx, ctx) => getDocument(tx, ctx, id))).toMatchObject({ status: "failed", error: "ai_unavailable", reading: null });
     expect(await as(org.owner, org.orgId, (tx, ctx) => documentSummary(tx, ctx))).toMatchObject({ failed: 1 });
@@ -162,7 +162,7 @@ describe("expenses read from documents", () => {
     expect(bal(tb, "5107")).toBe(45000);
     expect(bal(tb, "1102")).toBe(-45000);
 
-    const other = await as(org.owner, org.orgId, (tx, ctx) => uploadDocument(tx, ctx, { branchId: org.branchId, fileName: "dup.jpg", content: JPEG }));
+    const { id: other } = await as(org.owner, org.orgId, (tx, ctx) => uploadDocument(tx, ctx, { branchId: org.branchId, fileName: "dup.jpg", content: JPEG }));
     await as(org.owner, org.orgId, (tx, ctx) => discardDocument(tx, ctx, other));
     // A discarded document is not sent to the AI again.
     await expect(readDocument(org.owner.id, org.orgId, other, fakeAi({}))).rejects.toMatchObject({ code: "bad_transition" });

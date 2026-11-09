@@ -1,0 +1,904 @@
+> **CURRENT APPROVAL UPDATE — 2026-11-09:** D-COST-001 is **CONFIRMED**, in addition to the previously confirmed D-ORG-001..053. D-ORG-054 remains OPEN. Historical headings below saying "zero new approvals" refer to the 2026-11-07 snapshot only. See the D-COST-001 entry at the end of this file and `LAFTA_ZERO_ADDITIONAL_COST_POLICY.md`.
+
+# LAFTA — Decisions Log
+**Current authoritative checkpoint (Discovery Expansion 6.0, 2026-11-07):** D-ORG-001..053 CONFIRMED (53 founder-approved). D-ORG-054 remains OPEN in historical discussion and has a PROPOSED recommended answer in appended pack. Plus 86 additional PROPOSED recommendations, **zero new approvals**. All older current/latest headings are historical snapshots.
+
+**Current authoritative checkpoint:** D-ORG-001..053 CONFIRMED (53 decisions); D-ORG-054 OPEN. Earlier OPEN references remain only as historical analysis.
+**Version:** Discovery 5.1 · 2026-11-07  
+**Evidence:** `LAFTA_PROJECT_CONTEXT.md`, §2.7. This file records the founder's previously explicit YES; rationales below are product implications/inferences, **not verbatim past founder reasoning**.
+
+## D-ORG-001 — Multiple digital products per organization
+- **Status:** CONFIRMED (approved before this session)
+- **Decision:** One organization may own more than one digital product, e.g., booking + website + online store + custom platform.
+- **Product rationale (inferred):** Avoid forcing users to create separate companies for different digital experiences and support an expandable ecosystem.
+- **Consequences:** Products share organization ownership; product-specific settings and permissions need analysis.
+- **Not decided:** Shared data, billing, cross-product integrations, product lifecycle, MVP sequence.
+
+## D-ORG-002 — Primary and secondary business activities
+- **Status:** CONFIRMED (approved before this session)
+- **Decision:** One organization has one primary business activity and can have multiple secondary business activities.
+- **Product rationale (inferred):** Useful for business-first onboarding and recommendations while supporting multi-activity businesses.
+- **Consequences:** Organization-level activity classification should not be confused with digital product type or branch coverage.
+- **Not decided:** Taxonomy, activity editing, branch activity availability, industry restrictions.
+
+## D-ORG-003 — Unified organization dashboard and separate product management
+- **Status:** CONFIRMED (approved before this session)
+- **Decision:** Each digital product has its own settings and management area, with a unified organization dashboard.
+- **Product rationale (inferred):** Preserve product-specific control while maintaining an organization-wide overview.
+- **Consequences:** Need permissions and reporting scope; dashboard content and allowed actions not established.
+- **Not decided:** Widgets/KPIs, quick actions, access control, navigation, aggregation method.
+
+## D-ORG-004 — Branch relationship to organization
+- **Status:** CONFIRMED — approved explicitly by founder on 2026-11-07.
+- **Decision:** A branch is an operational unit subordinate to its organization; by default it is **not** a separate organization. The organization remains the parent of branches.
+- **Approval evidence:** Founder: «أوافق على القرار D-ORG-004: الفروع وحدات تشغيلية تابعة للشركة وليست شركات مستقلة افتراضيًا.»
+- **Product rationale (analysis, not verbatim founder rationale):** Supports unified management, avoids duplicating organization accounts for ordinary branches, and allows future branch-level operations with centralized oversight.
+- **Implications:** Organization → Branch is an approved structural relationship. A branch must not silently become an independent organization. Branch ownership does not itself approve shared inventory, automatic access, reporting, or a product-to-branch assignment.
+- **Explicitly not decided:** Whether branches are optional/required, physical vs operational branch definition, how many branches, branch-specific permissions, shared products, statuses and closure, legally independent franchises, whether Organization is exactly identical to a technical Tenant.
+
+## D-ORG-005 — Optional branches per organization
+- **Status:** CONFIRMED — approved explicitly by founder on 2026-11-07.
+- **Decision:** An organization can have **zero or more branches (0..N)**. Creating a branch is not a prerequisite for establishing an organization.
+- **Approval evidence:** Founder: «أوافق على D-ORG-005: الفروع اختيارية، والشركة ممكن يكون عندها صفر أو أكثر من الفروع.»
+- **Product rationale (analysis, not verbatim founder rationale):** Supports online-only organizations and avoids invented or meaningless default branches while retaining a branch model for businesses that need it.
+- **Consequences:** Organization onboarding cannot universally require a branch. Product-specific operational flows may need a branch, location, resource or fulfillment origin, but such requirements must be analyzed separately.
+- **Explicitly not decided:** Whether a branch is automatically created in any optional workflow, branch-specific role/access model, physical location definitions, lifecycle/statuses, which products require branches, or cross-branch product scope.
+
+## D-ORG-006 — Relationship between digital products and branches
+- **Status:** CONFIRMED — approved explicitly by founder on 2026-11-07.
+- **Decision:** A digital product is owned by its organization and may work with no branches, cover one branch, or serve multiple branches according to the product's nature.
+- **Approval evidence:** Founder: «أوافق على D-ORG-006: المنتج الرقمي مملوك للشركة وممكن يشتغل بدون فروع أو يخدم فرعًا أو عدة فروع حسب نوعه.»
+- **Product rationale (analysis, not verbatim founder rationale):** Enables organization-level experiences and multi-branch operations with a shared product instead of mandatory duplicate instances, compatible with D-ORG-001, 004 and 005.
+- **Consequences:** Branches are optional scopes of a product, not the owning organization. A product's management area remains product-specific under D-ORG-003.
+- **Explicitly not decided:** Which products are branch-aware, actual branch assignment defaults, prices, resources, stocks, users/permissions, customer identity, closing/reassigning a branch, product lifecycle, or MVP scope.
+
+## D-ORG-007 — Explicit branch-to-product assignment
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** When a new branch is added, its inclusion in any existing digital product requires **explicit selection/assignment**. It is **not automatically attached** to existing products.
+- **Approval evidence:** Founder: «أوافق على D-ORG-007: ربط أي فرع جديد بالمنتجات الرقمية الموجودة يتم باختيار صريح، وليس تلقائيًا. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not verbatim founder rationale):** Avoids unexpectedly including a new branch in products not configured to serve it; supports deliberate product coverage and operational readiness.
+- **Consequences:** Creating a branch and assigning it to an existing product are distinct user actions. The assigned products of a branch need a discernible management flow. Products without branch requirements continue to work at organization level.
+- **Explicitly not decided:** Who may assign/detach a branch; whether assignment immediately exposes it to customers; whether a draft/disabled state is needed; what information/readiness is required; how to remove links when bookings/orders exist; whether bulk assignment is supported; whether newly created products select existing branches by default.
+
+## D-ORG-008 — Separate customer activation after branch assignment
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** Assigning a branch to a digital product is an administrative link only; it **does not** make the branch available to customers. Customer-facing activation is a distinct step.
+- **Approval evidence:** Founder: «أوافق على D-ORG-008: ربط الفرع بالمنتج إداريًا لا يعني إتاحته للعملاء، والتفعيل خطوة مستقلة. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not a founder quote):** Avoid exposing an incomplete branch to customers, while allowing staff to prepare operations in advance.
+- **Consequences:** Organization branch existence, product assignment, and customer-facing activation are distinct concepts; customer experience must not rely on assignment alone to imply visibility.
+- **Explicitly not decided:** Mandatory readiness requirements, role able to activate, activation UI/status taxonomy, visibility vs booking/transaction eligibility, applicability to internal-only products, deactivation/pause behavior, handling in-flight bookings/orders, MVP inclusion.
+
+## D-ORG-009 — Product-specific readiness checks before customer activation
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** Customer-facing activation of an assigned branch requires meeting **essential readiness requirements**, which **differ by digital product type**. Missing nonessential settings generate **warnings**, not hard blockers.
+- **Approval evidence:** Founder: «أوافق على D-ORG-009: تفعيل الفرع للعملاء يتطلب استيفاء شروط جاهزية أساسية تختلف حسب نوع المنتج، مع تحذيرات للإعدادات غير الضرورية. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not a founder quote):** Prevent customer-facing flows from going live in a materially unusable state without making decorative/noncritical setup an unnecessary obstacle.
+- **Consequences:** Activation is evaluated for the relevant product/branch context; a failed critical check blocks activation, while a noncritical gap remains visible as a warning. This extends D-ORG-007/008, rather than requiring branches for products that operate without branches.
+- **Explicitly not decided:** Which checks are mandatory per product; how checks are displayed; who can activate or override (no override approved); what happens when readiness is lost after activation; whether warning acknowledgment is required; checks for internal-only products; alerting, revalidation frequency, live bookings/orders, MVP scope.
+
+## D-ORG-010 — Loss of essential readiness after customer activation
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** If an already customer-active branch loses an essential product-specific readiness condition, **prevent only the affected new operations**, notify the responsible administrator, and **preserve existing commitments until explicitly handled**. Do not automatically disable unrelated healthy operations or cancel/delete existing commitments.
+- **Approval evidence:** Founder: «أوافق على D-ORG-010: عند فقدان شرط جاهزية أساسي بعد التفعيل، نمنع العمليات الجديدة المتأثرة فقط، وننبّه المسؤول، ونحافظ على الالتزامات القائمة لحين التعامل معها. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not verbatim founder rationale):** Limit harm to customer-facing operations without blanket disruption; retain traceability and obligations already accepted.
+- **Consequences:** New-action eligibility is distinct from existing transaction status and from branch-wide publication. An affected operation cannot accept new commitments until relevant readiness is restored; impacted commitments require follow-up, not silent cancellation. Alerting is a confirmed requirement in principle, not a finalized channel/escalation design.
+- **Explicitly not decided:** Detection triggers and frequency, granular affected-operation boundaries, customer display, rollback/recovery, notification recipients/channels, handling existing reservations/orders/refunds, override, responsible roles, exact status taxonomy, MVP scope.
+
+## D-ORG-011 — Human review of affected existing commitments
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** Existing bookings, orders, or other accepted commitments impacted by an operational disruption are reviewed by an **authorized person** before deciding on the appropriate resolution. **No automatic transfer, rescheduling, or cancellation** of those commitments occurs solely because of the disruption.
+- **Approval evidence:** Founder: «أوافق على D-ORG-011: الالتزامات القائمة المتأثرة بالتعطل تخضع لمراجعة بشرية من شخص مخوّل، ولا يحدث نقل أو إعادة جدولة أو إلغاء تلقائي. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not a verbatim founder rationale):** Preserve customer promises and prevent unintended changes when suitable alternatives, refund implications, and customer consent vary by product and incident.
+- **Consequences:** Distinguish incident detection and protecting new actions (D-ORG-010) from reviewing preexisting commitments (D-ORG-011). Preserve original commitments and make a human-authorized decision before changes. This does not implicitly approve any particular role, resolution action, notification channel, timeline, refund policy or customer consent policy.
+- **Explicitly not decided:** Identity of authorized reviewer; whether reviewers are assigned by organization, branch, product or combination; escalation when no reviewer is available; customer participation/consent; what actions they can approve; audit trail requirements; timing; notifications; payment/refund life cycles; any future automation.
+
+## D-ORG-012 — Scope of authority for reviewing affected commitments
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** Review authority for affected commitments is limited to the authorized **product and branch scopes where a branch exists**, with oversight possible for appropriately authorized organization-level people. For branchless products, the relevant scope is product/organization.
+- **Approval evidence:** Founder: «أوافق على D-ORG-012: صلاحية مراجعة الالتزامات المتأثرة تكون محددة بنطاق المنتج والفرع عند وجود فرع، مع إمكانية إشراف مخوّل على مستوى الشركة. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not verbatim founder reasoning):** Constrains access to the correct operational context, prevents unintended cross-branch or cross-product exposure, while allowing appropriately scoped centralized oversight.
+- **Consequences:** Review access requires context checks, not just a job title. A reviewer assigned only to one branch/product must not gain access to unrelated branches/products. Review authority alone does not grant permission to approve or execute a cancellation, transfer, reschedule, payment adjustment or refund.
+- **Explicitly not decided:** Final roles, how permission is granted/revoked, delegated coverage, escalation, whether review and execution permissions are separate, customer consent and financial authorization, audit rules, cross-organization support access, MVP implementation.
+
+## D-ORG-013 — Separate permissions for reviewing and resolving affected commitments
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** **Review**, **propose**, **approve**, and **execute** are distinct permission types. They may be explicitly granted together to the same authorized person. This decision **does not impose dual approval or two different people** for every transaction.
+- **Approval evidence:** Founder: «أوافق على D-ORG-013: المراجعة والاقتراح والموافقة والتنفيذ صلاحيات مستقلة، ويمكن جمعها لشخص واحد بتفويض صريح. ده لا يفرض موافقة مزدوجة على كل عملية. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not quoted founder reasoning):** Allows least-privilege access and sensible operational workflows for small businesses, without giving every reviewer power to change bookings, payments, or other commitments.
+- **Consequences:** A user can be authorized to inspect or propose a remedy without executing it. Each step must be evaluated against the explicitly granted action and the applicable product/branch scope (D-ORG-012). One person may perform multiple steps if explicitly authorized; the rules for when approval is required remain OPEN.
+- **Explicitly not decided:** Who grants/revokes permissions; exact roles and default templates; approval requirements/thresholds per action; refunds, customer consent, escalation; temporary access; audit-event details; MVP scope.
+
+## D-ORG-014 — Editable role templates with explicitly scoped permissions
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** LAFTA provides **predefined role templates that can be customized**. Actual permissions are granted with explicit organization, product and (where applicable) branch scope, and modifications are performed only by an **authorized person**.
+- **Approval evidence:** Founder: «أوافق على D-ORG-014: نعتمد قوالب أدوار جاهزة قابلة للتخصيص، مع صلاحيات محددة حسب نطاق الشركة والمنتج والفرع، والتعديل بواسطة شخص مخوّل. وثّق القرار ونكمل.»
+- **Product rationale (analysis; not a quote from founder):** Helps small organizations start with understandable permissions while allowing different operational needs without overbroad, fixed access. Preserves the action-level distinction in D-ORG-013 and scope constraints in D-ORG-012.
+- **Consequences:** A template's name alone must not be treated as a blanket grant to all products/branches; an authorized grant and applicable scope matter. A person may have multiple permissions via an explicitly customized role; no universal requirement for two-person approvals follows.
+- **Explicitly not decided:** Whether customization edits a shared role for everyone or creates an independent copy; direct per-user overrides; predefined role names and defaults; who can grant/revoke or manage custom roles; permission inheritance, audit details, temporary access, cross-tenant support, MVP inclusion.
+
+## D-ORG-015 — Immutable LAFTA templates and organization-owned reusable custom roles
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** Original LAFTA role templates remain unchanged. An organization can create reusable custom roles derived from those templates. When an authorized person edits a custom role, the changes affect employees assigned to that role **after the system displays the impact and the authorized person explicitly confirms the change**.
+- **Approval evidence:** Founder: «أوافق على D-ORG-015: قوالب LAFTA الأصلية تفضل ثابتة، والشركة تقدر تنشئ منها أدوار مخصصة قابلة لإعادة الاستخدام، وتعديل الدور المخصص ينعكس على الموظفين المرتبطين به بعد إظهار تأثير التغيير والتأكيد عليه. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not a verbatim founder rationale):** Gives small organizations quick starting templates, prevents unintended modifications to platform defaults, and enables consistent role updates across staff while putting a confirmation checkpoint before potentially broad permission changes.
+- **Consequences:** Distinguish platform role template from organization custom role and from employee role assignment. An edit-preview must show affected assignees and relevant permission/scope differences before confirmation. Existing users of the custom role receive the confirmed update; staff with other roles must not be changed by this edit. Changes still respect organization/product/branch scope (D-ORG-012/014), and review/propose/approve/execute remain independently grantable (D-ORG-013).
+- **Explicitly not decided:** Whether an individual employee may get a per-person permission exception; the exact preview fields, notification behavior, change history/rollback, effective timing, active-session handling, whether role edits require additional approval, removal of users/roles, grant/revoke authority, default role catalog, MVP.
+
+## D-ORG-016 — Individual permission exceptions alongside reusable roles
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** An employee may have **individual permission exceptions** in addition to their assigned shared/custom roles, provided their effective permissions are clearly visible and all grants respect authorized organization, product and (when applicable) branch scope.
+- **Approval evidence:** Founder: «أوافق على D-ORG-016: نسمح باستثناءات صلاحيات فردية للموظفين بجانب الأدوار المشتركة، بشرط وضوح الصلاحيات الفعلية واحترام نطاق الشركة والمنتج والفرع. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not verbatim founder reasoning):** Accommodates different duties without proliferating almost-identical roles; retains clarity about who can actually do what and where.
+- **Consequences:** Role permission sets and person-specific exceptions are distinct sources; an effective-permissions view must expose the resulting access and its applicable org/product/branch scope. Editing a shared custom role still follows D-ORG-015 impact preview/confirmation. Exception grants must not silently cross another organization's boundary or expand beyond the grantor's authority.
+- **Explicitly not decided:** Precedence when an individual allow conflicts with a role-based deny (or vice versa); whether explicit deny exceptions are supported; direct-grant authority; expiry and emergency privileges; multiple-role interaction; audit/notifications; timing and session revocation; exact UX and MVP inclusion.
+
+## D-ORG-017 — Explicit-deny precedence and deny-by-default
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** For the **same action and applicable scope**, an **explicit DENY** takes precedence over any ALLOW, regardless of whether the source is a role or an individual exception. When no valid applicable ALLOW exists, the action is denied by default (implicit denial).
+- **Approval evidence:** Founder: «أوافق على D-ORG-017: المنع الصريح له الأولوية على السماح عند تعارض الصلاحيات على نفس الإجراء والنطاق، وغياب أي سماح صالح يعني عدم السماح. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not verbatim founder rationale):** Prevent accidental permission escalation from role-plus-exception combinations, while retaining a precise distinction between explicit denial and the absence of authorization.
+- **Consequences:** Effective-permission explanations should distinguish ALLOW, explicit DENY, and implicit denial; action/scope context and organization-product-branch boundaries remain material. A valid individual ALLOW can authorize an otherwise ungranted action when no applicable explicit DENY exists and the grant is within authorized scope.
+- **Explicitly not decided:** Exact scope-overlap/inheritance semantics (e.g., organization-wide ALLOW versus branch-specific DENY), multiple simultaneous roles, who can author an explicit DENY, protected platform controls, auditing and revocation timing, MVP inclusion.
+
+## D-ORG-018 — Explicit scope coverage, without implicit inheritance
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** Extending an organization-level permission to digital products and branches must be **explicitly specified**. Broad delegation is supported, but its covered scope must be clearly stated. No implicit permission inheritance merely because a product or branch belongs to the organization.
+- **Approval evidence:** Founder: «أوافق على D-ORG-018: امتداد الصلاحيات من الشركة للمنتجات والفروع يكون محددًا صراحة، مع السماح بتفويض واسع يحدد نطاق التغطية بوضوح، بدون وراثة ضمنية. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not a quote from founder):** Gives authorized organization leaders a usable broad-delegation option while reducing silent privilege expansion into unrelated products or branches and clarifying effective access.
+- **Consequences:** An organization-scoped title or role alone cannot imply access to every product and branch. A valid permission must match the intended action, covered product/branch where relevant, and organization boundary. Explicit DENY remains higher priority than any applicable ALLOW (D-ORG-017). Product-to-branch coverage and customer activation remain separate from authorization (D-ORG-006/007/008).
+- **Explicitly not decided:** Whether an expressly broad grant covers products/branches created **after** the grant, and whether that scope is dynamic or a snapshot; multiple simultaneous roles, direct grant/revoke authority, overlap UI, audit and timing, MVP inclusion.
+
+## D-ORG-019 — Coverage of future products and branches under an existing explicit broad grant
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** For each explicitly broad delegation, the authorized grantor must state whether its covered products and branches are **those existing at grant time only** or **both existing and future products/branches**. The coverage and its impact must be clear when the grant is made. No implicit future inclusion is allowed.
+- **Approval evidence:** Founder: «أوافق على D-ORG-019: عند منح تفويض واسع، المسؤول المخوّل يحدد صراحة هل يشمل المنتجات والفروع الحالية فقط أم الحالية والمستقبلية، مع توضيح نطاق التأثير. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not founder quotation):** Makes future access expansion intentional while preserving a usable broad delegation option; reduces accidental exposure of new business units or digital products.
+- **Consequences:** Existing-only grants do not silently expand on new product/branch creation. Future-inclusive grants may encompass new resources only within the expressly named organization, action and resource category; explicit DENY still wins (D-ORG-017). A grant is not a branch-to-product assignment or customer activation (D-ORG-007/008). Show coverage clearly at grant time.
+- **Explicitly not decided:** Whether a future-inclusive grant requires a notification, extra confirmation when each new resource appears, periodic review, expiration, who can issue such a grant, multiple-role overlap, execution-time permissions, MVP inclusion.
+
+## D-ORG-020 — Notifications and recorded access expansion for future-inclusive grants
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** When an existing **explicit, future-inclusive** grant covers a newly created product or branch, the grant takes effect for that resource within its previously authorized scope **without an additional approval by default**. LAFTA must **notify authorized administrators** and **record the expansion of effective access for later review**.
+- **Approval evidence:** Founder: «أوافق على D-ORG-020: التفويض الصريح الشامل للموارد المستقبلية يسري على الموارد الجديدة ضمن نطاقه، مع إشعار المسؤولين المخوّلين وتسجيل اتساع نطاق الوصول للمراجعة، بدون اشتراط موافقة جديدة افتراضيًا. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not verbatim founder reasoning):** Honor the deliberate future-resource authorization in D-ORG-019 without repetitive approval requests, while keeping widening access visible and traceable.
+- **Consequences:** A future-inclusive grant applies only when action, organization, product/branch category, and any restrictions match. A *current-resources-only* grant does not expand (D-ORG-019). Explicit DENY takes priority (D-ORG-017); no implicit inheritance is introduced (D-ORG-018). Creating a branch still does **not** automatically assign it to a product (D-ORG-007) or activate it to customers (D-ORG-008). Notification and recorded expansion are mandatory concepts, but their UX and event metadata are not yet decided.
+- **Explicitly not decided:** Who qualifies as the notification recipient, delivery channels, frequency/digest, retry and failure handling, event details and retention, time of permission availability, security-sensitive exceptions, periodic reviews, permission grant/revoke authority, MVP scope.
+
+## D-ORG-021 — Explicit constrained permission-administration authority
+- **Status:** CONFIRMED — founder approved explicitly on 2026-11-07.
+- **Decision:** Granting, modifying and revoking permissions requires an **explicit administrative delegation** specifying which **permission types** and **organization/product/branch scopes** the administrator may manage. Administrators **cannot elevate their own privileges**. Sensitive permissions are subject to a separately authorized authority; its exact roles and procedures remain undecided.
+- **Approval evidence (founder):** «أوافق على D-ORG-021: منح وتعديل وسحب الصلاحيات يكون ضمن تفويض إداري صريح يحدد أنواع الصلاحيات والنطاقات المسموح بإدارتها، بدون رفع الشخص صلاحيات نفسه، مع تخصيص سلطة مخوّلة للصلاحيات الحساسة. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not a founder quotation):** Avoid unchecked privilege escalation and over-broad delegation while allowing appropriately scoped administration in multi-branch, multi-product organizations.
+- **Consequences:** Having authority to *administer* a defined permission is not necessarily identical to having authority to *perform* the underlying business action (e.g., administering a booking permission need not authorize the administrator to cancel bookings). A grant/role/individual-exception edit must stay within the administrator's explicit grant-management authority and organization/product/branch boundaries; self-elevation is prohibited. Role modifications still need impact preview and confirmation under D-ORG-015; explicit deny and no implicit inheritance still apply under D-ORG-017/018. D-ORG-020 audit/notification for future-inclusive expansion remains in force.
+- **Explicitly not decided:** Who the initial/highest administrators are, sensitive permission catalog and approval mechanism, whether someone can revoke their own existing permissions without elevating them, whether a privileged administrator can remove the final administrator, emergency recovery, exact logging/notifications, role creation/deletion constraints, session invalidation, MVP scope.
+
+## D-ORG-022 — Protect the final effective access administrator
+- **Status:** CONFIRMED — founder approved explicitly on 2026-11-07.
+- **Decision:** LAFTA must block removal/deactivation of the **last effective organization access administrator**, or revocation of their essential access-management authority, **unless a qualified replacement has been established and confirmed**. There must also be a **secure recovery path** for exceptional loss of access.
+- **Approval evidence (founder):** «أوافق على D-ORG-022: LAFTA يمنع إزالة أو تعطيل آخر مسؤول إداري فعّال أو سحب صلاحيات إدارة الوصول الأساسية منه إلا بعد وجود بديل مؤهل ومؤكد، مع توفير مسار استعادة آمن للحالات الاستثنائية. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not founder quotation):** Prevent an organization from unintentionally losing all access administration while supporting single-founder companies, without forcing two administrators at all times.
+- **Consequences:** This safeguard applies when deleting a user, deactivating an account, revoking a direct permission, removing a role, or editing a custom role if the result removes the final effective administrator. A merely invited or unverified replacement must not be silently treated as confirmed. Existing explicit administration scopes (D-ORG-021), no self-escalation, explicit-deny precedence (D-ORG-017), and role-edit impact confirmation (D-ORG-015) still apply. What counts as 'qualified and confirmed' remains to be defined.
+- **Explicitly not decided:** Identity and organization-ownership evidence, whether the recovery path is self-service or involves authorized platform review, recovery-factor types, handling a compromised final admin, criteria and definition of effective administrator, break-glass limits, audit requirements, approval times, impersonation prevention, dedicated deployment edge cases, MVP inclusion.
+
+## D-ORG-023 — Tiered recovery of organization access administration
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** LAFTA uses a **tiered recovery pathway** for exceptional loss of organization administrative access. Previously established and verified recovery means can restore access **only when sufficient** under a risk-appropriate policy. Cases involving elevated risk, disputed control/ownership, or unavailable/inadequate recovery evidence go to **secure, restricted-scope human review**. This is a recovery policy principle, not permission for unrestricted support access or automatic ownership transfer.
+- **Approval evidence (founder):** «أوافق على D-ORG-023: نعتمد مسار استعادة متعدد المستويات، يعتمد على وسائل موثّقة مسبقًا عند كفايتها، ويحوّل الحالات عالية الخطورة أو المتنازع عليها أو فاقدة وسائل الإثبات إلى مراجعة بشرية آمنة ومحدودة الصلاحيات. وثّق القرار ونكمل.»
+- **Product rationale (analysis; not a quotation from founder):** Enable a solo founder to recover without unnecessary human intervention where verified evidence is sufficient, while reducing account-takeover risk and constraining support intervention in ambiguous cases.
+- **Consequences:** Recovery is a separate exceptional journey from normal permission administration (D-ORG-021), while preserving last-admin protections (D-ORG-022). Successful review must not silently grant unrestricted access. Recovery is sensitive to established evidence and must not rely solely on an unverified claimant. Define ownership verification, review scope, approvals, privacy, notices and records in later decisions.
+- **Explicitly not decided:** Specific factors or evidence thresholds, reviewer identity and role, precise human-review powers, ownership disputes and appeal process, recovery freeze/temporary controls, compromised-session handling, audit fields/retention, notification channels, anti-impersonation tests, dedicated-deployment handling, SLA, MVP status.
+
+## D-ORG-024 — Boundaries of platform support during assisted recovery
+- **Status:** CONFIRMED — founder approved explicitly on 2026-11-07.
+- **Decision:** LAFTA platform support may review evidence pertinent to an administrative-access recovery case and initiate a **specific, authorized, narrowly bounded recovery action**. This authority does **not** confer the organization's ordinary administrator identity or permissions, allow impersonating its administrator, or permit accessing unrelated organizational operational data.
+- **Approval evidence (founder):** «أوافق على D-ORG-024: فريق دعم LAFTA يراجع أدلة الاستعادة ويمكنه بدء إجراء استعادة محدد ومصرّح به، بدون انتحال دور مدير الشركة أو الوصول لبياناتها التشغيلية غير المرتبطة بطلب الاستعادة. وثّق القرار ونكمل.»
+- **Product rationale (analysis, not founder quotation):** Restore access in exceptional cases while limiting cross-tenant exposure, organizational data access, and the damage from compromised or mistaken support action.
+- **Consequences:** Recovery-case access and organization business-administration access are conceptually separate. A support user may see only case-relevant recovery evidence under a bounded authorization, rather than a company's general dashboard, bookings, customer lists, finance, or orders. Merely opening or initiating a recovery request must not by itself grant administrative control. Existing D-ORG-017, D-ORG-021, D-ORG-022 and D-ORG-023 still apply.
+- **Explicitly not decided:** Identity/evidence requirements, which specific support actions are allowed, who approves recovery, whether separate authorization is needed for risky cases, emergency containment, evidence visibility/retention, audit event details, notices, appeals, dedicated deployments, MVP.
+
+## D-ORG-025 — Independent additional approval for high-risk recovery
+- **Status:** CONFIRMED — explicitly approved by founder on 2026-11-07.
+- **Decision:** Organization-administration recovery cases that are **high-risk or disputed** require an **additional independent authorization** before administrative control is restored. This extra approval is **not mandated for every routine recovery**. Independent means distinct from the person who reviewed the case; the eligible approver, independence criteria, and practical solo-founder escalation process remain OPEN.
+- **Approval evidence (founder):** «أوافق على D-ORG-025: الحالات عالية الخطورة أو المتنازع عليها تحتاج اعتمادًا مستقلًا إضافيًا قبل استعادة التحكم الإداري، دون فرض الاعتماد المزدوج على كل حالات الاستعادة. وثّق القرار ونكمل تحليل مسار التصعيد لفريق LAFTA الفردي.»
+- **Product rationale (analysis, not a founder quotation):** Reduce the risk of a single mistaken or compromised case reviewer transferring control of a business, without slowing routine, adequately verified recovery with a blanket dual-approval requirement.
+- **Consequences:** Case review and high-risk authorization are separate functions; support authority remains bounded under D-ORG-024. When no independent approver is available, a high-risk/disputed case cannot be treated as approved through the same person's second click or a silent override. The actual escalation/holding policy is OPEN for D-ORG-026. Preserve an auditable decision record as a PROPOSED operational detail, not yet a finalized audit specification.
+- **Explicitly not decided:** Risk categorization and disputed-case tests; who qualifies as an independent authorizer; whether an external trusted reviewer is acceptable; solo-operator fallback; hold duration and communications; emergency containment; evidence thresholds; appeals; dedicated enterprise responsibilities; MVP commitment.
+
+
+## Current discovery checkpoint — D-ORG-024 approved (2026-11-07)
+- **CONFIRMED:** Support may examine recovery-case-relevant evidence and initiate a specifically authorized recovery procedure, without impersonating organization admins or browsing unrelated business data.
+- **Founder approval:** «أوافق على D-ORG-024: فريق دعم LAFTA يراجع أدلة الاستعادة ويمكنه بدء إجراء استعادة محدد ومصرّح به، بدون انتحال دور مدير الشركة أو الوصول لبياناتها التشغيلية غير المرتبطة بطلب الاستعادة. وثّق القرار ونكمل.»
+- **Dependencies:** D-ORG-017 (deny precedence), D-ORG-021 (bounded admin authorization), D-ORG-022 (last admin), D-ORG-023 (tiered recovery).
+- **OPEN NEXT — D-ORG-025:** Whether high-risk assisted recovery requires independent authorization separate from the case reviewer.
+- **Historical note:** Earlier OPEN references to D-ORG-024 are dated checkpoints superseded by this current one.
+- **DEFERRED:** Implementation, architecture stack, database and Claude prompts.
+
+
+## Current discovery checkpoint — D-ORG-025 approved (2026-11-07)
+- **CONFIRMED:** Independent additional authorization is required before restoring organization administrative control in high-risk or disputed cases; routine cases do not automatically require dual approval.
+- **Founder approval:** «أوافق على D-ORG-025: الحالات عالية الخطورة أو المتنازع عليها تحتاج اعتمادًا مستقلًا إضافيًا قبل استعادة التحكم الإداري، دون فرض الاعتماد المزدوج على كل حالات الاستعادة. وثّق القرار ونكمل تحليل مسار التصعيد لفريق LAFTA الفردي.»
+- **Prior constraints retained:** D-ORG-022 last administrator protection; D-ORG-023 tiered recovery; D-ORG-024 no support impersonation or unrelated tenant-business access; D-ORG-021 restricted delegation.
+- **OPEN NEXT — D-ORG-026:** What should LAFTA do when a high-risk/disputed recovery case requires an independent approver but the platform is operated by one person and no approver is available?
+- **Not approved yet:** Any specific external approver, time delay, self-override, vendor/technology, SLA, or release policy.
+- **Historical note:** The earlier D-ORG-024 checkpoint and older D-ORG-025 OPEN text are preserved as historical states; this latest checkpoint is authoritative.
+- **DEFERRED:** Implementation code, database/schema, technical stack, Claude handoff and MVP scope.
+
+
+## D-ORG-026 — Escalation when independent authorizer is unavailable (solo LAFTA operator)
+- **Status:** CONFIRMED — founder explicitly approved on 2026-11-07.
+- **Decision:** LAFTA may escalate a high-risk or disputed organization-admin recovery case to a **qualified, independently acting, specifically authorized approver**. If no such independent approval is available, **restoration of organization administrative control stays on hold**.
+- **Founder approval evidence (verbatim):** «أوافق على D-ORG-026: نسمح بالتصعيد لمُعتمد مستقل مؤهل ومصرّح له عند الحاجة في الحالات عالية الخطورة أو المتنازع عليها، مع تعليق استعادة التحكم الإداري إذا لم يتوفر اعتماد مستقل. وثّق القرار ونكمل.»
+- **Rationale (analysis, not founder quote):** Enforce D-ORG-025 without requiring the solo founder to masquerade as two independent authorizers; reduce risk of wrongful control transfers.
+- **Consequences:** Neither self-approval nor silent overrides can satisfy the independent-authorization requirement. A held recovery is **not** an approval, a rejection of ownership, or an automatic deactivation of the organization. Existing D-ORG-024 limits on support access to unrelated tenant data remain in force.
+- **Not decided:** Specific approver or external partnership, evidence sharing and privacy permissions, independence/conflicts tests, legal responsibilities and contracts, response times, hold notifications/appeals, emergency containment, monetary costs, enterprise-deployment specifics, MVP scope.
+- **Dependencies:** D-ORG-022 (protect last effective admin), D-ORG-023 (tiered recovery), D-ORG-024 (restricted support access), D-ORG-025 (independent high-risk approval).
+
+## Latest discovery checkpoint — D-ORG-026 approved (2026-11-07)
+- **CONFIRMED:** 26 decisions (D-ORG-001 through D-ORG-026). Escalation to an authorized independent approver is permitted for high-risk/disputed recovery; administrative-control restoration remains pending if independent approval is unavailable.
+- **OPEN NEXT — D-ORG-027:** Minimum necessary recovery evidence and confidentiality/conflict-of-interest boundaries for independent approvers.
+- **PROPOSED, not approved:** Share a case-limited, redacted evidence package with an independent approver screened for conflicts; preserve the hold when safeguards fail.
+- **Historical note:** Earlier mentions of D-ORG-026 as OPEN are past checkpoints, superseded by this latest status.
+- **DEFERRED:** Implementation, code, technical stack, Claude prompts and any final MVP inclusion.
+
+
+## D-ORG-027 — Case-limited independent-approver evidence access
+- **Status:** CONFIRMED — founder approved 2026-11-07.
+- **Decision:** The independent approver may access **only the evidence necessary for each individual recovery case**, with unrelated information protected. The approver's independence and absence of conflicts of interest must be checked before access. The approver is **not** granted access to organization operational data.
+- **Founder approval (verbatim):** «أوافق على D-ORG-027: المُعتمد المستقل يطّلع فقط على الأدلة الضرورية لكل حالة استعادة، مع حماية البيانات غير اللازمة والتحقق من استقلاله وعدم وجود تضارب مصالح، دون منحه وصولًا لبيانات التشغيل. وثّق القرار ونكمل.»
+- **Rationale (analysis, not a founder quotation):** Enable genuinely independent recovery authorization while limiting exposure of identity, business and customer data and protecting neutrality of the decision.
+- **Business behavior:** Evidence visibility is case-scoped; no general cross-tenant browsing, no organization-dashboard impersonation, no booking/customer/financial operational access. If independence cannot be established, this approver cannot decide the case; D-ORG-026's recovery hold still applies when valid independent authorization is unavailable.
+- **Dependencies:** D-ORG-023 tiered recovery, D-ORG-024 support access restriction, D-ORG-025 independent high-risk authorization, D-ORG-026 qualified approver and hold policy.
+- **Not yet decided:** Which evidence is essential by case type; masking/redaction mechanics; who verifies impartiality; what happens if a conflict is discovered midway; replacement-approver procedure; retention, audit detail, legal obligations, channels of evidence exchange or MVP priority.
+
+## Latest discovery checkpoint — D-ORG-027 approved (2026-11-07)
+- **CONFIRMED:** 27 structural decisions, D-ORG-001 through D-ORG-027.
+- **OPEN NEXT — D-ORG-028:** If a conflict of interest or loss of independence is identified before or during an external approver's review, should the approver be removed and the case reassigned, and what is the status of work already performed?
+- **PROPOSED (not approved):** Immediately suspend that approver's decision authority and evidence access; preserve an audit trail and reassign to a different verified independent approver, or keep administrative restoration on hold when none is available. Avoid treating a contaminated approval as valid by default.
+- **DEFERRED:** Implementation stack, code, database, execution prompts, MVP commitment.
+- **Historical-status note:** Earlier references marking D-ORG-027 OPEN describe prior checkpoints; this latest section is authoritative.
+
+
+## D-ORG-028 — Conflict of interest discovered in independent recovery approval
+- **Status:** CONFIRMED — founder approved on 2026-11-07.
+- **Decision:** On verified conflict of interest involving an independent approver, remove the approver from the case, terminate their case-evidence access, and restart independent review with a different qualified independent approver. Prior approval from the conflicted approver cannot serve as a valid basis for administrative-control restoration. If no replacement is available, restoration remains on hold.
+- **Founder approval (verbatim):** «أوافق على D-ORG-028: عند التحقق من تضارب مصالح المُعتمد المستقل، يتم استبعاده من الحالة وإيقاف وصوله للأدلة وإعادة المراجعة بواسطة مُعتمد مستقل مؤهل، ولا تُقبل موافقته السابقة كأساس صالح لاستعادة التحكم. إذا لم يتوفر بديل تظل الاستعادة معلقة. وثّق القرار ونكمل.»
+- **Rationale (analysis, not quoted founder rationale):** Preserve the actual independence required by D-ORG-025..027, prevent further exposure of recovery evidence, and avoid using compromised authorization as the basis for restoring administrative control.
+- **Consequences:** Case must distinguish verified conflict from mere allegation; reviewer removal and evidence-access withdrawal need to be recorded; a new qualified approver must independently reassess the case. A hold is on restoring administrative control, not necessarily on every other case-support activity.
+- **Boundaries:** Does not automatically revoke administrative control if restoration already happened before a conflict was discovered. That post-restoration scenario is the next open decision. No automatic deletion of historic audit records or evidence is approved; no data-retention mechanics, notification recipients, case response times, or technical revocation method are settled.
+- **Dependencies:** D-ORG-023 tiered recovery, D-ORG-024 restricted platform support, D-ORG-025 independent high-risk approval, D-ORG-026 hold without independent approval, D-ORG-027 case-limited evidence and conflict screening.
+
+## Latest discovery checkpoint — D-ORG-028 approved (2026-11-07)
+- **CONFIRMED:** 28 structural decisions, D-ORG-001 through D-ORG-028.
+- **OPEN NEXT — D-ORG-029:** What should LAFTA do if a conflicted approver is discovered **after** administrative-control restoration has already occurred? Consider immediate containment vs automatic revocation, preserving customer/business continuity, and independent reassessment.
+- **PROPOSED, not approved:** Immediately open a security review and apply narrowly scoped temporary protections to high-risk administrative actions while a new independent reassessment determines appropriate disposition; do not automatically cancel operational commitments or presume the rightful owner.
+- **Other OPEN:** Evidence access and retained copies after revocation, conflict verification criteria, notifications, evidence/audit retention, appeals, timeline and MVP priority.
+- **Historical note:** Earlier D-ORG-028 OPEN references are superseded by this checkpoint.
+- **DEFERRED:** Implementation code, stack/schema, Claude prompts and MVP commitment.
+
+
+## D-ORG-029 — Verified conflict discovered after completed administrative recovery
+- **Status:** CONFIRMED — founder explicitly approved on 2026-11-07.
+- **Decision:** If a conflict of interest involving the independent approver is discovered after administrative control has already been restored, open an **independent security review** and apply **temporary, narrowly scoped containment** to high-risk administrative actions. Do **not** automatically reverse the completed restoration or suspend the organization's business operations in their entirety.
+- **Founder approval (verbatim):** «أوافق على D-ORG-029: عند اكتشاف تضارب مصالح المُعتمد بعد تنفيذ الاستعادة، نفتح مراجعة أمنية مستقلة ونطبق احتواءً مؤقتًا ومحدودًا للإجراءات الإدارية عالية الخطورة، دون إلغاء الاستعادة أو تعطيل تشغيل الشركة بالكامل تلقائيًا. وثّق القرار ونكمل.»
+- **Rationale (analysis, not founder quotation):** Reduce risk of further unauthorized privilege/ownership changes while avoiding prejudgment of the rightful administrator and preserving unaffected customer/business activity.
+- **Consequences:** Separate post-recovery security containment from recovery approval validity and final ownership adjudication; preserve existing operational records and commitments; ensure independent review of the prior compromised approval. No automatic cancellation of bookings/orders or assumed ownership reversal.
+- **Dependencies:** D-ORG-021 restricted permission management; D-ORG-022 protect final effective administrator; D-ORG-024 support authority limits; D-ORG-025 independent approval; D-ORG-026 independent escalation; D-ORG-027 case-limited evidence; D-ORG-028 conflicted approver handling.
+- **Not decided:** Who may initiate/authorize or lift containment; which administrative actions are sensitive; containment duration, emergency exceptions, dispute notices, investigation outcomes, appeal, data handling, detailed audit/SLA, MVP priority.
+
+## Latest discovery checkpoint — D-ORG-029 approved (2026-11-07)
+- **CONFIRMED:** 29 structural decisions, D-ORG-001..D-ORG-029.
+- **OPEN NEXT — D-ORG-030:** Who may authorize, apply and lift temporary high-risk administrative containment while an independent post-restoration review is underway?
+- **PROPOSED (not approved):** Assign containment authority separately from organization admin and recovery reviewer; apply only case-scoped, time-bounded restrictions with recorded rationale and independent oversight for high-risk actions. Specific approver, expiry and scope rules remain OPEN.
+- **DEFERRED:** Implementation details, stack/schema, Claude prompts, MVP feature commitment.
+- **Historical status note:** Earlier OPEN markers below are snapshots, not current decisions.
+
+
+## D-ORG-030 — Approved security containment authority
+- **Status:** CONFIRMED — founder explicitly approved on 2026-11-07.
+- **Decision:** A specifically authorized LAFTA security officer may impose *temporary, narrowly scoped containment* of high-risk administrative actions when a risk is documented. The decision must be recorded; whether to continue restrictions or lift them is subject to independent review.
+- **Founder approval (verbatim):** «أوافق على D-ORG-030: مسؤول أمني مخوّل في LAFTA يقدر يفرض احتواءً مؤقتًا ومحدودًا عند خطر موثّق، مع تسجيل القرار وإخضاع استمرار القيود أو رفعها لمراجعة مستقلة. وثّق القرار ونكمل.»
+- **Rationale (product analysis, not quoted founder rationale):** Enable timely action to prevent further harmful changes without giving the solo platform operator unchecked long-term control over a customer's organization. Preserve separation between immediate security response and independent review.
+- **Consequences:** Containment authority is platform security-specific, not automatic organization-administrator impersonation or access to operational customer data. Record risk basis, actor, affected organization, action scope and review requirement conceptually. Unaffected business operations continue under D-ORG-029. Reviewers must satisfy independence principles already approved for high-risk recovery where relevant; precise assignment is OPEN.
+- **Not decided:** Which actions count as high-risk; how temporary duration/expiry and extensions work; what to do if the independent reviewer is unavailable; notice and appeal procedures; audit content/retention; emergency overrides; MVP scope; technical enforcement. No unilateral indefinite containment was approved.
+- **Dependencies:** D-ORG-021 (delegated permission administration), D-ORG-024 (platform support access limits), D-ORG-025..028 (independence/conflicts), D-ORG-029 (temporary narrow containment after completed restoration).
+
+## Latest discovery checkpoint — D-ORG-030 approved (2026-11-07)
+- **CONFIRMED:** D-ORG-001 through D-ORG-030. D-ORG-030 authorizes documented, temporary, narrow security containment by an authorized LAFTA security officer, subjecting continued restrictions or lifting them to independent review.
+- **OPEN NEXT — D-ORG-031:** What duration and reassessment policy prevents time-limited security containment becoming indefinite if the independent review takes longer than expected?
+- **PROPOSED, not approved:** Explicit initial review deadline and independently authorized renewal, with escalation when the deadline is missed; final behavior at deadline is still OPEN.
+- **DEFERRED:** Technical implementations, code, schemas, stack, Claude prompts, final MVP placement.
+- **Historical note:** Earlier mentions of D-ORG-030 as OPEN are historical snapshots, not current status.
+
+
+## D-ORG-031 — Time-bounded containment review and independently approved renewal
+- **Status:** CONFIRMED — founder explicitly approved on 2026-11-07.
+- **Decision:** Every temporary security containment measure must have a clear review deadline set at the outset. Continuing the restriction requires independent review and explicit authorization to renew. If review is delayed or unavailable, escalate instead of silently extending the restriction. **What happens to the live restriction after the deadline passes without a review decision is OPEN.**
+- **Founder approval (verbatim):** «أوافق على D-ORG-031: الاحتواء الأمني المؤقت لازم يكون له موعد مراجعة واضح، واستمراره يحتاج مراجعة مستقلة وتصريحًا بالتجديد، مع تصعيد التأخير بدل التجديد الصامت. تفاصيل انتهاء المدة دون مراجعة تظل مفتوحة. وثّق القرار ونكمل.»
+- **Rationale (product analysis, not founder quotation):** Prevent nominally temporary controls from becoming unaccountable indefinite restrictions, while preserving a safe escalation path for complex recovery-related incidents.
+- **Business implications:** Affected organization should not be subjected to untracked renewals; the case must conceptually distinguish the containment start, scheduled review, review outcome and escalation status. Review deadline is **not necessarily** automatic expiry.
+- **Dependencies:** D-ORG-029 temporary narrowly scoped containment, D-ORG-030 authorized security officer and independent oversight; D-ORG-025..028 independent reviewer qualification and conflicts.
+- **Not decided:** Specific review deadline (hours/days), what occurs to active restrictions at the deadline if no independent decision, escalation recipients/method, notification to organization, emergency exceptions, renewal cap, audit retention, MVP commitment or any implementation mechanism.
+
+## Latest discovery checkpoint — D-ORG-031 approved (2026-11-07)
+- **CONFIRMED:** D-ORG-001 through D-ORG-031.
+- **OPEN NEXT — D-ORG-032:** When a containment review deadline passes without independent review or renewal authorization, what safeguards and restriction state should apply?
+- **PROPOSED (not approved):** Treat deadline breach as a distinct escalated overdue state; avoid both silent indefinite continuation and unsafe unconditional release. Compare time-limited safeguards, escalation and proportionality before approval.
+- **DEFERRED:** Code, implementation, database, technology stack, Claude prompts and final MVP scope.
+- **Historical note:** Prior D-ORG-031 OPEN markers are historical snapshots, superseded by this checkpoint.
+
+
+## D-ORG-032 — Overdue containment review: preliminary direction (2026-11-07)
+- **Status: OPEN QUESTION — PRELIMINARY DIRECTION ONLY, NOT CONFIRMED.**
+- **Founder statement (verbatim):** «أوافق مبدئيًا على اتجاه A في D-ORG-032: حالة تصعيد متأخر مع حماية استثنائية محدودة، بشرط ألا تتحول إلى تجديد صامت. حلّل ضوابطها قبل الاعتماد النهائي.»
+- **Preliminary direction, not a decision:** Distinguish an overdue review from an independent approval to renew restrictions. Consider a separate, proportionate, exceptional safeguard that cannot silently reproduce the prior containment indefinitely.
+- **Proposed guardrails for explicit founder decision:** (1) Flag overdue and escalate immediately; (2) preserve a written risk basis, scope and accountable owner; (3) distinguish any exceptional safeguard from a renewal and prevent an unrestricted unilateral rollover; (4) use a strict time cap and explicit evidence of independent authorization for any renewal of the original containment; (5) leave unaffected business operations active and preserve appeal/audit visibility; (6) if the independent reviewer is absent at the hard stop, do not infer consent, renewal, or automatic full release without a separately approved fallback policy.
+- **Critical unresolved contradiction:** A restriction continuing past the review deadline without independent authorization may amount to a prohibited silent extension under D-ORG-031, even if renamed an exceptional safeguard. Legal/operational conditions for an alternative protection and an absolute cap remain UNAPPROVED.
+- **Current OPEN NEXT — D-ORG-032:** Determine whether a separately bounded emergency safeguard can be valid at a missed review deadline and who, if anyone, may authorize it. Exact duration, hard-stop behavior, external independent escalation, notifications and appeals are OPEN.
+- **Dependencies:** D-ORG-029..031 (narrow containment, initial security authority, independent continuation), D-ORG-025..028 (independent qualification and conflict protection).
+- **DEFERRED:** Technology, data schema, coding, execution prompts, binding MVP commitments.
+- **Authoritative status:** 31 decisions confirmed, D-ORG-032 NOT confirmed. Older discussion of options A/B/C is illustrative, not an approval.
+
+
+## D-ORG-032 — Further analysis checkpoint: overdue restrictions / no new emergency grant (2026-11-07)
+- **Status:** OPEN QUESTION — NOT CONFIRMED. **Confirmed count remains 31** (D-ORG-001..D-ORG-031).
+- **Founder statement (verbatim):** «في D-ORG-032 أفضّل عدم السماح بحماية استثنائية جديدة بدون اعتماد مستقل. خلينا نحلل مصير القيود القائمة عند تجاوز الموعد قبل اعتماد القرار.»
+- **Preference only / not an approved decision:** Do not establish any *new* exceptional safeguard without independent authorization. Existing restrictions at a missed review deadline still require explicit disposition; this statement does not approve automatic release, rollover, or extension.
+- **Already CONFIRMED by D-ORG-031:** Every containment has an explicit review deadline; continuation/renewal needs independent review and explicit renewal authorization; delays escalate, never silently renew. The review deadline is not necessarily the same as the expiration of the original authorization.
+- **Key distinction (OPEN design):** `review deadline` (when reassessment is due) vs `original authorized validity end` (when the current authorization ceases) vs `new renewal authorization` (separate independent approval). An overdue review must not create new authority.
+- **Candidate 1 — Preauthorized fixed expiry (PROPOSED):** At an overdue review, escalate and notify; any restriction remains only through the original *explicitly authorized* hard expiry, if and only if that original approval already provided it. At that expiry restrictions cease absent independent renewed authority. No new protective control is introduced. This requires approving whether a review deadline can precede an approved expiry; avoid implicit continuance.
+- **Candidate 2 — Deadline equals expiry (PROPOSED):** Original containment ends exactly at review deadline unless renewed independently. Clear accountability but may re-enable irreversible high-risk changes while disputes remain unresolved.
+- **Candidate 3 — Hold existing restrictions until independent review (ANALYZED, disfavored / not approved):** Avoids some immediate risks but amounts to unbounded renewal if expiry is not independently authorized; conflicts with the spirit of D-ORG-031. Must not be assumed.
+- **Non-negotiable invariant from confirmed decisions:** No automatic cancellation of business operations/commitments; no administrative recovery rollback just because the reviewer was conflicted (D-ORG-029); record and escalate overdue status; no independent approval inferred from reviewer unavailability.
+- **Edge cases to decide later:** reviewer unavailable on weekend; imminent irreversible ownership transfer at hard expiry; multiple scopes/actions with different expiry; appeal/notification; partial approval; expiry due while a system outage prevents confirmation; legal order/active fraud (separate authority, not assumed).
+- **Next single decision question:** Should the originally authorized restriction have an explicit hard expiry separate from (and possibly later than) the review deadline, with mandatory release at that hard expiry absent independently approved renewal, OR should the review deadline itself always be the hard expiry? No new exceptional safeguard without independent approval is the founder's expressed preference, NOT yet an approved rule.
+- **Sources consulted for analysis only:** NIST SP 800-61 Rev. 3 (2025), https://csrc.nist.gov/pubs/sp/800/61/r3/final; ACSC Practitioner Guidance, https://www.cyber.gov.au/publication/cyber-security-incident-response-planning-practitioner-guidance. Neither mandates a specific LAFTA expiry policy.
+- **DEFERRED:** exact durations, legal hold scenarios, enforcement mechanisms, technology/schema/code, execution prompts, MVP commitment.
+- **Latest authoritative checkpoint:** D-ORG-032 still OPEN; historical A preliminary preference is narrowed by this new founder preference. Earlier sections remain historical discovery notes.
+
+
+## D-ORG-032 — Risk assessment checkpoint: distinct review deadline and original hard expiry (2026-11-07)
+- **Status:** OPEN QUESTION; founder preference only. **Confirmed decisions remain D-ORG-001..031 (31).**
+- **Most recent founder wording (verbatim):** «في D-ORG-032 أميل إلى فصل موعد المراجعة عن الحد النهائي للتصريح الأصلي، مع منع أي استمرار بعد الحد النهائي دون اعتماد مستقل. خلينا نفحص مخاطر النموذج قبل الاعتماد النهائي.»
+- **Current preference (not approved):** Permit `review_deadline` earlier than the initial authorization's explicitly defined `hard_expiry`; never continue the affected restriction beyond hard expiry without fresh independent approval. No new exceptional safeguard without independent approval remains the previously expressed preference.
+- **Approved baseline:** D-ORG-029 narrowly scoped containment and uninterrupted unrelated operations; D-ORG-030 recorded authorized security intervention with independent review of continuation/lifting; D-ORG-031 mandatory review deadline, explicit independent renewal and escalation of overdue review.
+- **Key design nuance:** A missed *review deadline* marks a process breach and triggers escalation; it need not immediately cancel an *already valid original authorization*. Reaching `hard_expiry` ends that original authorization. Neither event itself decides ownership or grants new permissions.
+- **Risk assessment (qualitative, proposed):** (1) high: sensitive ownership/privilege actions become available when temporary restriction expires while ownership dispute is live; (2) high: silent or mislabeled rollover after hard expiry; (3) high operational: independent reviewer unavailable near expiry; (4) medium/high: collateral impact to unaffected bookings/orders; (5) high: dispute/appeal or irreversible action during a gap. Severity labels are illustrative rather than assessed probabilities.
+- **Proposed controls, not approved:** preset written review and hard-expiry timestamps; early escalation with named owner; independent renewal decision before hard expiry; restrict only specified high-risk actions; preserve unrelated business operations; evidence/notice/appeal records; show outstanding disputes even when temporary restriction lapses. No legal hold, alternative emergency authority, or silent renewal may be inferred.
+- **Five acceptance scenarios to decide:** (a) reviewer misses deadline but original authorization still valid; (b) hard expiry with no reviewer and high-risk transfer pending; (c) review completed but not renewal-approved; (d) conflicted reviewer (D-ORG-028) and no replacement; (e) simultaneous restrictions with different scopes/expiries.
+- **Unresolved:** Whether expiry causes automatic technical lifting or cessation of the temporary rule with separately authorized independent blocks remaining; handling irreversible transfer after expiry; exact durations, independence coverage schedule, audit and notification specifics, legal constraints, product/MVP placement. **No authorization invented for any post-expiry protection.**
+- **Next single question:** On reaching hard expiry without fresh independent renewal, should the temporary restriction cease automatically as an authorization rule (without granting new privileges), with any other separately authorized protections evaluated on their own merits? Clarify the difference between expiry of one restriction and a guaranteed ability to execute sensitive action.
+- **External comparators (not binding requirements):** NIST SP 800-61r3 (2025) on response trade-offs/escalation, https://csrc.nist.gov/pubs/sp/800/61/r3/final ; ACSC practitioner guidance (reviewed Dec 2024) on impact, effectiveness and duration of containment, https://www.cyber.gov.au/publication/cyber-security-incident-response-planning-practitioner-guidance ; NIST SP 800-53r5 AC-2(2) on predefined lifetime for temporary/emergency *accounts* (analogy only, not a LAFTA containment-specific mandate), https://doi.org/10.6028/NIST.SP.800-53r5 .
+- **DEFERRED:** implementation/schema, code, Claude handoff, stack, final MVP.
+
+
+## D-ORG-032 — Final wording review checkpoint (2026-11-07)
+- **Status:** OPEN QUESTION — founder asks to review final wording **before approval**. CONFIRMED decisions remain D-ORG-001..031 (31).
+- **Latest founder wording (verbatim):** «أميل للموافقة في D-ORG-032 على انتهاء القيد المؤقت عند الحد النهائي للتصريح الأصلي دون تجديد مستقل، مع استمرار أي قيود أخرى سارية وعدم منح صلاحيات جديدة تلقائيًا. خلينا نراجع الصياغة النهائية قبل الاعتماد.»
+- **PROPOSED decision text, NOT APPROVED:** Each security containment authorization must specify at issuance a mandatory independent-review deadline and a separate hard expiry no later than its expressly authorized maximum lifetime; review may occur earlier than expiry. If review is overdue, immediately escalate and document it, but do not create new safeguards, renew, enlarge or silently extend restrictions without independent authorization. Existing restrictions may remain in force only for the remaining term of the original authorization, within its original action and scope limits. At hard expiry, the specific temporary containment restriction ceases absent fresh independent review and explicit renewal authorization. Any *other*, independently valid and authorized restrictions continue under their own rules. Expiry does not grant any permissions, decide ownership or reverse a recovery. The affected action must still be evaluated against existing grants, explicit denies, and other valid restrictions. Unaffected operations continue.
+- **Tension surfaced:** If an existing authorization was the only barrier to an irreversible sensitive action, expiry could make that action available under a user's already-valid permissions even while a dispute remains open. The process may escalate, notify and preserve evidence, but cannot quietly invent a new hold. A separately valid legal/court restriction may apply only if independently established, not assumed by this decision.
+- **Clarification to D-ORG-030:** Expiry by the originally preset authorization boundary is not an *ad hoc discretionary lifting* by a platform officer; discretionary early release/continuation remains under independent review as previously decided.
+- **Acceptance scenarios for final decision:** 1) Review deadline missed but original authorization remains valid: overdue, escalate, no new restriction; 2) independent approval before expiry: new expressly authorized period; 3) expiry without approval: specific restriction ends, others evaluated independently; 4) sensitive transfer pending at expiry: no assumed emergency extension; 5) original-grant user vs no-grant user: expiry cannot create missing ALLOW; 6) multiple restrictions have separate expiries.
+- **Still OPEN / not implied:** numerical durations, review-to-expiry interval, who receives notice and appeals, exact risk-action catalog, disputed transfer/legal hold behavior, system-outage handling, independence scheduling, incident evidence retention, MVP and implementation.
+- **Source comparison only:** NIST SP 800-61r3 (2025) and ACSC Practitioner Guidance (reviewed 2024) support proportional, documented, time-aware incident handling but do not prescribe this policy.
+- **Next checkpoint:** founder's explicit final approval or revision of the proposed text above. Do not count D-ORG-032 as CONFIRMED until then.
+
+
+## D-ORG-032 — Expiry of temporary security containment
+- **Status:** CONFIRMED — final founder approval on 2026-11-07. **This section supersedes all older D-ORG-032 OPEN / preliminary snapshots above.**
+- **Founder approval (verbatim):** «أوافق نهائيًا على D-ORG-032 بالصياغة المقترحة: موعد مراجعة وحد نهائي منفصلان ومحددان من البداية، والتصعيد عند تأخر المراجعة، وعدم استمرار القيد بعد الحد النهائي إلا بتجديد مستقل صريح، مع استمرار القيود الأخرى السارية وعدم منح صلاحيات جديدة تلقائيًا. وأنا مدرك لخطر عودة إمكانية تنفيذ إجراءات حساسة كانت ممنوعة فقط بهذا القيد. وثّق القرار كـCONFIRMED ونكمل.»
+- **Approved decision:** At initial authorization, define both an explicit review deadline and an original hard expiry; the review deadline may precede hard expiry. Missing review triggers recorded escalation, not silent renewal or fresh authority. The original, narrowly scoped restriction can remain active only within its preauthorized scope and term. Once hard expiry is reached, the *specific* temporary restriction ceases unless an independent reviewer expressly authorized renewal. Any other independently valid restrictions continue under their own authorizations. Expiry does not grant new permissions, decide company ownership, or silently undo any separate control. Unrelated operations continue.
+- **Explicitly acknowledged residual risk:** If the expired containment was the only barrier to an already-valid permission for a sensitive action, that action may become available before an underlying ownership dispute is resolved. No unapproved replacement protection or unilateral extension is inferred.
+- **Rationale (analysis, not founder quotation):** Prevent indefinite unilateral administrative restrictions while leaving time for independent review and honoring the originally authorized containment period.
+- **Dependencies:** D-ORG-017 explicit deny/default deny; D-ORG-018 explicit scope; D-ORG-029 narrow containment; D-ORG-030 platform security authority; D-ORG-031 independent renewal and overdue escalation; D-ORG-025..028 independence controls.
+- **Not decided:** Numerical time limits, sensitive action catalog, reviewer scheduling, notification, appeal, legal restraints, outage behavior, audit retention and MVP scope.
+
+## D-ORG-033 — Which administrative actions may be contained?
+- **Status:** OPEN QUESTION — NOT APPROVED.
+- **Question:** Should containment be limited to an explicitly identified list of high-risk administrative actions per incident, rather than a blanket administrative or product-wide suspension?
+- **Option A — PROPOSED:** Explicit, case-specific list of affected high-risk actions; preserve access/operations that are unrelated. A written reason and scope for each affected action; categories and exceptions still OPEN.
+- **Option B — PROPOSED:** Entire administrative area can be suspended as a unit during a documented incident. Simpler but potentially excessive.
+- **Option C — PROPOSED:** Fixed universal list of actions suspended in all incidents. Predictable but often mismatched to incident scope.
+- **Next checkpoint:** Founder decision on D-ORG-033 only; do not infer approval from recommendation.
+
+## Latest authoritative checkpoint — 2026-11-07
+- **CONFIRMED:** D-ORG-001 through D-ORG-032 (32 decisions).
+- **OPEN:** D-ORG-033 (scope of high-risk administrative actions subject to containment).
+- **Historical status warning:** Earlier declarations in this file treating D-ORG-032 as OPEN are historical and superseded, not current.
+- **DEFERRED:** implementation, database, code, stack, Claude prompts, final MVP.
+
+
+## D-ORG-033 — Incident-scoped containment of administrative actions (FINAL APPROVAL — 2026-11-07)
+- **Status:** CONFIRMED. Supersedes earlier D-ORG-033 OPEN statements.
+- **Founder approval (verbatim):** «أوافق على D-ORG-033: الاحتواء الأمني يستهدف إجراءات إدارية عالية الخطورة يتم تحديدها صراحة لكل حادث حسب الخطر الموثّق، مع استمرار الإجراءات والعمليات غير المتأثرة، ودون إيقاف الإدارة بالكامل تلقائيًا. وثّق القرار ونكمل.»
+- **Approved rule:** Temporary security containment specifies high-risk administrative actions for each incident, individually justified against the documented threat. All unrelated administrative and operational actions continue; do not automatically suspend the entire company administration.
+- **Rationale (analyst inference, not founder quotation):** Proportionate incident response limits operational collateral damage, while preserving explicit incident-specific risk controls.
+- **Interactions:** D-ORG-029 narrow containment / independent investigation; D-ORG-030 recorded security authority and independent review; D-ORG-031 review deadline; D-ORG-032 initial authorization hard expiry and no silent extensions; D-ORG-017/018 permissions remain separate from temporary restrictions.
+- **Acceptance examples:** (a) Contested ownership change: ownership-transfer action can be nominated for temporary containment with documented reason; (b) existing unrelated booking management remains available subject to ordinary permissions; (c) another incident can have a different action set; (d) no default all-admin shutdown; (e) a request to enlarge action coverage must not silently bypass the prior authorization's scope, review, and expiry requirements.
+- **Not decided:** Canonical action classification, who defines and revises the list, evidence standards, expanding/reducing scope during live containment, extreme full-admin compromise cases, notice/appeal/audit detail, numerical durations and MVP. Example action names are not approved policy entries.
+- **Source comparison only:** NIST SP 800-61 Rev. 3 and ACSC Practitioner Guidance discuss limiting incident impact, considering containment scope, timing and business disruption. They do NOT themselves adopt LAFTA-specific action categories.
+
+## D-ORG-034 — Defining and changing incident-specific containment scope
+- **Status:** OPEN QUESTION / PROPOSED OPTIONS ONLY — no approval.
+- **Question:** Who can designate the specific high-risk actions covered by containment, and what governance applies when the action list must expand or shrink during an incident?
+- **A (recommended PROPOSED):** Security authority may select documented actions within an explicitly bounded authorization; any later widening of scope requires new explicit authorization and applicable independent review, not a quiet edit. Narrowing can be proposed and independently reviewed under D-ORG-030; preserve evidence/version history. Exact approvals OPEN.
+- **B (PROPOSED):** The security officer may adjust the list during the approved term within delegated limits, with record and subsequent review; risk of unapproved expansion.
+- **C (PROPOSED):** A fixed list is signed off once per incident and cannot be modified; change needs entirely new incident/containment authorization, even to narrow.
+- **Next:** Discuss D-ORG-034 only. Do not convert any option into CONFIRMED without founder approval.
+
+## Latest authoritative checkpoint — 2026-11-07 (replaces prior status summaries)
+- **CONFIRMED:** D-ORG-001 through D-ORG-033 (33 decisions).
+- **OPEN:** D-ORG-034.
+- **Historical warning:** Older OPEN labels for D-ORG-032 and D-ORG-033 within this cumulative log are superseded by their final approval sections.
+- **DEFERRED:** Implementation, code, database/stack, Claude handoff and MVP scope.
+
+
+## D-ORG-034 — Explicit authorization for widening incident containment (FINAL APPROVAL — 2026-11-07)
+- **Status:** CONFIRMED. Supersedes earlier D-ORG-034 OPEN/PROPOSED statements.
+- **Founder approval (verbatim):** «أوافق على D-ORG-034: نطاق الاحتواء يحدد بإجراءات إدارية صريحة ومبررة، وأي توسيع أثناء الحادث يحتاج تصريحًا جديدًا صريحًا ومراجعة مستقلة مناسبة، ولا يحدث تعديل صامت. تفاصيل تقليص النطاق تظل مفتوحة. وثّق القرار ونكمل.»
+- **Approved rule:** For each incident, the set of restricted high-risk administrative actions must be explicit and justified against the documented risk. Adding any newly restricted action while containment is active requires a new, explicit authorization and appropriate independent review; never silently add restrictions under an old authorization.
+- **Reasoning (analysis, not founder quotation):** Protects organizational autonomy from unnoticed scope expansion while retaining a reviewed path to handle newly identified threats.
+- **Dependencies:** D-ORG-029 (limited containment), D-ORG-030 (authorized security authority and independent oversight), D-ORG-031 (review/renewal), D-ORG-032 (hard expiry; no silent extension), D-ORG-033 (incident-specific action set).
+- **Acceptance examples:** (1) An existing restriction on ownership transfer does not also block administrator grants unless those actions were explicitly included; (2) new grant restriction requires explicit supplemental approval and review; (3) a rejected/unfinished widening request does not change the action set; (4) unrelated booking operations continue; (5) a widening request cannot silently reset the original restriction's expiry or convert an expired restriction into a new one.
+- **NOT approved:** Who may narrow or remove a subset of restrictions early; whether removal requires independent review; exact notice, appeal and audit design; specific action taxonomy; emergency mechanisms; numerical deadlines; MVP implementation. Do not infer that narrowing is permitted without review or that it is prohibited.
+
+## D-ORG-035 — Early narrowing of an active containment scope
+- **Status:** OPEN QUESTION, no approved option.
+- **Question:** When evidence shows one restricted high-risk action is no longer implicated, who may narrow the live containment scope before hard expiry, and does that require independent review?
+- **Option A — PROPOSED (recommended):** A documented request to narrow scope, with independent authorization before release of a restriction; preserve unaffected original restrictions, hard expiry and audit history.
+- **Option B — PROPOSED:** Authorized security officer may narrow immediately on documented grounds, with independent retrospective review and accountability.
+- **Option C — PROPOSED:** No early narrowing; any originally selected action restriction remains until hard expiry or a wholly new reviewed authorization.
+- **Boundary:** D-ORG-030 already requires independent review of *lifting* restrictions; the next decision should implement that boundary, not silently weaken it. Emergency response and numerical limits remain OPEN.
+
+## Latest authoritative checkpoint — 2026-11-07 (supersedes prior checkpoints)
+- **CONFIRMED:** D-ORG-001 through D-ORG-034 (34 decisions).
+- **OPEN:** D-ORG-035 (governed early narrowing of live incident containment).
+- **DEFERRED:** Product MVP scope, technology selection, coding, implementation prompts, final security operational runbooks.
+
+
+## D-ORG-035 — Early partial narrowing of an authorized containment (FINAL APPROVAL — 2026-11-07)
+- **Status:** CONFIRMED. Supersedes the earlier D-ORG-035 OPEN options in this cumulative file.
+- **Founder approval (verbatim):** «أوافق على D-ORG-035: يجوز تقليص نطاق الاحتواء بإزالة إجراءات محددة قبل انتهاء التصريح، بعد طلب مبرر ومراجعة مستقلة وموافقة صريحة، مع استمرار بقية القيود ضمن مددها الأصلية. وثّق القرار ونكمل.»
+- **Approved rule:** Before hard expiry, specified administrative-action restrictions may be removed from a live containment only after a documented, justified request, independent review, and explicit approval. Restrictions not selected for removal remain active under their *original* authorized scopes and expiries; no implicit extension or broadened restriction is permitted.
+- **Analytical rationale (not founder quote):** Prevent unnecessary continuation of restrictions whose incident-specific justification has ceased, without allowing a unilateral release that could re-expose sensitive actions.
+- **Consequences / dependencies:** D-ORG-029 (targeted containment), D-ORG-030 (independent oversight of lifting), D-ORG-032 (original hard expiry), D-ORG-033 (incident-specific action set), D-ORG-034 (independent authorization for widening). Early narrowing is neither a new grant nor a renewal of remaining restrictions.
+- **Acceptance examples:** (1) Containment restricts ownership transfer and broad-admin-grant actions; approved early narrowing of broad-admin-grant restriction leaves ownership-transfer restriction unchanged; (2) request pending or rejected leaves all original restrictions in place until separately authorized change or expiry; (3) early release does not grant a permission that was otherwise absent; (4) unchanged restrictions retain original deadlines.
+- **OPEN / not approved:** Which named role initiates and approves requests, proof thresholds, notification and audit fields, consequences of overlapping restrictions from other incidents, emergency exceptions, numerical SLA, exact effective-permission UI, MVP.
+- **Source comparison (informative only):** ACSC's incident response guidance recommends considering partial versus full containment, system impact, time and duration; NIST SP 800-61r3 addresses integrating response into cyber risk management. Neither defines LAFTA's approval workflow.
+
+## D-ORG-036 — Overlapping restrictions across incidents (OPEN QUESTION)
+- **Question:** If the same administrative action is independently restricted under multiple incidents/authorizations, what happens when one incident's restriction is narrowed or expires?
+- **A — PROPOSED / recommended:** Each valid restriction remains independently effective; lifting one does not lift another. Effective action availability is reassessed against all active applicable restrictions and underlying permissions.
+- **B — PROPOSED:** Combine overlapping restrictions into one coordinated containment whose changes are managed together, with additional governance required.
+- **C — PROPOSED:** Make overlapping restrictions mutually exclusive and require resolution/replacement before adding a second containment.
+- **Status:** No option approved.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..D-ORG-035 (35 decisions).
+- **OPEN:** D-ORG-036 (interaction of overlapping incident restrictions).
+- **Historical notes:** Earlier OPEN and checkpoint references for D-ORG-035 in this cumulative file are superseded.
+- **DEFERRED:** Technology/database/code, implementation prompts, MVP sequencing, detailed runbooks.
+
+
+## D-ORG-036 — Independent overlapping incident restrictions (FINAL APPROVAL — 2026-11-07)
+- **Status:** CONFIRMED. Supersedes the earlier D-ORG-036 OPEN question/options above.
+- **Founder approval (verbatim):** «أوافق على D-ORG-036: القيود الأمنية الناتجة عن حوادث أو تصاريح مستقلة تظل مستقلة، ورفع أو انتهاء أحدها لا يرفع القيود الأخرى السارية على نفس الإجراء. وثّق القرار ونكمل.»
+- **Approved rule:** Incident- or authorization-specific restrictions remain independently effective. Lifting, narrowing, or expiry of one does not terminate any other valid, applicable restriction on the same administrative action. Effective access still requires a valid grant and no applicable restriction or explicit denial.
+- **Product rationale (inferred, not user quote):** Preserve distinct evidence, oversight and expiry for each incident; avoid unintentionally reopening a high-risk action when another independently justified restriction remains.
+- **Consequences:** One action may show multiple active block reasons; releasing one restriction is not an access grant or cancellation of another. Each restriction retains independent expiry and its own review/approval history.
+- **Acceptance examples:** (1) Ownership transfer blocked by incidents A and B: A expires, B stays -> transfer remains blocked; (2) A and B both expire, user lacks ALLOW -> denied; (3) A and B both lifted and valid ALLOW exists, no other deny -> eligible under ordinary authorization; (4) a branch- or product-specific restriction does not automatically cover unrelated scope.
+- **OPEN (not approved):** D-ORG-037 — How to show multiple restriction reasons, separate deadlines, and appeal routes to authorized users without exposing confidential incident details; audit schema, notification behavior, cross-scope evaluation specifics, MVP.
+- **References for comparative guidance only:** NIST SP 800-61r3 incident management; OWASP Authorization Cheat Sheet on deny-by-default and least privilege. Neither prescribes LAFTA's independent-restriction policy.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..D-ORG-036 (36 decisions).
+- **OPEN:** D-ORG-037 — How authorized users should see overlapping active restrictions and actionable reasons without disclosing sensitive case information.
+- **DEFERRED:** Exact UX, data model, implementation, MVP prioritization, final operational security procedures.
+
+
+## D-ORG-037 — Role-appropriate visibility of active security restrictions (FINAL APPROVAL — 2026-11-07)
+- **Status:** CONFIRMED. Supersedes the earlier D-ORG-037 OPEN question.
+- **Founder approval (verbatim):** «أوافق على D-ORG-037: LAFTA يوضح وجود القيود الأمنية السارية وأسباب المنع بالمستوى المناسب لصلاحيات المستخدم، مع حماية الأدلة والتفاصيل الحساسة، وإتاحة تفاصيل أوسع للمخوّلين فقط. وثّق القرار ونكمل.»
+- **Approved rule:** LAFTA tells users that applicable active security restrictions prevent a requested action and gives reasons at a detail level appropriate to that user's authorization. Case evidence and sensitive incident details stay protected; only separately authorized personnel may see more detailed information.
+- **Rationale (product analysis, not founder quotation):** Make blocked actions understandable and support legitimate follow-up without exposing investigation evidence or widening permissions.
+- **Dependencies:** D-ORG-017 (deny evaluation); D-ORG-018 (explicit scope); D-ORG-024 and 027 (confidential recovery data); D-ORG-032 (hard expiry); D-ORG-036 (independent overlapping blocks).
+- **Illustrative acceptance checks (not final UI):** (1) A user attempting a restricted action receives a comprehensible restricted-action message; (2) a user with relevant authorization gets permitted high-level reason(s) for the continuing block; (3) a different user's lack of case-view permission does not expose identities, evidence or investigation text; (4) removal of restriction A while B remains shows the action still restricted; (5) a viewer across another organization cannot enumerate restricted incidents or evidence.
+- **Not approved:** Exact labels and fields; whether number of restrictions, expiry dates, incident IDs or appeal routes are shown at each level; roles with expanded access; notifications, legal disclosure and detailed audit model; MVP inclusion.
+- **Comparative research only:** OWASP Authorization Cheat Sheet advises least privilege, deny-by-default and avoiding sensitive detail in failed-access error messages; NIST SP 800-61 Rev. 3 provides incident-management context. Neither dictates LAFTA's exact visibility matrix.
+
+## D-ORG-038 — Company right to request review of a security restriction (OPEN QUESTION)
+- **Question:** Should a suitably authorized company representative be able to request reconsideration/appeal of an active security restriction, without the request automatically lifting or extending it?
+- **A — PROPOSED (recommended):** Allow a documented request for review via a restricted, permission-scoped path; keep the restriction in effect under its *existing* authorization, scope and hard expiry while the request is evaluated. Any early release follows D-ORG-035 independent approval.
+- **B — PROPOSED:** Requests must go to LAFTA support outside the company's management interface.
+- **C — PROPOSED:** No explicit company-initiated review request; only LAFTA's scheduled independent review can reassess.
+- **Open boundaries:** Who may request, confidentiality of case evidence, safeguards against abusive repeat requests, response SLA, notification, dispute/legal pathways, what happens after expiry. No automatic suspension, renewal or approval implied.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..037 (37 decisions). Historical OPEN entries are superseded where explicitly approved.
+- **OPEN:** D-ORG-038 — Organization-initiated request for review/appeal of restrictions.
+- **DEFERRED:** Exact UX/access matrix and notifications, MVP timing, implementation and technical stack.
+
+
+## D-ORG-038 — Authorized organization request for review of an active security restriction (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes earlier D-ORG-038 OPEN question and alternatives.
+- **Founder approval (verbatim):** «أوافق على D-ORG-038: الشخص المخوّل داخل الشركة يقدر يقدم طلبًا موثقًا لإعادة مراجعة قيد أمني ساري، دون رفع القيد أو تمديده تلقائيًا، وأي تقليص يحتاج مراجعة مستقلة وموافقة صريحة وفق D-ORG-035. وثّق القرار ونكمل.»
+- **Confirmed rule:** A suitably authorized person within an organization may submit a documented request to reconsider an *active* security restriction. Submission does not automatically lift, suspend, expand, or renew any restriction, and has no effect on the original hard expiry. Any early partial lifting remains subject to a justified request, independent review and explicit approval per D-ORG-035.
+- **Analytical rationale (not a founder quote):** Provide a traceable route to supply newly available evidence and challenge potentially unnecessary restrictions, while preventing the requesting party from self-authorizing removal or changing incident containment.
+- **Dependencies:** D-ORG-017/018 (authorization and explicit scope), D-ORG-030 (independent oversight), D-ORG-032 (hard expiry), D-ORG-035 (independent approval for narrowing), D-ORG-037 (permission-appropriate case disclosure).
+- **Acceptance examples (conceptual, not implementation):** (1) Authorized organization user submits a reason and reference to an active restriction; request is recorded without changing effective restrictions; (2) unauthorized employee cannot file in the organization's name; (3) active independent restriction B remains after independent approval releases A; (4) an unanswered request cannot prolong an expiring restriction; (5) submitting a request does not grant access to confidential evidence.
+- **OPEN:** Who precisely qualifies to request during ownership/admin dispute (D-ORG-039); requester eligibility outside the organization, evidence fields, confidentiality, duplicate/abusive requests, feedback visibility, response targets, notifications, audit retention, legal pathways and MVP sequencing.
+- **Research comparison only:** OWASP Authorization Cheat Sheet recommends deny-by-default and least privilege; NIST SP 800-61r3 discusses incident coordination and communications. Neither mandates LAFTA's review-request workflow.
+
+## D-ORG-039 — Eligibility to request review during an ownership/admin dispute (OPEN QUESTION)
+- **Question:** When company ownership or a recovered administrator's legitimacy is in dispute, who may initiate reconsideration without inadvertently expanding access or disclosing case evidence?
+- **A — PROPOSED (recommended):** Existing in-organization users need a separate explicit *request-review* permission in the affected organization/scope; a contested actor does not gain that permission merely by claiming ownership. External claimants are handled via an independently scoped dispute/recovery intake (not presumed to have company access).
+- **B — PROPOSED:** Any existing organization administrator may file, even if their own administrative authority is disputed; further authorization of the request reviewer is separate.
+- **C — PROPOSED:** During ownership dispute, no in-organization requests; all parties go through a case intake reviewed by LAFTA support under D-ORG-024/025.
+- **Not approved:** Exact eligibility rules, relationship between review and recovery cases, evidence handling, anti-harassment measures, UI, MFA, legal dispute process.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..038 (38 decisions). Older OPEN entries are historical and superseded by explicit approvals.
+- **OPEN:** D-ORG-039 — requesting review during contested ownership/admin control. No option selected.
+- **DEFERRED:** detailed UI, time targets, technical implementation, MVP classification, code and handoff prompts.
+
+
+## D-ORG-039 — Scoped organization requests and separate external dispute intake (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes the earlier OPEN D-ORG-039 options.
+- **Founder approval (verbatim):** «أوافق على D-ORG-039: طلب مراجعة القيود من داخل الشركة يتطلب صلاحية صريحة ضمن نطاقها، والأطراف الخارجية أو مدّعو الملكية يستخدمون مسار نزاع أو استعادة منفصلًا، دون منحهم دخولًا إداريًا بمجرد الادعاء. وثّق القرار ونكمل.»
+- **Confirmed decision:** Internal submission of a restriction-review request requires an explicit valid permission scoped to the relevant organization. External parties/ownership claimants use an independent dispute or recovery intake without receiving access to organization administration merely by asserting ownership. Neither route by itself changes restrictions, reveals evidence, or decides ownership (D-ORG-038,037,032).
+- **Analytical rationale (not user's stated rationale):** Allow disputes and evidence to be heard without relying on a disputed party's self-asserted authority, maintaining least privilege and tenant isolation.
+- **Consequences:** Separate requester eligibility and intake mechanisms at the product/permission level; case evidence and review authority must remain separately governed.
+- **Dependencies:** D-ORG-017/018 (effective access), D-ORG-021 (delegation boundary), D-ORG-023..028 (recovery/dispute controls), D-ORG-037/038 (disclosure and request-review effect).
+- **Acceptance examples:** An authorized organization member may submit a review request; an unauthorized employee cannot; an outside claimant may file using the separate intake but cannot view the organization's dashboard; submission of either does not lift security containment; claims remain unproven until evaluated.
+- **Not decided:** The identity/standing proof for external claimants, whether challenged active admins keep a currently valid review-request right, dispute case grouping, repeated/malicious request mitigation, notices, exact UI, legal dispute procedures, MVP or technology.
+- **Reference check:** OWASP Authorization Cheat Sheet distinguishes identity verification from authorization and recommends least privilege/deny by default; this source does not prescribe LAFTA's particular dispute channels.
+
+## D-ORG-040 — Multiple submissions in one ownership dispute (OPEN QUESTION)
+- **Question:** When more than one party repeatedly submits claims about the same organization and underlying conflict, how are submissions tracked without restricting the right to provide new evidence or leaking other claimants' information?
+- **A — PROPOSED (recommended):** One logically coordinated dispute case with individually identified submissions/evidence from each party and access separated per party; duplicate submissions are attached/flagged, not silently dismissed. No claimant can view another party's confidential evidence by default.
+- **B — PROPOSED:** Every submission creates a separate unlinked case for independent treatment.
+- **C — PROPOSED:** Only one active claim is accepted at a time; later ones wait until closure.
+- **Open boundaries:** Who may recognize case equivalence, sensitive data sharing, rights to challenge, abuse control, notifications, service targets, identity checks and legal decisions.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..039 (39 decisions); prior OPEN mentions for D-ORG-039 are superseded by explicit approval.
+- **OPEN:** D-ORG-040 — coordinating multiple claims and duplicate submissions during the same dispute.
+- **DEFERRED:** detailed UX, evidence access matrix, implementation and MVP scope.
+
+
+## D-ORG-040 — Coordinated ownership dispute case with segregated submissions (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes earlier D-ORG-040 OPEN alternatives.
+- **Founder approval (verbatim):** «أوافق على D-ORG-040: تُدار الادعاءات والطلبات المتعلقة بنفس نزاع ملكية الشركة ضمن قضية نزاع موحّدة، مع فصل مشاركات وأدلة كل طرف وصلاحيات الاطلاع، دون منح أي طرف وصولًا لأدلة الآخرين تلقائيًا. وثّق القرار ونكمل.»
+- **Confirmed rule:** Claims and submissions about the *same* organization's *same underlying ownership dispute* are coordinated in one dispute case. Each claimant's submissions and evidence remain distinguishable, and access is separately authorized per person/evidence. Case grouping does **not** give a party automatic access to another party's documents, personal data, or privileged case details.
+- **Analytical rationale (not founder quotation):** Reduce fragmented review, repeated evidence requests, and contradictory outcomes while preserving claimant confidentiality and effective tenant boundaries.
+- **Consequences:** A case is a coordination boundary, not a blanket authorization scope. Every new submission must retain its source and claimant attribution; case reviewers need explicit evidence access. Case grouping must not change active security restrictions, decide legal ownership, or grant dashboard access.
+- **Conceptual acceptance checks:** (1) Two submissions about one identifiable ownership dispute can be seen under the same authorized case by qualified reviewers; (2) evidence from claimant A is not auto-visible to claimant B; (3) a subsequent document is attributable to its submitting party; (4) users from other organizations cannot discover case evidence; (5) duplicate submission does not automatically cancel an evidentiary claim; (6) case grouping does not alter an existing containment hard expiry.
+- **Dependencies:** D-ORG-023..028 (recovery/independent review), D-ORG-037 (permission-aware disclosure), D-ORG-038/039 (submission pathways), D-ORG-017/018 (deny and explicit scope).
+- **Still OPEN:** Case matching criteria; who may link, unlink or split cases; handling a mistaken merge; retention and evidence versions; abuse/rate limiting; rights to contest; legal standing; final reviewer privileges; MVP timing and technology.
+- **External research comparison only:** OWASP Authorization Cheat Sheet argues least privilege and deny by default; NIST SP 800-61r3 provides incident coordination context. Neither mandates LAFTA's case grouping rule.
+
+## D-ORG-041 — Authority and safeguards for linking submissions to a dispute case (OPEN QUESTION)
+- **Question:** Who may decide that a new submission relates to an existing ownership dispute and link it to the same case, without automatic disclosure or erroneous merging?
+- **A — PROPOSED (recommended):** An explicitly authorized case reviewer makes the linkage, with reason recorded, preserving per-submission identity/evidence isolation and a controlled correction path for mistaken linkage. Intake can suggest potential matches, but does not merge automatically.
+- **B — PROPOSED:** Automatic linkage by organization identity or similarity, with optional later human correction.
+- **C — PROPOSED:** Any authorized support intake operator can link submissions without additional case-scoped authority, subject to audit afterward.
+- **Not decided:** Exact evidence/case matching fields, case link visibility, correction/splitting process, external notifications, service levels, reviewer assignment, document retention, MVP.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..040 (40 decisions). Earlier OPEN entries for D-ORG-040 are superseded.
+- **OPEN:** D-ORG-041 — who may link distinct submissions into a single dispute case and safeguards against incorrect linking.
+- **DEFERRED:** Detailed UX, implementation, technology stack, legal dispute process, MVP scope.
+
+
+## D-ORG-041 — Authorized linkage of dispute submissions (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes preceding D-ORG-041 OPEN options.
+- **Founder approval (verbatim):** «أوافق على D-ORG-041: ربط طلب جديد بقضية نزاع قائمة يتم بواسطة مراجع مخوّل، بعد التحقق من تعلقه بنفس النزاع وتوثيق سبب الربط، مع وجود مسار لتصحيح الربط الخاطئ، ودون توسيع صلاحيات الاطلاع تلقائيًا. وثّق القرار ونكمل.»
+- **Confirmed decision:** Only an explicitly authorized reviewer may link a new submission to an existing ownership-dispute case, after verifying that it concerns the same underlying dispute and documenting the reason. A controlled correction path for mistaken case linkage must exist. Linking does not automatically widen anyone's rights to view evidence or submissions.
+- **Analytical rationale (not a founder quote):** Prevent erroneous associations, cross-claimant disclosure, and divergent case conclusions while retaining traceability.
+- **Implications:** Distinguish `case coordination`, `submission provenance`, and `evidence access`. Record linkage actor and rationale at the product-policy level. Mere association with the same organization is not sufficient to merge disputes.
+- **Acceptance examples:** (1) A reviewer with specific authority can link two submissions on the same dispute after recording why; (2) an intake operator without that authority cannot finalize linkage; (3) submissions about different issues in the same organization are not assumed equivalent; (4) linking A's submission does not give B rights to A's evidence; (5) an incorrect linkage can be submitted for correction without silently deleting evidence history; (6) neither linking nor correction changes security restrictions or resolves ownership.
+- **Dependencies:** D-ORG-017/018 (authorization), D-ORG-023..028 (recovery and evidence safeguards), D-ORG-039/040 (dispute pathways and unified case).
+- **OPEN — next single decision D-ORG-042:** What correction behavior is allowed when a submission was linked to the wrong dispute case? Options include authorized unlink/reassociate with immutable audit trail, or correction through independent review, or treating the mistake as a permanently linked record with cross-reference. No choice approved.
+- **Still OPEN/DEFERRED:** Exact matching criteria, who may approve correction, prior exposure incident handling, claimant notices, evidence retention and redaction, appeal rights, MVP, stack, code.
+- **External reference comparison only:** OWASP Authorization guidance endorses object-level authorization and least privilege, but does not prescribe LAFTA's dispute-linking policy.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..041 (41 decisions); older OPEN references to D-ORG-041 are historical.
+- **OPEN:** D-ORG-042 — correction of a wrongly linked submission across ownership dispute cases.
+- **DEFERRED:** Technical implementation and handoff prompts.
+
+
+## D-ORG-042 — Correcting erroneous dispute-case linkage (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes historical D-ORG-042 OPEN alternatives.
+- **Founder approval (verbatim):** «أوافق على D-ORG-042: تصحيح الربط الخاطئ بين الطلبات وقضايا النزاع يكون بواسطة مراجع مخوّل بعد التحقق وتسجيل السبب، مع الحفاظ على تاريخ الربط والأدلة، وإعادة تقييم صلاحيات الاطلاع، وفحص أي كشف محتمل غير مصرح به. وثّق القرار ونكمل.»
+- **Decision:** An authorized reviewer can correct an erroneously linked submission after checking the error and recording the correction rationale. Preserve the original linkage history and the evidence's original source/attribution. Re-evaluate viewing permissions for affected submissions and evidence, and examine possible unauthorized exposure caused by the mistake.
+- **Analytical rationale (not founder quotation):** Restore correct case coordination without destroying auditability or overlooking the confidentiality effects of incorrect associations.
+- **Constraints:** A correction does not automatically resolve the ownership dispute, grant evidence access to parties, remove evidence history, or retroactively undo any previous viewing. Investigation of *possible* disclosure is not a declaration that a breach occurred. Current incident handling and permissions remain subject to D-ORG-017/018, D-ORG-027, D-ORG-040/041.
+- **Conceptual acceptance checks:** (1) authorized reviewer can correct a confirmed mistaken link and record why; (2) original link, correction actor and time remain traceable; (3) document provenance survives move; (4) affected access is reassessed rather than copied from either case by default; (5) potential prior access triggers an exposure assessment; (6) unrelated dispute restrictions and containment expiry are unchanged.
+- **Dependencies:** D-ORG-017/018 (permissions); D-ORG-027/037 (sensitive evidence); D-ORG-040/041 (case grouping/link authority).
+- **Still OPEN:** exact correction authority matrix, whether some high-risk corrections need additional approval, evidence retention details, proof of prior access, breach determination and notification, audit UX, MVP and implementation.
+
+## D-ORG-043 — Suspected unauthorized access following a mistaken linkage (OPEN QUESTION)
+- **Question:** When the correction review identifies a plausible *risk* of unauthorized evidence access, should LAFTA open a separate, controlled security assessment immediately, or await confirmation of actual exposure?
+- **A — PROPOSED (recommended):** Open a separately tracked security assessment upon credible suspicion and restrict unnecessary further access to the affected evidence while preserving authorized investigation; do not label the case a confirmed disclosure until verified.
+- **B — PROPOSED:** First establish actual unauthorized viewing; only then open a security incident.
+- **C — PROPOSED:** Leave assessment entirely within the case-correction process with no distinct security review.
+- **Not decided:** evidence of access threshold, incident classification, reviewer authority, notification eligibility/timing, legal obligations, timeframe, technical implementation.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..042 (42 decisions). Earlier OPEN references are historical.
+- **OPEN:** D-ORG-043 — handling credible suspected unauthorized evidence access after wrong case linkage.
+- **DEFERRED:** detailed UX, implementation, handoff prompts, MVP scope.
+
+
+## D-ORG-043 — Credible suspected exposure after erroneous case linkage (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes the prior D-ORG-043 OPEN alternatives.
+- **Founder approval (verbatim):** «أوافق على D-ORG-043: عند وجود مؤشرات جدية لاحتمال كشف أدلة لغير المصرح لهم بسبب ربط خاطئ، نفتح تقييمًا أمنيًا منفصلًا ونقيّد الوصول غير الضروري للأدلة المتأثرة مع الحفاظ على الوصول المصرح للتحقيق، دون اعتبار الاشتباه تسريبًا مؤكدًا. وثّق القرار ونكمل.»
+- **Decision:** When credible indicators suggest that a wrongly linked dispute-case submission may have exposed evidence to unauthorized people, open a **separately tracked security assessment**. Restrict unnecessary further access to the affected evidence while retaining authorized investigative access. The suspicion alone is **not** a confirmed disclosure.
+- **Analytical rationale (not a founder quotation):** Distinguish remediation of an incorrect linkage from assessing a possible confidentiality incident; react to material indicators before proof is conclusive without incorrectly declaring a breach.
+- **Authorized boundaries:** No blanket freeze of company operations; do not automatically grant claimant/reviewer access to another party's materials. Preserve case/evidence provenance, earlier linkage history and access-review traces under D-ORG-040..042. More intrusive administrative containment, if contemplated, remains subject to D-ORG-029..036; this decision is not a new unrestricted containment authority.
+- **Acceptance examples:** (1) credible signs of unauthorized evidence visibility -> separate security assessment; (2) authorized investigators retain necessary access; (3) unrelated parties do not receive access; (4) suspect case remains labeled suspected until evidence supports a more definitive conclusion; (5) linkage correction remains traceable and distinct from assessment; (6) evidence of no access, indeterminate evidence, and proven unauthorized access are not silently conflated.
+- **Dependencies:** D-ORG-017/018, 024/027, 037, 040..042.
+- **Still OPEN:** threshold and owner for opening an assessment, final investigation outcome categories, proof standards, severity, notification and legal duties, evidence retention and access logging details, MVP scope, technical design.
+- **External comparison only:** NIST SP 800-61 Rev. 3 treats adverse event analysis and incident determination as risk-managed processes; OWASP Authorization guidance emphasizes minimum necessary access. Neither source establishes this specific LAFTA decision.
+
+## D-ORG-044 — Outcome classification for a suspected evidence exposure (OPEN QUESTION)
+- **Question:** At the end of a separate security assessment, how should LAFTA distinguish evidence indicating no unauthorized access, an inconclusive assessment, and a confirmed unauthorized disclosure?
+- **A — PROPOSED:** Explicitly distinguish *no evidence found (not proof of impossibility)*, *inconclusive*, and *confirmed unauthorized disclosure*, preserving reasons and supporting evidence; notification and legal consequences remain separate decisions.
+- **B — PROPOSED:** Binary confirmed/not confirmed, with inconclusive grouped under not confirmed.
+- **C — PROPOSED:** Keep one generic 'assessment completed' status, with findings only in private notes.
+- **Not approved:** Any final outcome classification, severity, notice obligation or SLA.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..043 (43 decisions); earlier OPEN mentions of D-ORG-043 are historical.
+- **OPEN:** D-ORG-044 — classification of the results of a suspected exposure security assessment.
+- **DEFERRED:** Implementation, technical stack, MVP commitment, Claude handoff.
+
+
+## D-ORG-044 — Classification of suspected evidence-disclosure assessment outcomes (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes the historical D-ORG-044 OPEN alternatives above.
+- **Founder approval (verbatim):** «أوافق على D-ORG-044: نتائج تقييم احتمال كشف الأدلة تُصنّف إلى عدم العثور على دليل، أو نتيجة غير حاسمة، أو كشف غير مصرح به مؤكد، مع تسجيل الأدلة والمبررات وعدم اعتبار غياب الدليل إثباتًا قاطعًا لعدم الكشف. وثّق القرار ونكمل.»
+- **Confirmed decision:** A completed assessment of suspected unauthorized evidence exposure must distinguish three findings: **No Evidence Found** (no evidence of disclosure was found, NOT conclusive proof that no disclosure occurred); **Inconclusive** (available evidence is insufficient to confirm or rule out disclosure); and **Confirmed Unauthorized Disclosure** (sufficient supporting evidence establishes unauthorized disclosure). Record the evidence and reasoning supporting the selected finding.
+- **Analytical rationale (not a founder quote):** Avoid mistaking missing logs or uncertain evidence for proven non-exposure; preserve an honest factual basis for subsequent risk, remediation and notification decisions.
+- **Boundaries:** This is an outcome *classification* decision only; it does not approve automatic closure, change authorized access, declare regulatory reportability, prescribe proof thresholds, require notices, or set investigation deadlines. An inconclusive finding must not silently be called safe or confirmed.
+- **Acceptance scenarios:** (1) Investigators find no indication after a complete available-evidence review -> No Evidence Found with explicit limitations; (2) logs missing or accounts contradict one another -> Inconclusive if proof insufficient; (3) reliable evidence of unauthorized viewing -> Confirmed Unauthorized Disclosure; (4) each outcome has a recorded explanation and evidence references; (5) findings can be reviewed if new material evidence emerges, subject to a later decision on reclassification.
+- **Dependencies:** D-ORG-027 (evidence limits), D-ORG-037 (role-based disclosure), D-ORG-040..043 (case linkage, remediation and assessment).
+- **OPEN — D-ORG-045:** What is the follow-up handling of an **Inconclusive** assessment: retain active risk review, close with documented residual risk, or use risk-based decision authority? No option approved.
+- **Still OPEN/DEFERRED:** Evidence sufficiency standards, assessment owner and approval roles, whether/when findings can be revised, notification and legal obligations, severity, duration, exact workflow, MVP, implementation.
+- **External context, not authority for the decision:** NIST SP 800-61 Rev.3 supports evidence-driven incident analysis; ICO guidance notes that risk assessment can evolve as information is obtained and that incomplete information may require phased response. Jurisdiction-specific obligations are not selected for LAFTA here.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..044 (44 decisions); previous D-ORG-044 OPEN entries are historical.
+- **OPEN:** D-ORG-045 — treatment of an inconclusive security assessment and residual uncertainty.
+- **DEFERRED:** MVP, technical design and implementation prompts.
+
+
+## D-ORG-045 — Inconclusive exposure finding and residual-risk follow-up (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes earlier OPEN alternatives for D-ORG-045.
+- **Founder approval (verbatim):** «أوافق على D-ORG-045: نتيجة Inconclusive تظل موثقة كما هي، ويُتخذ قرار منفصل بالمراجعة أو المتابعة أو الإغلاق بناءً على تقييم موثق للمخاطر المتبقية بواسطة جهة مخوّلة، دون اعتبار الإغلاق إثباتًا لعدم حدوث الكشف. وثّق القرار ونكمل.»
+- **Confirmed decision:** Preserve an **Inconclusive** assessment finding unchanged as the evidence-based conclusion. Make a **separate, documented residual-risk decision** on further review, follow-up or closure by an appropriately authorized decision-maker. Closure does **not** establish that exposure did not occur.
+- **Analytical rationale (not a founder quotation):** Keep factual uncertainty separate from risk acceptance and operational follow-up; prevent administrative closure from being misrepresented as a negative exposure finding.
+- **Non-automatic effects:** No automatic removal of relevant evidence-access safeguards, no upgrade to No Evidence Found, no assumption that notifications are unnecessary, and no change to independent security restrictions. Each requires its own existing or future authority/policy.
+- **Acceptance examples:** (1) incomplete access logs -> Inconclusive remains the finding even if documented risk decision closes follow-up; (2) high residual risk -> authorized follow-up may continue; (3) documented closure states evidence limits, residual risk, rationale, actor and decision time; (4) later new evidence triggers reconsideration only under a policy yet to be decided; (5) the decision cannot be interpreted as proving non-disclosure.
+- **Dependencies:** D-ORG-027, 037, 042..044; security restrictions under D-ORG-029..036 remain separately governed.
+- **Still OPEN:** residual-risk scoring criteria; who can authorize closure and whether independent approval is needed for high-risk cases; follow-up deadlines; notification and legal obligations; evidence retention, and decision changes when new evidence surfaces. No MVP commitment.
+- **External comparison only:** NIST SP 800-61 Rev. 3 frames incident response within risk management; ICO guidance notes that assessments may change when further evidence becomes available. These references do not determine LAFTA's specific authorities or closure policy.
+
+## D-ORG-046 — Reopening a completed security assessment on new evidence (OPEN QUESTION)
+- **Question:** When material new evidence emerges after an assessment/follow-up decision, should LAFTA reopen the same assessment with a preserved timeline, create a linked reassessment, or record the evidence only until a threshold is met?
+- **A — PROPOSED:** An authorized, documented reopening of the same assessment, preserving the original finding, closure rationale and history as historical snapshots; reassessment may lead to a new finding by authorized approval.
+- **B — PROPOSED:** Create a separate linked reassessment to preserve a closed assessment's outcome as immutable.
+- **C — PROPOSED:** Only reopen after independently validated proof of disclosure.
+- **Not decided:** Reopening threshold, authority, notifications, deadlines, evidence model, actual UX, regulatory reporting and implementation.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..045 (45 decisions). Earlier OPEN status notes are historical.
+- **OPEN:** D-ORG-046 — how to reassess when new material evidence emerges.
+- **DEFERRED:** MVP, system design, technology, coding and execution prompts.
+
+
+## D-ORG-046 — Reopening a completed security assessment (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes the prior D-ORG-046 OPEN alternatives.
+- **Founder approval (verbatim):** «أوافق على D-ORG-046: عند ظهور أدلة جديدة مؤثرة بعد إغلاق تقييم أمني، يمكن إعادة فتح نفس التقييم بواسطة شخص مخوّل مع توثيق السبب والحفاظ على النتائج والأدلة وقرارات الإغلاق السابقة كتاريخ، دون تغيير النتيجة تلقائيًا قبل إعادة التقييم. وثّق القرار ونكمل.»
+- **Confirmed decision:** If material new evidence emerges after an assessment has closed, an authorized person can reopen the **same assessment** with a documented reason. Preserve prior findings, evidence, closure decisions and their timeline as historical records. New evidence does not automatically replace the prior finding; reassessment is required before any updated finding.
+- **Analytical rationale (not founder quote):** Maintain continuity of one incident investigation while retaining the provenance and meaning of earlier outcomes and risk-acceptance decisions.
+- **Dependencies:** D-ORG-042..045; evidence-access restrictions per D-ORG-027, 037 and 043, and independently valid security restrictions remain governed by D-ORG-029..036.
+- **Acceptance scenarios:** (1) Closed Inconclusive investigation gets material new access log: authorized reviewer reopens with a stated reason; (2) original Inconclusive finding and closure rationale remain visible to appropriately authorized reviewers as historical; (3) evidence is reviewed before a new finding can be recorded; (4) a weak or redundant document is not assumed to be materially new; (5) reopening alone neither confirms disclosure nor lifts/imposes unrelated restrictions.
+- **Not approved:** Materiality threshold, who precisely can reopen, whether certain high-risk reopenings need independent authorization, timing, notifications, handling superseded findings, retention periods, regulatory reporting, MVP and implementation.
+
+## D-ORG-047 — Authority and safeguards for reopening a closed security assessment (OPEN QUESTION)
+- **Question:** How should approval to reopen be delegated when the new evidence could affect a previously approved high-risk finding or residual-risk closure?
+- **A — PROPOSED:** Reopening is an explicitly scoped reviewer permission, with independent approval for defined high-risk or conflict-of-interest circumstances; precise triggers TBD.
+- **B — PROPOSED:** Every reopening needs separate independent approval regardless of sensitivity.
+- **C — PROPOSED:** Any reviewer assigned to the case may reopen without additional approval (with auditing).
+- **Unresolved:** Criteria for high risk/conflicts, permission owners, independence criteria, notification and workflow.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..046 (46 decisions). Earlier D-ORG-046 OPEN text is historical.
+- **OPEN:** D-ORG-047 (reopening authority and risk-sensitive approval).
+- **DEFERRED:** Detailed UX, SLAs, proof thresholds, legal notifications, technical stack, implementation and Claude prompts.
+
+
+## D-ORG-047 — Risk-sensitive authorization to reopen a closed security assessment (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes earlier D-ORG-047 OPEN alternatives.
+- **Founder approval (verbatim):** «أوافق على D-ORG-047: إعادة فتح التقييم الأمني المغلق تكون بصلاحية صريحة ومحددة النطاق، مع اشتراط اعتماد مستقل إضافي للحالات عالية الخطورة أو وجود تضارب مصالح، دون فرض الاعتماد المستقل على كل الحالات العادية. وثّق القرار ونكمل.»
+- **Confirmed decision:** Reopening a closed security assessment requires an **explicit, scoped permission**. **High-risk cases or cases involving a conflict of interest additionally require independent approval**, without applying independent approval to every routine reopening.
+- **Analytical rationale (not founder quote):** Preserve speedy routine response while preventing unilateral review of sensitive, disputed, or conflicted assessments. Respect previously approved access scopes and independence protections.
+- **Dependencies:** D-ORG-013 (separate permissions), D-ORG-017..021 (permission rules and delegated authority), D-ORG-025..028 (independent approval and conflicts), D-ORG-044..046 (assessment outcomes, closure and historical reopening).
+- **Acceptance scenarios:** (1) Normal material-new-evidence case: explicitly scoped person can authorize reopening; (2) high-risk case: independent approval needed in addition to scoped authority; (3) conflict-of-interest case: conflicted actor cannot supply independent approval; (4) reopening preserves prior findings, evidence and closure history, and does not automatically alter finding or unrelated restrictions; (5) absent scope: refuse regardless of apparent role name.
+- **Not approved:** Definition of high risk, conflict-detection criteria, appointment of independent approvers, fallback where no independent approver is available, notification, deadlines, regulatory reporting, detailed UX or technical implementation.
+- **External comparison only:** NIST SP 800-61 Rev.3 supports incorporating response decisions into risk management; OWASP Authorization Cheat Sheet discusses least privilege, scope and deny-by-default. Neither mandates LAFTA's exact two-tier reopening rule.
+
+## D-ORG-048 — Triggers for high-risk classification when reopening (OPEN QUESTION)
+- **Question:** What product-level criteria make a reopening high-risk and therefore invoke the independent-approval requirement of D-ORG-047?
+- **A — PROPOSED:** Start with a limited, clearly published set of high-risk triggers (e.g., credible impact on organizational control, sensitive evidence, major third-party harm, or disputed assessments) and require documented risk escalation for additional cases. Exact thresholds remain OPEN.
+- **B — PROPOSED:** Evaluate all reopening requests individually against a discretionary risk judgment, without a predefined trigger list.
+- **C — PROPOSED:** Treat every assessment linked to security incidents as high-risk regardless of consequence.
+- **Not decided:** Final trigger definitions and thresholds, severity scores, review SLA, notification, legal duties, MVP.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..047 (47 decisions). Earlier OPEN text for D-ORG-047 is historical.
+- **OPEN:** D-ORG-048 — high-risk triggers for reopened assessments.
+- **DEFERRED:** MVP, coding, technology and execution prompts.
+
+
+## D-ORG-048 — Clear high-risk reopening criteria with documented exceptional escalation (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes earlier D-ORG-048 OPEN alternatives.
+- **Founder approval (verbatim):** «أوافق على D-ORG-048: تصنيف إعادة فتح التقييمات الأمنية كحالات عالية الخطورة يعتمد على معايير واضحة ومحددة، مع إمكانية تصعيد حالات استثنائية عند وجود مخاطر موثقة خارج المعايير، دون اعتماد حدود الخطورة التفصيلية بعد. وثّق القرار ونكمل.»
+- **Confirmed decision:** Whether reopening a closed security assessment is high-risk must be determined using **clear, defined criteria**, while allowing **exceptional escalation for documented risks outside those criteria**. No specific risk triggers, thresholds, severities or numerical cutoffs are approved yet.
+- **Analytical rationale (not founder quote):** Consistent and explainable classifications, with room to identify unusual material risk without pretending to have exhaustively predicted future threats; independent approval continues to apply to high-risk and conflict-of-interest cases under D-ORG-047.
+- **Consequence:** Risk-classification reasons must be explainable and auditable at the product-policy level; source of authority for escalation and safeguards against misuse remain OPEN. This is not a technology decision or MVP commitment.
+- **Not approved:** Exact high-risk factors/thresholds; impact/likelihood scoring, who sets or overrides severity, severity change after new evidence, response deadlines, notices, legal reporting, UI.
+- **External context only:** NIST SP 800-61 Rev.3 discusses risk-based prioritization; OWASP Risk Rating Methodology discusses likelihood and impact. LAFTA has not adopted either model or their numbers.
+
+## D-ORG-049 — First class of concrete high-risk criteria (OPEN QUESTION)
+- **Question:** Should credible risk to organizational administrative control/ownership be an explicit high-risk trigger for reopening an assessment, even when proof of compromise is incomplete?
+- **A — PROPOSED:** Treat *credible, evidence-supported potential impact on ownership or effective top-level administrative control* as high-risk; escalate for independent approval before reopening. Mere unsupported allegation is insufficient.
+- **B — PROPOSED:** Only classify as high-risk when unauthorized control change is already confirmed.
+- **C — PROPOSED:** Evaluate administrative-control impact alongside other risk factors without making it a named trigger yet.
+- **Open:** Define credible-evidence standards, severity boundaries, who classifies and challenges, and effects on existing restrictions.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..048 (48 decisions). Older D-ORG-048 OPEN text is historical.
+- **OPEN:** D-ORG-049 — high-risk trigger involving organizational control/ownership.
+- **DEFERRED:** Other detailed high-risk criteria, numeric thresholds, MVP, stack, code and implementation handoff.
+
+
+## D-ORG-049 — Evidence-supported risk to ownership or top-level administrative control (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes the prior D-ORG-049 OPEN alternatives.
+- **Founder approval (verbatim):** «أوافق على D-ORG-049: وجود خطر جدي ومدعوم بأدلة على ملكية الشركة أو التحكم الإداري الرئيسي فيها يُعد معيارًا لتصنيف إعادة فتح التقييم الأمني كحالة عالية الخطورة، حتى قبل إثبات الاستيلاء بشكل قاطع، مع عدم اعتبار الادعاءات غير المدعومة كافية بذاتها. وثّق القرار ونكمل.»
+- **Confirmed decision:** A **serious, evidence-supported threat to organization ownership or effective top-level administrative control** is an explicit **high-risk trigger** when considering reopening a closed security assessment, even without conclusive proof that takeover occurred. **Unsupported assertions alone are insufficient**.
+- **Rationale (analytical, not a founder quote):** Ownership and effective control can govern access to multiple products, branches and users, so credible threats warrant independent oversight before reopening without falsely treating suspicion as confirmed compromise.
+- **Dependencies:** D-ORG-017..022 (permissions and administrative protection); D-ORG-023..029 (recovery and disputes); D-ORG-044..048 (assessment findings, reopening authority, risk criteria). D-ORG-047 independent approval applies to high-risk reopenings. This classification **does not itself** grant access, prove ownership, reopen the assessment, or impose new containment.
+- **Acceptance examples:** (1) Material access evidence of potentially unauthorized owner-level control -> high-risk reopening classification, independent authorization still required; (2) mere ownership allegation without credible supporting evidence -> this criterion does not trigger on that allegation alone, although other criteria could; (3) a credible but unconfirmed administrative takeover signal -> high-risk, while actual compromise remains unconfirmed; (4) a scope-limited issue unrelated to ownership/control is not automatically classified high-risk by this criterion.
+- **OPEN:** What qualifies as credible/serious evidence and who classifies/challenges it; other high-risk triggers; degree thresholds; adjudication in disputed ownership; notifications, independent approver availability, legal duties and technical implementation.
+- **External reference (comparison, not binding):** NIST SP 800-61 Rev.3 discusses impact-based incident risk management; OWASP Risk Rating Methodology discusses impact and likelihood. Neither specifies this exact LAFTA trigger.
+
+## D-ORG-050 — Sensitive-personal-data exposure as a separate high-risk reopening trigger (OPEN QUESTION)
+- **Question:** Should a serious, evidence-supported possibility of unauthorized exposure of highly sensitive personal information be a standalone high-risk trigger for reopening a closed security assessment, even before the exposure is confirmed?
+- **A — PROPOSED:** Yes, where credible signals indicate potentially serious impact; independent authorization under D-ORG-047 applies. Exact data categories, breadth and evidence thresholds remain OPEN.
+- **B — PROPOSED:** Only after unauthorized exposure is confirmed.
+- **C — PROPOSED:** Treat sensitivity as an input to a broader combined score without a standalone trigger.
+- **Not decided:** Category definitions, numerical thresholds, legal notifications, customer-facing messaging, severity model, and MVP.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..049 (**49 decisions**). Earlier D-ORG-049 OPEN text is historical.
+- **OPEN:** D-ORG-050 — whether credible serious exposure of highly sensitive personal data is an explicit high-risk reopening trigger.
+- **DEFERRED:** Other detailed risk criteria, thresholds, MVP, stack, code, Claude implementation prompts.
+
+
+## D-ORG-050 — Evidence-supported risk of serious harm from highly sensitive personal-data exposure (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes the earlier D-ORG-050 OPEN alternatives, retained above as historical discussion.
+- **Founder approval (verbatim):** «أوافق على D-ORG-050: وجود خطر جدي ومدعوم بأدلة على احتمال كشف غير مصرح به لبيانات شخصية شديدة الحساسية مع ضرر محتمل جسيم يُعد معيارًا لتصنيف إعادة فتح التقييم الأمني كحالة عالية الخطورة، حتى قبل إثبات الكشف، دون اعتماد أنواع البيانات وحدود الضرر التفصيلية بعد. وثّق القرار ونكمل.»
+- **Confirmed decision:** A serious, evidence-supported possibility of unauthorized disclosure of **highly sensitive personal data**, **with potentially grave harm**, is a standalone high-risk classification trigger when considering reopening a closed security assessment, even **before unauthorized disclosure is proven**.
+- **Guardrails:** Mere unsupported suspicion is not sufficient. High-risk classification is not proof of actual disclosure. Additional independent approval under D-ORG-047 is required for high-risk reopening; classification alone neither reopens the assessment nor grants permission for containment, notification, data access, or any other intervention.
+- **Rationale (analysis, not founder-quoted):** Serious harm to individuals justifies independent oversight without collapsing credible risk into a confirmed finding.
+- **Dependencies:** D-ORG-027 (evidence minimization); D-ORG-040..043 (case separation and potential exposure); D-ORG-044..048 (assessment findings, reopening, risk criteria); D-ORG-049 (distinct ownership/control trigger).
+- **Examples:** (1) Credible evidence of potential exposure of identity documents and grave consequential harm -> this trigger may apply; (2) unsubstantiated allegation alone -> insufficient; (3) confirmed exposure -> investigate and apply the relevant findings rules, not automatically a decision about notifications; (4) ordinary non-sensitive data with no credible serious harm -> not automatically caught by this specific trigger, while other risk rules may apply.
+- **OPEN:** Which data types are classified highly sensitive, what constitutes grave harm, evidence sufficiency and who assesses it, volume/combination/context, any jurisdiction-specific obligations, and notification requirements.
+- **External comparison (nonbinding):** ICO personal data breach risk guidance weighs data types, consequences, affected individuals and likely harm; NIST SP 800-61 Rev. 3 frames incident response within risk management.
+
+## D-ORG-051 — How LAFTA defines highly sensitive personal data (OPEN QUESTION)
+- **Question:** Should LAFTA define a baseline set of especially sensitive personal-data categories with a documented contextual override, rather than deem every personal datum equally sensitive or hardcoding a closed universal list?
+- **A — PROPOSED:** Baseline categories + context-based escalation for combinations or situations that can plausibly create grave harm; specific entries and thresholds deferred for further decisions.
+- **B — PROPOSED:** Closed fixed category list; only listed classes trigger this sensitivity dimension.
+- **C — PROPOSED:** Pure case-by-case assessment without baseline categories.
+- **Not decided:** Categories, exact thresholds, harm severity, legal taxonomy, classifiers, disclosure notifications, MVP, technologies.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..050 (**50 decisions**). Earlier OPEN references to D-ORG-050 are historical and superseded.
+- **OPEN:** D-ORG-051 — approach to identifying highly sensitive personal data; no actual category list has been approved.
+- **DEFERRED:** Detailed harm thresholds, legal reporting decisions, MVP, stack, code, implementation handoff.
+
+
+## D-ORG-051 — Baseline highly sensitive personal-data categories with contextual escalation (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes the prior D-ORG-051 OPEN alternatives above, retained as historical discussion.
+- **Founder approval (verbatim):** «أوافق على D-ORG-051: نعتمد فئات أساسية للبيانات الشخصية شديدة الحساسية، مع إمكانية رفع تصنيف بيانات أخرى حسب السياق أو تجميع البيانات أو الضرر المحتمل، دون اعتماد قائمة الفئات أو حدود الضرر التفصيلية بعد. وثّق القرار ونكمل.»
+- **Confirmed decision:** LAFTA will use **baseline categories** of highly sensitive personal data and permit **context-based elevation** for other data when the use context, combination of data, or potential harm justifies it.
+- **Analytical rationale (not founder-quoted):** An initial taxonomy supports consistent review, while contextual escalation prevents harmful combinations or circumstances from falling outside a rigid list.
+- **Product consequences:** Distinguish data classification from incident severity, evidence sufficiency, confirmed disclosure and legal notification. An elevated data classification **alone** does not establish the separate grave-harm and credible-evidence conditions of D-ORG-050, or grant access to evidence.
+- **Dependencies:** D-ORG-027, D-ORG-040..050, especially D-ORG-047 independent authorization, D-ORG-048 risk criteria and D-ORG-050 high-risk exposure trigger.
+- **NOT APPROVED:** No concrete baseline category, illustrative example or severity threshold has been adopted. No classification owner, review flow, legal jurisdiction-specific taxonomy, automatic notification, MVP scope or technology decision.
+- **External comparison only:** ICO personal-data-breach risk guidance and EDPB breach guidelines discuss the role of the type of data, contextual consequences and combined datasets; these are supporting references, not a predefined LAFTA category list.
+
+## D-ORG-052 — First baseline sensitive-data category (OPEN QUESTION)
+- **Question:** Should identity-verification documents and their identifying document details be established as LAFTA's **first baseline category** of highly sensitive personal data, distinguished from ordinary contact information and from authentication secrets?
+- **A — PROPOSED:** Treat identity-verification documents and document-specific identifiers as a baseline category; actual data fields and exceptions to be decided separately. The high-risk reopening trigger still requires credible serious exposure risk **and potential grave harm** per D-ORG-050.
+- **B — PROPOSED:** Classify identity documents through context-based evaluation only, without pre-designating them as a baseline category.
+- **C — PROPOSED:** Review the complete baseline-category taxonomy together before approving any single category.
+- **OPEN:** Precise boundaries, masked and partial copies, legal classifications, staff access, retention and harms, and other category candidates.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..051 (**51 decisions**). Earlier D-ORG-051 OPEN alternatives are superseded historical discussion.
+- **OPEN:** D-ORG-052 — whether identity-verification documents should be the first baseline highly sensitive personal-data category.
+- **DEFERRED:** Detailed category taxonomy, severity thresholds, legal reporting duties, MVP, technology, coding and prompts.
+
+
+## D-ORG-052 — Identity-verification documents as first baseline highly sensitive category (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes the preceding D-ORG-052 OPEN options retained as historical analysis.
+- **Founder approval (verbatim):** «أوافق على D-ORG-052: مستندات إثبات الهوية والبيانات التعريفية الخاصة بالمستندات تُعد فئة أساسية من البيانات الشخصية شديدة الحساسية في LAFTA، مع ترك حدود الفئة التفصيلية والنسخ الجزئية وسياسات الوصول والاحتفاظ مفتوحة. وثّق القرار ونكمل.»
+- **Confirmed decision:** Identity-verification documents and their document-specific identifying details are the **first baseline category** of highly sensitive personal information in LAFTA.
+- **Rationale (analysis, not founder-quoted):** Such evidence can enable identity impersonation and significant harms if exposed; a baseline categorization creates predictable handling and risk assessment.
+- **Explicit limits:** Exact document types, field boundaries, partial/masked copies, and access and retention policies remain **OPEN**. This decision does not require all organizations or users to upload identity documents, does not automatically include a plain name alone, and does not itself confirm a breach, grave harm or high-risk reopening. D-ORG-050 still requires serious evidence-supported risk and possible grave harm; D-ORG-047 still requires independent approval for high-risk reopening.
+- **Dependencies:** D-ORG-027, D-ORG-044..051. Distinguish classification from identity verification, access permission, retention and breach assessment.
+- **Feature Registry:** SEC-IDENTITY-DOC-BASELINE — CONFIRMED as category principle; MVP OPEN; detailed document fields/access/retention OPEN.
+- **OPEN:** D-ORG-053 — how masked, redacted or partial identity-document copies should be classified and when the baseline sensitivity may be reduced (if ever); plus exact identity document types, document identifiers, visibility controls, retention, deletion, legal requirements.
+- **External reference for comparison, not binding:** NIST SP 800-63A-4 addresses identity evidence, attribute minimization and privacy risk; this does not define LAFTA's detailed category list.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..052 (**52 decisions**). Older D-ORG-052 OPEN text is historical, superseded by explicit approval above.
+- **OPEN:** D-ORG-053 — classification of partially masked/redacted identity documentation.
+- **DEFERRED:** Data-field taxonomy, privacy/retention/access policies, legal reporting decisions, MVP, stack, code and implementation prompts.
+
+
+## D-ORG-053 — Classification of masked or partial identity-document copies (FINAL APPROVAL — 2026-11-07)
+- **Status: CONFIRMED.** Supersedes the D-ORG-053 OPEN framing in earlier checkpoints.
+- **Founder approval (verbatim):** «أوافق على D-ORG-053: النسخ الجزئية أو المحجوبة من مستندات الهوية تحتفظ بتصنيف الحساسية المرتفع افتراضيًا، ويجوز إعادة تقييم تصنيف النسخة المحددة بواسطة شخص مخوّل وفق البيانات المتبقية وإمكانية إعادة التعرف والسياق، مع توثيق المبررات ودون تغيير تصنيف النسخة الأصلية. وثّق القرار ونكمل.»
+- **Confirmed:** Partially masked/redacted identity-document copies remain **highly sensitive by default**. A specifically authorized person may assess reducing the classification of the **particular copy** after assessing residual exposed data, re-identification/linkage potential and context; the justification must be recorded. Reclassifying a derivative **must not** reclassify its original source document.
+- **Rationale (analysis, not founder-quoted):** Redaction does not necessarily remove linkability or identity harm; a documented copy-specific review offers proportionate handling without relaxing protection on source evidence.
+- **User/security consequences:** A masked copy is not presumed anonymous; copy-level classification is independent from source classification and does not by itself authorize wider access. Existing case-level access limits (D-ORG-027, D-ORG-040) and independent risk/reopening conditions (D-ORG-047, D-ORG-050) still apply.
+- **NOT APPROVED:** Which role can downgrade a copy, whether that action itself needs independent approval, exact sufficiency criteria for masking, access controls, retention, deletion, UI, legal classifications and automated processing.
+- **Feature Registry:** `SEC-IDENTITY-REDACTION-CLASSIFICATION` — CONFIRMED *principle only*; MVP OPEN.
+- **OPEN D-ORG-054:** Who may authorize a reduction of a particular redacted-copy classification, and what safeguard is needed to prevent self-serving or conflicted downgrades?
+- **Reference (nonbinding):** NIST SP 800-63A-4 provides context on identity proofing and collecting only evidence necessary for the stated purpose; it does not prescribe LAFTA's downgrade approval process.
+
+## LATEST AUTHORITATIVE CHECKPOINT — 2026-11-07
+- **CONFIRMED:** D-ORG-001..053 (**53 decisions**). Historical OPEN references to D-ORG-053 are superseded.
+- **OPEN:** D-ORG-054 — authorization model for reducing a masked/redacted copy's sensitivity classification.
+- **DEFERRED:** Specific identity-document fields and masked-copy risk thresholds; data-access, retention and deletion rules; broader data taxonomy; legal reporting; MVP, stack and implementation.
+
+
+---
+
+# Discovery Expansion 6.0 — PROPOSED ONLY (not approvals)
+
+**This is a proposal addendum.** All proposed decisions are catalogued in `LAFTA_PROPOSED_DECISIONS_PACK.md`. See `LAFTA_FEATURE_REGISTRY_PROPOSED.md`, `LAFTA_OPEN_QUESTIONS.md`, `LAFTA_ROADMAP_PROPOSED.md` and `LAFTA_SOURCE_REVIEW.md`. No D-ORG-054 or later decision has been confirmed.
+
+- Total proposed candidate decisions: **86**.
+- Approval next: Founder explicit review of a curated decision batch, beginning with MVP target market and D-ORG-054 privacy controls.
+
+
+---
+
+## Founder V1 Full-Scope Directive — 2026-11-07 (not a numbered D-ORG decision)
+
+**USER-REQUESTED FIRST RELEASE SCOPE**: The founder explicitly requests all named systems in **V1** (organization/core, unified dashboard, CRM, tasks/operations, fully customizable website, multi-type bookings, full ecommerce/payments, ERP/accounting/inventory, AI/document analysis, Marketplace, integrations and related platform foundations); V2 is for changes, **not** postponing the requested domains.
+
+**Status distinction:** This is a scope directive, not approval of individual features or technical choices; D-ORG-001..053 remain CONFIRMED; D-ORG-054 and candidate rules remain PROPOSED/OPEN. Earlier proposal D-PLAT-001/002 and `Later/Deferred` horizon recommendations conflict with the founder's latest V1 scope request and **must not be used as the current release boundary**. The new full blueprint `LAFTA_FULL_PLATFORM_ANALYSIS_V1.md` documents proposed behavior and open gates for the requested full scope.
+
+**Rationale:** The founder wants the platform to ship as a general suite in the first release, and not as a narrowly scoped MVP with modules deferred.
+**Risks:** substantial workload for a solo founder, legal/accounting/payment compliance, integrations, cross-module state consistency, security, support and test surface; these risks remain visible, not reasons to silently shrink scope.
+**No new confirmed D-ORG ID assigned. No code or implementation prompt authorized.**
+
+
+---
+
+## D-COST-001 — Zero Additional Cost for Development (2026-11-09)
+
+- **Status:** CONFIRMED — founder explicitly replied «ايوه ده اهم واحد» to the previously presented Zero Additional Cost for Development proposal on 2026-11-09.
+- **Decision:** No new paid API, no paid third-party SaaS subscription, prefer free/open-source learning references and tools; use local no-paid-API AI/OCR with per-organization usage limits and duplicate-image protection; keep functions requiring paid services disabled until explicit founder approval and provide local/free/manual fallbacks where feasible.
+- **Rationale:** Founder is starting with zero additional tool/service budget and wants to prevent unpredictable credit usage, especially repeated invoice scans; product workflows should still work without AI provider payments.
+- **Implementation constraints:** Do not activate billing or hidden metered fallbacks. Do not copy code from public repositories without license review. Preserve human verification before financial posting, tenant isolation and established V1 domain scope.
+- **Scope clarification:** Initial development/testing/prelaunch; not a promise of zero operating expenses for real production traffic.
+- **OPEN:** Exact OCR quota (20 was an example, not a decision), quota counting/refund/reset rules, selected local OCR engine/hardware/accuracy, future payment/SMS/hosting arrangements.
+- **Detail:** `LAFTA_ZERO_ADDITIONAL_COST_POLICY.md` (this approved decision's canonical companion).
+- **Relationship:** 53 previously confirmed D-ORG decisions remain unchanged, D-ORG-054 is still OPEN; this is one additional, separate confirmed cost-policy decision.

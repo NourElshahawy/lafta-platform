@@ -14,6 +14,7 @@ export function providerError(code: string | null): string {
   if (code === "unreachable") return "ماقدرناش نوصل للخدمة. جرّب كمان شوية.";
   if (code === "bad_credentials") return "البيانات مش صح أو المفتاح انتهى. راجعها من حسابك عندهم.";
   if (code === "no_channel") return "مفيش ربط واتساب شغال وقت الإرسال.";
+  if (code === "paid_service_off") return "إرسال واتساب متوقف لحد ما لفتة توافق على تكلفته (قرار عدم إضافة تكاليف).";
   if (code === "no_template") return "مفيش قالب رسالة متحدد.";
   if (/^(rejected|http)_\d+$/.test(code)) return `الخدمة رفضت الطلب (كود ${code.replace(/\D/g, "")}). راجع اسم القالب ورقم الواتساب.`;
   return "حصلت مشكلة.";

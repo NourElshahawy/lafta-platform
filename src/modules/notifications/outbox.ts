@@ -4,11 +4,16 @@
 // key) and sent afterwards, outside any transaction. A failed send is retried
 // a few times and then marked failed; it never changes the booking itself.
 //
+// Sending WhatsApp messages costs money, so under decision D-COST-001 nothing
+// is queued or sent unless LAFTA_PAID_SERVICES includes "whatsapp"; waiting
+// messages are marked skipped with the reason "paid_service_off".
+//
 // The job runs per organization from /api/cron/run. The scheduler directory
 // says which organizations are due; it holds ids and times only.
 import { withVisitor, type Tx } from "@/server/kernel/db";
 import { whatsappAccount, type WhatsAppAccount } from "@/modules/integrations/service";
 import { ProviderError, whatsappSendTemplate, type Http } from "@/modules/integrations/providers";
+import { paidServiceApproved } from "@/server/kernel/cost-policy";
 
 const MAX_ATTEMPTS = 3;
 
@@ -85,13 +90,15 @@ export async function runOrgJobs(orgId: string, http: Http = fetch, opts: { only
       [orgId, opts.onlyIfDue ?? false],
     );
     if (!turn.rowCount) return null;
-    const account = await whatsappAccount(tx);
+    const allowed = paidServiceApproved("whatsapp");
+    const account = allowed ? await whatsappAccount(tx) : null;
     const active = !!account && account.connected;
     const queued = active && account.bookingReminders ? await queueBookingReminders(tx) : 0;
     let skipped = 0;
     if (!active) {
       // No working channel: say so on each waiting message instead of leaving it waiting forever.
-      const s = await tx.query("UPDATE message_outbox SET status = 'skipped', last_error = 'no_channel' WHERE status = 'pending'");
+      const s = await tx.query("UPDATE message_outbox SET status = 'skipped', last_error = $1 WHERE status = 'pending'",
+        [allowed ? "no_channel" : "paid_service_off"]);
       skipped = s.rowCount ?? 0;
     }
     return { account: active ? account : null, queued, skipped, claimed: active ? await claimDue(tx, 25) : [] };
