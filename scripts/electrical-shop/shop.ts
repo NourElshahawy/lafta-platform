@@ -9,7 +9,7 @@ import { createUser, findUserByEmail } from "@/modules/identity/service";
 import { addMember, createBranch, createOrganization, newOrgId } from "@/modules/orgs/service";
 import { createCustomer } from "@/modules/catalog/service";
 import { recordPayment } from "@/modules/billing/service";
-import { createItem, createWarehouse } from "@/modules/inventory/service";
+import { changeItemPrice, createItem, createWarehouse, setItemDecimals } from "@/modules/inventory/service";
 import {
   approvePurchaseOrder, cancelPurchaseOrder, createPurchaseOrder, createSupplier, createVendorBill, paySupplier, receivePurchaseOrder,
 } from "@/modules/purchasing/service";
@@ -17,6 +17,8 @@ import { closeSession, createRegister, openSession, sell, type SaleResult } from
 import { cancelSalesOrder, confirmSalesOrder, createQuote, deliverSalesOrder, invoiceSalesOrder } from "@/modules/sales/service";
 import { addActivity, convertLead, createLead, qualifyLead } from "@/modules/crm/service";
 import { approveManualEntry, createManualEntry } from "@/modules/ledger/service";
+import { approveReturn, createReturn, returnableLines, submitReturn } from "@/modules/returns/service";
+import { bookBalance, recordBankStatement } from "@/modules/treasury/service";
 import { addException } from "@/modules/orgs/exceptions";
 import { orgToday } from "@/server/kernel/numbers";
 
@@ -275,3 +277,98 @@ export async function contractorOrder(shop: Shop): Promise<Sales> {
 }
 
 export const newKey = () => randomUUID();
+
+// ---------------------------------------------------- an existing demo shop --
+
+/** Reads an already built shop back from its database (for adding examples without rebuilding it). */
+export async function loadShop(ownerId: string, ownerEmail: string, teamDomain: string): Promise<Shop> {
+  const orgs = await withUser(ownerId, (tx) => tx.query<{ org_id: string }>(
+    "SELECT m.org_id FROM memberships m JOIN organizations o ON o.id = m.org_id WHERE m.user_id = $1 AND o.name = $2", [ownerId, SHOP_NAME]));
+  const orgId = orgs.rows[0]?.org_id;
+  if (!orgId) throw new Error(`${ownerEmail} has no "${SHOP_NAME}"`);
+  return runAs(ownerId, orgId)(async (tx) => {
+    const one = async (sql: string, p: unknown[] = []) => (await tx.query<{ id: string }>(sql, p)).rows[0]!.id;
+    const branchA = await one("SELECT id FROM branches WHERE name = 'فرع التجمع الخامس'");
+    const branchB = await one("SELECT id FROM branches WHERE name = 'فرع مدينة نصر'");
+    const team = {} as Shop["team"];
+    for (const key of ["admin", "managerA", "managerB", "cashierA", "accountant"] as const) {
+      const email = `${key.toLowerCase()}@${teamDomain}`;
+      const u = (await tx.query<{ id: string; name: string }>("SELECT u.id, u.name FROM users u JOIN memberships m ON m.user_id = u.id WHERE u.email = $1", [email])).rows[0]!;
+      team[key] = { id: u.id, email, name: u.name, role: key };
+    }
+    const items = {} as Shop["items"];
+    for (const it of ITEMS) items[it.key] = await one("SELECT id FROM items WHERE sku = $1", [it.sku]);
+    items.install = await one("SELECT id FROM items WHERE kind = 'service' ORDER BY created_at LIMIT 1");
+    return {
+      orgId, branchA, branchB,
+      whA: await one("SELECT id FROM warehouses WHERE branch_id = $1", [branchA]),
+      whB: await one("SELECT id FROM warehouses WHERE branch_id = $1", [branchB]),
+      owner: { id: ownerId, email: ownerEmail, name: "", role: "owner" },
+      team, items,
+      suppliers: { nour: await one("SELECT id FROM suppliers WHERE phone = '01000000101'"), amal: await one("SELECT id FROM suppliers WHERE phone = '01000000102'") },
+      customers: { contractor: await one("SELECT id FROM customers WHERE phone = '01000000201'"), walkIn: await one("SELECT id FROM customers WHERE phone = '01000000202'") },
+      registerA: await one("SELECT id FROM pos_registers WHERE warehouse_id = (SELECT id FROM warehouses WHERE branch_id = $1) ORDER BY created_at LIMIT 1", [branchA]),
+    };
+  });
+}
+
+/**
+ * Examples of the newer functions, added to a shop without changing or
+ * deleting what is there. Each step is skipped when its example already
+ * exists, so this can run again safely. Returns what it added.
+ */
+export async function newFeatureExamples(shop: Shop): Promise<string[]> {
+  const owner = runAs(shop.owner.id, shop.orgId);
+  const cashier = runAs(shop.team.cashierA.id, shop.orgId);
+  const acc = runAs(shop.team.accountant.id, shop.orgId);
+  const i = shop.items;
+  const done: string[] = [];
+  const n = async (sql: string, p: unknown[]) => owner(async (tx) => (await tx.query<{ n: number }>(sql, p)).rows[0]!.n);
+
+  // 1. A price change, kept in the item's history; old receipts keep their price.
+  if (await n("SELECT count(*)::int AS n FROM item_price_changes WHERE item_id = $1 AND old_price IS NOT NULL", [i.led18]) === 0) {
+    await owner((tx, ctx) => changeItemPrice(tx, ctx, { itemId: i.led18, newPrice: EGP(90), reason: "زيادة سعر المورد (مثال)" }));
+    done.push("price of LED 18 W: 85 → 90 EGP, for new sales only");
+  }
+  // 2. Cable sold by the metre with fractions.
+  if (await n("SELECT qty_decimals::int AS n FROM items WHERE id = $1", [i.cable2]) === 0) {
+    await owner((tx, ctx) => setItemDecimals(tx, ctx, i.cable2, 2));
+    done.push("2 mm cable now sold in fractions of a metre (2 decimals)");
+  }
+  // 3. A cashier sale of 2.5 m, and 4. two returns of it (posting stays off).
+  let saleId = await owner(async (tx) => (await tx.query<{ id: string }>(
+    "SELECT sale_id AS id FROM pos_sale_lines WHERE item_id = $1 AND qty = 2.5 LIMIT 1", [i.cable2])).rows[0]?.id);
+  if (!saleId) {
+    const open = await owner(async (tx) => (await tx.query<{ id: string }>(
+      "SELECT id FROM pos_sessions WHERE register_id = $1 AND status = 'open'", [shop.registerA])).rows[0]?.id);
+    const sessionId = open ?? await cashier((tx, ctx) => openSession(tx, ctx, shop.registerA, EGP(300)));
+    const sale = await cashier((tx, ctx) => sell(tx, ctx, {
+      sessionId, method: "cash", customerId: shop.customers.walkIn, idempotencyKey: `demo-cable-${sessionId}`, lines: [{ itemId: i.cable2, qty: 2.5 }],
+    }));
+    saleId = sale.id;
+    done.push(`cashier sale ${sale.number}: 2.5 m of cable for ${(sale.total / 100).toFixed(2)} EGP (printable receipt)`);
+    if (!open) {
+      const expected = await cashier(async (tx) => (await tx.query<{ n: number }>(
+        "SELECT (opening_cash + coalesce((SELECT sum(total) FROM pos_sales WHERE session_id = $1 AND method = 'cash'), 0))::bigint AS n FROM pos_sessions WHERE id = $1", [sessionId])).rows[0]!.n);
+      await cashier((tx, ctx) => closeSession(tx, ctx, sessionId, Number(expected)));
+    }
+  }
+  if (await n("SELECT count(*)::int AS n FROM return_documents", []) === 0) {
+    const lines = await cashier((tx, ctx) => returnableLines(tx, ctx, "pos_sale", saleId!));
+    const lineId = lines.lines[0]!.sourceLineId;
+    const a = await cashier((tx, ctx) => createReturn(tx, ctx, { kind: "pos_sale", sourceId: saleId!, reason: "العميل اشترى زيادة (مثال)", lines: [{ sourceLineId: lineId, qty: 1, condition: "sellable" }] }));
+    await cashier((tx, ctx) => submitReturn(tx, ctx, a.id));
+    await owner((tx, ctx) => approveReturn(tx, ctx, a.id, "سليم ومتغلّف (مثال)"));
+    const b = await cashier((tx, ctx) => createReturn(tx, ctx, { kind: "pos_sale", sourceId: saleId!, reason: "جزء مقطوع (مثال)", lines: [{ sourceLineId: lineId, qty: 0.5 }] }));
+    await cashier((tx, ctx) => submitReturn(tx, ctx, b.id));
+    done.push(`returns ${a.number} (approved, not posted: the return policy is not approved yet) and ${b.number} (waiting for review, needs inspection)`);
+  }
+  // 5. The real bank balance next to the book balance.
+  if (await n("SELECT count(*)::int AS n FROM bank_statement_balances", []) === 0) {
+    const book = await acc((tx) => bookBalance(tx, "1102"));
+    const today = await acc((tx) => orgToday(tx));
+    await acc((tx, ctx) => recordBankStatement(tx, ctx, { statementDate: today, balance: book - EGP(75), note: "مصاريف بنك لسه ماتقيّدتش (مثال)" }));
+    done.push("bank statement balance 75 EGP below the books (bank fees not yet entered)");
+  }
+  return done;
+}
