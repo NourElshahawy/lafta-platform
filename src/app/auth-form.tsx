@@ -51,6 +51,7 @@ function messageFor(code: string | undefined): string {
   switch (code) {
     case "bad_credentials": return "الإيميل أو كلمة السر مش صح.";
     case "email_taken": return "فيه حساب بالإيميل ده. جرّب تسجّل دخول.";
+    case "rate_limited": return "محاولات كتير في وقت قصير. استنى ربع ساعة وجرّب تاني، أو استخدم «نسيت كلمة السر».";
     case "invalid": return "راجع البيانات: كلمة السر 8 حروف على الأقل، واسم النشاط حرفين على الأقل.";
     default: return "حصلت مشكلة، جرّب تاني.";
   }

@@ -1,12 +1,14 @@
 "use server";
 
 // What a store visitor can do: change the cart and place the order.
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ZodError } from "zod";
 import { withVisitor } from "@/server/kernel/db";
 import { AppError } from "@/server/kernel/errors";
 import { openPublicStore, placeOrder } from "@/modules/store/service";
 import { readCart, writeCart } from "./cart-cookie";
+import { limitStoreOrder, RateLimitedError } from "@/server/kernel/rate-limit";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const cleanSlug = (s: string) => (/^[a-z0-9-]{3,40}$/.test(s) ? s : "x");
@@ -33,6 +35,7 @@ export async function updateCartAction(f: FormData) {
 }
 
 function visitorMessage(e: unknown): string {
+  if (e instanceof RateLimitedError) return "اتبعت طلبات كتير في وقت قصير. استنى شوية وجرّب تاني.";
   if (e instanceof ZodError) return "راجع الاسم ورقم الموبايل والعنوان.";
   if (e instanceof AppError) {
     if (e.code === "insufficient_stock") {
@@ -51,6 +54,7 @@ export async function checkoutAction(f: FormData) {
   let target: string;
   try {
     if (cart.length === 0) throw new AppError(400, "invalid", "empty cart");
+    await limitStoreOrder(await headers(), slug, text(f, "phone"));
     const r = await withVisitor(async (tx, enter) => {
       const store = await openPublicStore(tx, enter, slug);
       if (!store) throw new AppError(404, "not_found", "store");

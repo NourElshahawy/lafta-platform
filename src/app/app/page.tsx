@@ -14,6 +14,7 @@ import { marketSummary } from "@/modules/marketplace/service";
 import { analyticsReport } from "@/modules/analytics/service";
 import { SYSTEMS } from "@/modules/products/registry";
 import { clock, count, money, requireSession } from "./lib";
+import { logError } from "@/server/kernel/errors";
 
 export default async function DashboardPage() {
   const { user, org } = await requireSession();
@@ -40,7 +41,7 @@ export default async function DashboardPage() {
   });
   // Background work (reminders to customers) also runs when someone opens the
   // dashboard, after the page is sent, in case the scheduled job is not set up.
-  after(() => runOrgJobs(org.id, fetch, { onlyIfDue: true }).catch((e) => console.error("background jobs failed", e)));
+  after(() => runOrgJobs(org.id, fetch, { onlyIfDue: true }).catch((e) => logError("background jobs failed", e)));
   const { summary, ready, alerts, branches, crm, stock, ops, store, site, market, month, allowed } = data;
 
   const kpi: Record<string, string | null> = {

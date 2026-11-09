@@ -4,6 +4,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { runScheduler } from "@/modules/notifications/outbox";
+import { pruneRateLimits } from "@/server/kernel/rate-limit";
+import { pruneExpiredAuth } from "@/modules/identity/service";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +19,10 @@ function authorized(req: NextRequest): boolean {
 
 async function run(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: { code: "unauthorized", message: "bad or missing cron secret" } }, { status: 401 });
-  return NextResponse.json(await runScheduler());
+  const result = await runScheduler();
+  // Housekeeping: finished rate-limit windows, ended sessions and used or expired links.
+  const pruned = { rateLimits: await pruneRateLimits(), ...(await pruneExpiredAuth()) };
+  return NextResponse.json({ ...result, pruned });
 }
 
 export const GET = run;
