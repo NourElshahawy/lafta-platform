@@ -57,6 +57,12 @@ tests/               run against a real Postgres
 
 A module talks to another module through its exported functions, never by reading its tables.
 
+### Companies, activities and branches
+
+- A company has one primary activity and any number of secondary ones (D-ORG-002); the list of activities is a starting list in `src/modules/orgs/activities.ts` (the final list is open).
+- Branches are optional (D-ORG-005): a company can start with zero branches (an online-only business). Its first stock place is made with its first branch. Screens that need a branch say so.
+- One person can belong to several companies. The header shows a switcher; the choice is kept in a cookie and membership is checked again on every request. "Settings → company data" also creates another company.
+
 ### Tenant isolation
 
 - The app connects as `lafta_app`: not a superuser, no `BYPASSRLS`, owns no tables.

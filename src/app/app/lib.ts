@@ -1,4 +1,5 @@
 // Shared helpers for the signed-in screens under /app.
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ZodError } from "zod";
 import { withUser } from "@/server/kernel/db";
@@ -7,14 +8,22 @@ import { AppError } from "@/server/kernel/errors";
 import { listMyOrganizations, type OrgSummary } from "@/modules/orgs/service";
 import type { User } from "@/modules/identity/service";
 
-/** The signed-in user and the organization they are working in (their first one for now). */
-export async function requireSession(): Promise<{ user: User; org: OrgSummary }> {
+/** Cookie holding the organization the person chose to work in. It is only a choice: membership is checked on every request. */
+export const ORG_COOKIE = "lafta_org";
+
+/**
+ * The signed-in user, the organization they are working in, and all their
+ * organizations. The organization is the one they chose (cookie) when they
+ * are still an active member of it, otherwise their first one.
+ */
+export async function requireSession(): Promise<{ user: User; org: OrgSummary; orgs: OrgSummary[] }> {
   const user = await currentUser();
   if (!user) redirect("/login");
   const orgs = await withUser(user.id, (tx) => listMyOrganizations(tx, user.id));
-  const org = orgs[0];
+  const chosen = (await cookies()).get(ORG_COOKIE)?.value;
+  const org = orgs.find((o) => o.id === chosen) ?? orgs[0];
   if (!org) redirect("/login");
-  return { user, org };
+  return { user, org, orgs };
 }
 
 const numberFmt = (fraction: number) =>

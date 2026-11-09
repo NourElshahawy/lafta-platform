@@ -3,11 +3,12 @@ import { LogoutButton } from "./logout-button";
 import { withOrg } from "@/server/kernel/db";
 import { unreadCount } from "@/modules/notifications/service";
 import { count, requireSession } from "./lib";
+import { switchOrganization } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { user, org } = await requireSession();
+  const { user, org, orgs } = await requireSession();
   const unread = await withOrg(user.id, org.id, (tx, ctx) => unreadCount(tx, ctx));
   return (
     <main>
@@ -15,6 +16,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div>
           <h1>{org.name}</h1>
           <p className="muted">أهلًا {user.name}</p>
+          {orgs.length > 1 && (
+            <form action={switchOrganization} className="row small">
+              <label>الشركة اللي شغال فيها
+                <select name="orgId" defaultValue={org.id}>{orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
+              </label>
+              <button type="submit" className="secondary">افتح</button>
+            </form>
+          )}
         </div>
         <div className="topbar-actions">
           <Link href="/app/notifications" className="bell" aria-label={unread ? `الإشعارات، ${unread} جديدة` : "الإشعارات"}>

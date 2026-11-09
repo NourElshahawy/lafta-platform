@@ -1,10 +1,12 @@
 "use server";
 
 // Form actions for the company settings screens (integrations).
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { withOrg } from "@/server/kernel/db";
+import { withNewOrg, withOrg } from "@/server/kernel/db";
+import { createOrganization, newOrgId, setActivities, type Activity } from "@/modules/orgs/service";
 import { removeIntegration, saveWhatsApp, savePaymob, verifyIntegration, type Provider } from "@/modules/integrations/service";
-import { errorMessage, requireSession } from "../lib";
+import { errorMessage, ORG_COOKIE, requireSession } from "../lib";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const back = (kind: "ok" | "error", msg: string) => `/app/settings/integrations?${kind}=${encodeURIComponent(msg)}`;
@@ -59,4 +61,34 @@ export async function removeIntegrationAction(f: FormData) {
     target = back("error", errorMessage(e));
   }
   redirect(target);
+}
+
+const company = (kind: "ok" | "error", msg: string) => `/app/settings/company?${kind}=${encodeURIComponent(msg)}`;
+
+export async function saveActivitiesAction(f: FormData) {
+  const { user, org } = await requireSession();
+  let target = company("ok", "اتحفظت الأنشطة.");
+  try {
+    await withOrg(user.id, org.id, (tx, ctx) => setActivities(tx, ctx, {
+      primary: text(f, "primary") as Activity, secondary: f.getAll("secondary").map(String) as Activity[],
+    }));
+  } catch (e) {
+    target = company("error", errorMessage(e));
+  }
+  redirect(target);
+}
+
+/** Creates another company with the person as its owner and switches to it. */
+export async function createCompanyAction(f: FormData) {
+  const { user } = await requireSession();
+  const orgId = newOrgId();
+  try {
+    await withNewOrg(user.id, orgId, (tx) => createOrganization(tx, user.id, orgId, {
+      name: text(f, "name"), businessType: text(f, "businessType") as Activity, branchName: text(f, "branchName") || null,
+    }));
+  } catch (e) {
+    redirect(company("error", errorMessage(e)));
+  }
+  (await cookies()).set(ORG_COOKIE, orgId, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 });
+  redirect("/app?ok=" + encodeURIComponent("اتعملت الشركة الجديدة وفتحناها."));
 }
