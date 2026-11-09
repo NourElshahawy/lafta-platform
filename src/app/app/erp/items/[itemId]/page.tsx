@@ -5,7 +5,7 @@ import { itemPriceHistory, listItems } from "@/modules/inventory/service";
 import { getOrganization } from "@/modules/orgs/service";
 import { Flash } from "../../../flash";
 import { errorMessage, money, requireSession } from "../../../lib";
-import { changePriceAction } from "../../actions";
+import { changePriceAction, setDecimalsAction } from "../../actions";
 import { ErpNav } from "../../erp-nav";
 
 export default async function ItemPricePage({ params, searchParams }: { params: Promise<{ itemId: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
@@ -18,6 +18,7 @@ export default async function ItemPricePage({ params, searchParams }: { params: 
       item: (await listItems(tx, ctx)).find((i) => i.id === itemId) ?? null,
       history: await itemPriceHistory(tx, ctx, itemId),
       canPrice: can(ctx.access, "price.manage"),
+      canManage: ctx.access.grants.has("inventory.manage"),
       tz: (await getOrganization(tx)).timezone,
     }));
   } catch (e) {
@@ -28,7 +29,7 @@ export default async function ItemPricePage({ params, searchParams }: { params: 
     <>
       <ErpNav />
       <Flash {...flash} />
-      <h2>{d.item.name}: السعر</h2>
+      <h2>{d.item.name}</h2>
       <p>سعر البيع الحالي: <strong>{money(d.item.salePrice)}</strong> لكل {d.item.unit}</p>
       {d.canPrice ? (
         <form action={changePriceAction} className="card inline-form">
@@ -40,6 +41,21 @@ export default async function ItemPricePage({ params, searchParams }: { params: 
         </form>
       ) : (
         <p className="muted">تغيير سعر الصنف محتاج صلاحية «تغيير سعر بيع الصنف».</p>
+      )}
+      <h3>الكمية بكسور</h3>
+      <p>{d.item.qtyDecimals === 0 ? `الصنف ده بيتباع ويتشال بالوحدة الكاملة (${d.item.unit}).` : `الصنف ده بيقبل كسور لحد ${d.item.qtyDecimals} رقم عشري (مثلًا 2.5 ${d.item.unit}).`}</p>
+      {d.canManage && (
+        <form action={setDecimalsAction} className="card inline-form">
+          <input type="hidden" name="itemId" value={d.item.id} />
+          <label>الكسور
+            <select name="qtyDecimals" defaultValue={String(d.item.qtyDecimals)}>
+              <option value="0">من غير كسور</option><option value="1">رقم عشري واحد</option>
+              <option value="2">رقمين عشريين</option><option value="3">3 أرقام عشرية</option>
+            </select>
+          </label>
+          <button type="submit" className="secondary">احفظ</button>
+          <p className="muted small">الحد الأقصى 3 أرقام عشرية مؤقتًا لحد ما يتحدد عدد الكسور لكل وحدة. المستندات القديمة مش بتتغير.</p>
+        </form>
       )}
       <h3>تاريخ السعر</h3>
       {d.history.length === 0 ? <p className="muted">مفيش تغييرات متسجّلة.</p> : (

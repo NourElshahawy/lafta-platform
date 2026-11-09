@@ -11,6 +11,7 @@ import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
 import { orgToday } from "@/server/kernel/numbers";
+import { assertQty, lineAmount, QTY_DECIMALS_MAX, qtyCmp, qtySub, shareOf, toMilli } from "@/server/kernel/quantity";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
 
 // ------------------------------------------------------------------ items --
@@ -22,16 +23,19 @@ export const itemSchema = z.object({
   kind: z.enum(["stock", "service"]).default("stock"),
   salePrice: z.number().int().nonnegative().default(0),
   taxBp: z.number().int().min(0).max(10000).default(1400),
-  reorderLevel: z.number().int().nonnegative().default(0),
+  reorderLevel: z.number().nonnegative().default(0),
+  /** Decimals a quantity of this item may have: 0 = whole units only (default), up to 3 (e.g. 2.5 m of cable). */
+  qtyDecimals: z.number().int().min(0).max(QTY_DECIMALS_MAX).default(0),
 });
 
 export async function createItem(tx: Tx, ctx: Ctx, input: z.input<typeof itemSchema>): Promise<string> {
   requireInAnyBranch(ctx.access, "inventory.manage");
   const d = itemSchema.parse(input);
+  assertQty(d.reorderLevel, d.qtyDecimals, { allowZero: true });
   const r = await tx.query<{ id: string }>(
-    `INSERT INTO items (org_id, sku, name, unit, kind, sale_price, tax_bp, reorder_level)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [ctx.orgId, d.sku, d.name, d.unit, d.kind, d.salePrice, d.taxBp, d.reorderLevel],
+    `INSERT INTO items (org_id, sku, name, unit, kind, sale_price, tax_bp, reorder_level, qty_decimals)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [ctx.orgId, d.sku, d.name, d.unit, d.kind, d.salePrice, d.taxBp, d.reorderLevel, d.qtyDecimals],
   );
   const id = r.rows[0]!.id;
   await tx.query(
@@ -40,6 +44,31 @@ export async function createItem(tx: Tx, ctx: Ctx, input: z.input<typeof itemSch
   );
   await audit(tx, ctx, "item.create", "item", id, { name: d.name });
   return id;
+}
+
+/**
+ * Lets an item be counted in decimals (cable by the meter) or back to whole
+ * units. Going to fewer decimals is refused while stock or open lines still
+ * hold a quantity that would not fit. Old records are never changed.
+ */
+export async function setItemDecimals(tx: Tx, ctx: Ctx, itemId: string, decimals: number): Promise<void> {
+  requireInAnyBranch(ctx.access, "inventory.manage");
+  if (!z.uuid().safeParse(itemId).success) throw notFound("item");
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > QTY_DECIMALS_MAX) throw invalid("decimals must be 0 to 3");
+  const r = await tx.query<{ qty_decimals: number }>("SELECT qty_decimals FROM items WHERE id = $1 FOR UPDATE", [itemId]);
+  if (!r.rows[0]) throw notFound("item");
+  const step = 10 ** (QTY_DECIMALS_MAX - decimals);
+  if (decimals < r.rows[0].qty_decimals) {
+    const misfit = await tx.query(
+      `SELECT 1 FROM stock_levels WHERE item_id = $1 AND (mod(qty * 1000, $2) <> 0 OR mod(reserved * 1000, $2) <> 0)
+       UNION ALL SELECT 1 FROM purchase_order_lines WHERE item_id = $1 AND (mod(qty * 1000, $2) <> 0 OR mod(received_qty * 1000, $2) <> 0)
+       LIMIT 1`,
+      [itemId, step],
+    );
+    if (misfit.rowCount) throw new AppError(409, "decimals_in_use", "stock or open orders of this item still have finer quantities");
+  }
+  await tx.query("UPDATE items SET qty_decimals = $2 WHERE id = $1", [itemId, decimals]);
+  await audit(tx, ctx, "item.decimals", "item", itemId, { from: r.rows[0].qty_decimals, to: decimals });
 }
 
 // ----------------------------------------------------------------- prices --
@@ -102,22 +131,23 @@ export interface ItemView {
   salePrice: number;
   taxBp: number;
   reorderLevel: number;
+  qtyDecimals: number;
   onHand: number;
   value: number;
 }
 
 export async function listItems(tx: Tx, ctx: Ctx): Promise<ItemView[]> {
   requireInAnyBranch(ctx.access, "inventory.view");
-  const r = await tx.query<{ id: string; sku: string | null; name: string; unit: string; kind: "stock" | "service"; sale_price: string; tax_bp: number; reorder_level: number; on_hand: number; value: string }>(
-    `SELECT i.id, i.sku, i.name, i.unit, i.kind, i.sale_price, i.tax_bp, i.reorder_level,
-            COALESCE(sum(l.qty), 0)::int AS on_hand, COALESCE(sum(l.value), 0) AS value
+  const r = await tx.query<{ id: string; sku: string | null; name: string; unit: string; kind: "stock" | "service"; sale_price: string; tax_bp: number; reorder_level: number; qty_decimals: number; on_hand: number; value: string }>(
+    `SELECT i.id, i.sku, i.name, i.unit, i.kind, i.sale_price, i.tax_bp, i.reorder_level, i.qty_decimals,
+            COALESCE(sum(l.qty), 0) AS on_hand, COALESCE(sum(l.value), 0) AS value
        FROM items i LEFT JOIN stock_levels l ON l.item_id = i.id
       WHERE i.is_active
       GROUP BY i.id ORDER BY i.name`,
   );
   return r.rows.map((i) => ({
     id: i.id, sku: i.sku, name: i.name, unit: i.unit, kind: i.kind, salePrice: toMinor(i.sale_price),
-    taxBp: i.tax_bp, reorderLevel: i.reorder_level, onHand: i.on_hand, value: toMinor(i.value),
+    taxBp: i.tax_bp, reorderLevel: i.reorder_level, qtyDecimals: i.qty_decimals, onHand: i.on_hand, value: toMinor(i.value),
   }));
 }
 
@@ -191,16 +221,29 @@ async function writeMove(tx: Tx, ctx: Ctx, itemId: string, warehouseId: string, 
   );
 }
 
-async function requireStockItem(tx: Tx, itemId: string): Promise<void> {
-  const r = await tx.query<{ kind: string }>("SELECT kind FROM items WHERE id = $1", [itemId]);
+/** How many decimals a quantity of this item may have (0 = whole units). */
+export async function itemDecimals(tx: Tx, itemId: string): Promise<number> {
+  const r = await tx.query<{ qty_decimals: number }>("SELECT qty_decimals FROM items WHERE id = $1", [itemId]);
+  if (!r.rows[0]) throw notFound("item");
+  return r.rows[0].qty_decimals;
+}
+
+/** Refuses a quantity that is zero, negative, or has more decimals than the item allows. */
+export async function checkItemQty(tx: Tx, itemId: string, qty: number, opts: { allowZero?: boolean } = {}): Promise<void> {
+  assertQty(qty, await itemDecimals(tx, itemId), opts);
+}
+
+async function requireStockItem(tx: Tx, itemId: string, qty?: number): Promise<void> {
+  const r = await tx.query<{ kind: string; qty_decimals: number }>("SELECT kind, qty_decimals FROM items WHERE id = $1", [itemId]);
   if (!r.rows[0]) throw notFound("item");
   if (r.rows[0].kind !== "stock") throw invalid("a service item has no stock");
+  if (qty !== undefined) assertQty(qty, r.rows[0].qty_decimals);
 }
 
 /** Adds stock at a known total cost. Callers check permissions. */
 export async function stockIn(tx: Tx, ctx: Ctx, itemId: string, warehouseId: string, qty: number, value: number, ref: MoveRef): Promise<void> {
-  if (!Number.isInteger(qty) || qty <= 0 || !Number.isSafeInteger(value) || value < 0) throw invalid("bad stock quantity or value");
-  await requireStockItem(tx, itemId);
+  if (!Number.isSafeInteger(value) || value < 0) throw invalid("bad stock value");
+  await requireStockItem(tx, itemId, qty);
   await lockLevel(tx, ctx.orgId, itemId, warehouseId);
   await tx.query(
     "UPDATE stock_levels SET qty = qty + $3, value = value + $4 WHERE item_id = $1 AND warehouse_id = $2",
@@ -217,14 +260,14 @@ export async function stockIn(tx: Tx, ctx: Ctx, itemId: string, warehouseId: str
 export async function stockOut(
   tx: Tx, ctx: Ctx, itemId: string, warehouseId: string, qty: number, ref: MoveRef, fromReserved = false,
 ): Promise<number> {
-  if (!Number.isInteger(qty) || qty <= 0) throw invalid("bad stock quantity");
-  await requireStockItem(tx, itemId);
+  await requireStockItem(tx, itemId, qty);
   const l = await lockLevel(tx, ctx.orgId, itemId, warehouseId);
-  const available = fromReserved ? l.qty : l.qty - l.reserved;
-  if (qty > available) {
+  const available = fromReserved ? l.qty : qtySub(l.qty, l.reserved);
+  if (qtyCmp(qty, available) > 0) {
     throw new AppError(409, "insufficient_stock", `only ${available} available`);
   }
-  const cost = qty === l.qty ? l.value : Math.round((l.value * qty) / l.qty);
+  // Exact share of the value at average cost; taking out everything takes all of it.
+  const cost = shareOf(l.value, qty, l.qty);
   await tx.query(
     `UPDATE stock_levels SET qty = qty - $3, value = value - $4, reserved = reserved - $5
       WHERE item_id = $1 AND warehouse_id = $2`,
@@ -242,7 +285,9 @@ export async function reserve(tx: Tx, ctx: Ctx, itemId: string, warehouseId: str
 /** Same as reserve, for a visitor's order in the online store (there is no signed-in member). */
 export async function reserveForOrg(tx: Tx, orgId: string, itemId: string, warehouseId: string, qty: number): Promise<void> {
   const l = await lockLevel(tx, orgId, itemId, warehouseId);
-  if (qty > l.qty - l.reserved) throw new AppError(409, "insufficient_stock", `only ${l.qty - l.reserved} available`);
+  if (toMilli(qty) <= 0) throw new AppError(400, "bad_quantity", "the quantity must be more than zero");
+  const free = qtySub(l.qty, l.reserved);
+  if (qtyCmp(qty, free) > 0) throw new AppError(409, "insufficient_stock", `only ${free} available`);
   await tx.query("UPDATE stock_levels SET reserved = reserved + $3 WHERE item_id = $1 AND warehouse_id = $2", [itemId, warehouseId, qty]);
 }
 
@@ -265,7 +310,7 @@ export const transferSchema = z.object({
   itemId: z.uuid(),
   fromWarehouseId: z.uuid(),
   toWarehouseId: z.uuid(),
-  qty: z.number().int().positive(),
+  qty: z.number().positive(),
 });
 
 /** Moves stock between warehouses at its average cost. The books do not change. */
@@ -287,7 +332,7 @@ export const countSchema = z.object({
   reason: z.string().trim().min(1).max(300),
   lines: z.array(z.object({
     itemId: z.uuid(),
-    counted: z.number().int().nonnegative(),
+    counted: z.number().nonnegative(),
     /** Needed only when the warehouse had none of this item: the cost of each found unit. */
     unitCost: z.number().int().nonnegative().optional(),
   })).min(1),
@@ -307,16 +352,17 @@ export async function countStock(tx: Tx, ctx: Ctx, input: z.input<typeof countSc
   let loss = 0;
   for (const line of d.lines) {
     await requireStockItem(tx, line.itemId);
+    await checkItemQty(tx, line.itemId, line.counted, { allowZero: true });
     const l = await lockLevel(tx, ctx.orgId, line.itemId, d.warehouseId);
-    const diff = line.counted - l.qty;
+    const diff = qtySub(line.counted, l.qty);
     if (diff === 0) continue;
-    if (line.counted < l.reserved) throw new AppError(409, "reserved_stock", "the count is below what is reserved for orders");
+    if (qtyCmp(line.counted, l.reserved) < 0) throw new AppError(409, "reserved_stock", "the count is below what is reserved for orders");
     if (diff < 0) {
       loss += await stockOut(tx, ctx, line.itemId, d.warehouseId, -diff, ref);
     } else {
-      const unit = l.qty > 0 ? l.value / l.qty : line.unitCost;
-      if (unit === undefined) throw invalid("give the cost of the units found, since there were none before");
-      const value = Math.round(unit * diff);
+      if (l.qty <= 0 && line.unitCost === undefined) throw invalid("give the cost of the units found, since there were none before");
+      // Found units are valued at the current average cost, or at the given unit cost when there were none.
+      const value = l.qty > 0 ? shareOf(l.value, diff, l.qty) : lineAmount(diff, line.unitCost!);
       await stockIn(tx, ctx, line.itemId, d.warehouseId, diff, value, ref);
       gain += value;
     }
@@ -362,7 +408,7 @@ export async function stockLevels(tx: Tx, ctx: Ctx): Promise<StockRow[]> {
     const value = toMinor(x.value);
     return {
       itemId: x.item_id, itemName: x.item_name, unit: x.unit, warehouseId: x.warehouse_id, warehouseName: x.warehouse_name,
-      qty: x.qty, reserved: x.reserved, available: x.qty - x.reserved, value, avgCost: x.qty > 0 ? Math.round(value / x.qty) : 0,
+      qty: x.qty, reserved: x.reserved, available: qtySub(x.qty, x.reserved), value, avgCost: x.qty > 0 ? shareOf(value, 1, x.qty) : 0,
     };
   });
 }
@@ -373,7 +419,7 @@ export interface ReorderAlert { itemId: string; name: string; unit: string; onHa
 export async function reorderAlerts(tx: Tx, ctx: Ctx): Promise<ReorderAlert[]> {
   requireInAnyBranch(ctx.access, "inventory.view");
   const r = await tx.query<{ id: string; name: string; unit: string; on_hand: number; reorder_level: number }>(
-    `SELECT i.id, i.name, i.unit, COALESCE(sum(l.qty), 0)::int AS on_hand, i.reorder_level
+    `SELECT i.id, i.name, i.unit, COALESCE(sum(l.qty), 0) AS on_hand, i.reorder_level
        FROM items i LEFT JOIN stock_levels l ON l.item_id = i.id
       WHERE i.is_active AND i.kind = 'stock' AND i.reorder_level > 0
       GROUP BY i.id HAVING COALESCE(sum(l.qty), 0) <= i.reorder_level

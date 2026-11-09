@@ -89,10 +89,10 @@ export async function analyticsReport(tx: Tx, ctx: Ctx, months = 6): Promise<Ana
   );
   const topItems = await tx.query<{ name: string; qty: string; amount: string }>(
     `SELECT i.name, sum(x.qty) AS qty, sum(x.amount) AS amount FROM (
-        SELECT l.item_id, l.qty, l.unit_price * l.qty - l.discount AS amount
+        SELECT l.item_id, l.qty, round(l.unit_price * l.qty) - l.discount AS amount
           FROM pos_sale_lines l JOIN pos_sales s ON s.id = l.sale_id WHERE (s.created_at AT TIME ZONE $2)::date >= $1::date
         UNION ALL
-        SELECT l.item_id, l.qty, l.unit_price * l.qty
+        SELECT l.item_id, l.qty, round(l.unit_price * l.qty)
           FROM sales_order_lines l JOIN sales_orders o ON o.id = l.so_id
          WHERE o.status IN ('delivered', 'invoiced') AND (o.created_at AT TIME ZONE $2)::date >= $1::date
       ) x JOIN items i ON i.id = x.item_id

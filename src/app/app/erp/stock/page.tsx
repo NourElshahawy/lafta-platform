@@ -43,7 +43,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             <label>الصنف<select name="itemId" required>{itemOptions}</select></label>
             <label>من<select name="from" required>{whOptions}</select></label>
             <label>إلى<select name="to" required defaultValue={d.warehouses[1]!.id}>{whOptions}</select></label>
-            <label>الكمية<input name="qty" type="number" min={1} required /></label>
+            <label>الكمية<input name="qty" type="number" min={0.001} step="any" required /></label>
             <button type="submit">انقل</button>
           </form>
         </>
@@ -56,7 +56,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           <form action={countAction} className="card inline-form">
             <label>المخزن<select name="warehouseId" required>{whOptions}</select></label>
             <label>الصنف<select name="itemId" required>{itemOptions}</select></label>
-            <label>العدد الفعلي<input name="counted" type="number" min={0} required /></label>
+            <label>العدد الفعلي<input name="counted" type="number" min={0} step="any" required /></label>
             <label>السبب<input name="reason" required placeholder="جرد آخر الشهر" /></label>
             <label>تكلفة الوحدة (لو المخزن كان فاضي)<input name="unitCost" type="number" min={0} step="0.01" /></label>
             <button type="submit">سجّل الجرد</button>

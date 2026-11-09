@@ -8,6 +8,7 @@ import { audit } from "@/server/kernel/audit";
 import { AppError, forbidden, invalid, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
 import { localDate } from "@/server/kernel/time";
+import { lineAmount } from "@/server/kernel/quantity";
 import { docParties, type DocLine, type DocSnapshot, type DocumentView } from "@/server/kernel/document";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
 
@@ -139,7 +140,7 @@ export async function issueInvoiceForSalesOrder(
   const { seq, number } = await nextInvoiceNumber(tx, ctx.orgId, year);
 
   const priced = so.lines.map((l) => {
-    const sub = l.unitPrice * l.quantity;
+    const sub = lineAmount(l.quantity, l.unitPrice);
     return { ...l, sub, tax: taxOf(sub, l.taxBp) };
   });
   const subtotal = priced.reduce((s, l) => s + l.sub, 0);
@@ -184,7 +185,7 @@ async function invoiceSnapshot(
   d: { number: string; issueDate: string; branchId: string; customerId: string; source: string | null; lines: DocLine[] },
 ): Promise<DocSnapshot> {
   const now = (await tx.query<{ t: Date }>("SELECT now() AS t")).rows[0]!.t;
-  const subtotal = d.lines.reduce((a, l) => a + l.qty * l.unitPrice, 0);
+  const subtotal = d.lines.reduce((a, l) => a + lineAmount(l.qty, l.unitPrice), 0);
   const tax = d.lines.reduce((a, l) => a + l.tax, 0);
   return {
     version: 1, kind: "invoice", number: d.number, issuedAt: now.toISOString(), date: d.issueDate,

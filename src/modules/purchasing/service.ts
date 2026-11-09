@@ -12,7 +12,8 @@ import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
-import { isStockItem, stockIn, warehouseBranch } from "@/modules/inventory/service";
+import { checkItemQty, isStockItem, stockIn, warehouseBranch } from "@/modules/inventory/service";
+import { lineAmount, qtyAdd, qtyCmp, qtySub } from "@/server/kernel/quantity";
 
 // -------------------------------------------------------------- suppliers --
 
@@ -53,7 +54,7 @@ export const poSchema = z.object({
   notes: z.string().max(1000).default(""),
   lines: z.array(z.object({
     itemId: z.uuid(),
-    qty: z.number().int().positive(),
+    qty: z.number().positive(),
     unitCost: z.number().int().nonnegative(),
     taxBp: z.number().int().min(0).max(10000).optional(),
   })).min(1),
@@ -65,7 +66,10 @@ export async function createPurchaseOrder(tx: Tx, ctx: Ctx, input: z.input<typeo
   requirePermission(ctx.access, "purchase.manage", branchId);
   const s = await tx.query("SELECT 1 FROM suppliers WHERE id = $1 AND is_active", [d.supplierId]);
   if (!s.rowCount) throw notFound("supplier");
-  for (const l of d.lines) if (!(await isStockItem(tx, l.itemId))) throw invalid("only stock items can be bought on a purchase order");
+  for (const l of d.lines) {
+    if (!(await isStockItem(tx, l.itemId))) throw invalid("only stock items can be bought on a purchase order");
+    await checkItemQty(tx, l.itemId, l.qty);
+  }
 
   const number = await nextNumber(tx, ctx.orgId, "PO", await orgToday(tx));
   const r = await tx.query<{ id: string }>(
@@ -113,7 +117,7 @@ export async function cancelPurchaseOrder(tx: Tx, ctx: Ctx, id: string): Promise
 }
 
 export const receiveSchema = z.object({
-  lines: z.array(z.object({ lineId: z.uuid(), qty: z.number().int().nonnegative() })).min(1),
+  lines: z.array(z.object({ lineId: z.uuid(), qty: z.number().nonnegative() })).min(1),
   idempotencyKey: z.string().min(8).max(100).optional(),
 });
 
@@ -157,8 +161,12 @@ export async function receivePurchaseOrder(
     );
     const line = pl.rows[0];
     if (!line) throw notFound("order line");
-    if (l.qty > line.qty - line.received_qty) throw invalid(`only ${line.qty - line.received_qty} still due on this line`);
-    const value = l.qty * toMinor(line.unit_cost);
+    const due = qtySub(line.qty, line.received_qty);
+    if (qtyCmp(l.qty, due) > 0) throw invalid(`only ${due} still due on this line`);
+    // Valued as the difference of the rounded running totals, so several partial
+    // receipts add up to exactly qty × cost and match the supplier bill to the piaster.
+    const cost = toMinor(line.unit_cost);
+    const value = lineAmount(qtyAdd(line.received_qty, l.qty), cost) - lineAmount(line.received_qty, cost);
     await stockIn(tx, ctx, line.item_id, po.warehouse_id, l.qty, value, { kind: "receipt", refType: "goods_receipt", refId: receiptId });
     await tx.query("UPDATE purchase_order_lines SET received_qty = received_qty + $2 WHERE id = $1", [l.lineId, l.qty]);
     await tx.query(
@@ -223,7 +231,7 @@ export async function listPurchaseOrders(tx: Tx, ctx: Ctx, opts: { open?: boolea
     }));
     return {
       id: p.id, number: p.number, status: p.status, supplierId: p.supplier_id, supplierName: p.supplier, warehouseName: p.warehouse,
-      createdAt: p.created_at.toISOString(), total: ls.reduce((s, l) => s + l.qty * l.unitCost, 0), lines: ls,
+      createdAt: p.created_at.toISOString(), total: ls.reduce((s, l) => s + lineAmount(l.qty, l.unitCost), 0), lines: ls,
     };
   });
 }
@@ -234,7 +242,7 @@ export const billSchema = z.object({
   supplierRef: z.string().trim().min(1).max(60),
   billDate: z.iso.date().optional(),
   /** Defaults to everything received and not billed yet. */
-  lines: z.array(z.object({ lineId: z.uuid(), qty: z.number().int().positive() })).optional(),
+  lines: z.array(z.object({ lineId: z.uuid(), qty: z.number().positive() })).optional(),
 });
 
 /** A supplier invoice number without spaces, in capitals (same as app_norm_ref in the database). */
@@ -249,7 +257,7 @@ export async function createVendorBill(tx: Tx, ctx: Ctx, poId: string, input: z.
     "SELECT id, received_qty, billed_qty, unit_cost, tax_bp FROM purchase_order_lines WHERE po_id = $1 FOR UPDATE",
     [poId],
   );
-  const wanted = d.lines ?? pl.rows.filter((l) => l.received_qty > l.billed_qty).map((l) => ({ lineId: l.id, qty: l.received_qty - l.billed_qty }));
+  const wanted = d.lines ?? pl.rows.filter((l) => qtyCmp(l.received_qty, l.billed_qty) > 0).map((l) => ({ lineId: l.id, qty: qtySub(l.received_qty, l.billed_qty) }));
   if (wanted.length === 0) throw new AppError(409, "nothing_to_bill", "nothing received that is not billed yet");
 
   // The same supplier invoice number, ignoring letter case and spaces, is the same bill.
@@ -263,9 +271,10 @@ export async function createVendorBill(tx: Tx, ctx: Ctx, poId: string, input: z.
   const priced = wanted.map((w) => {
     const line = pl.rows.find((l) => l.id === w.lineId);
     if (!line) throw notFound("order line");
-    if (w.qty > line.received_qty - line.billed_qty) throw invalid("you can only bill what was received and not billed");
+    if (qtyCmp(w.qty, qtySub(line.received_qty, line.billed_qty)) > 0) throw invalid("you can only bill what was received and not billed");
     const unit = toMinor(line.unit_cost);
-    const sub = unit * w.qty;
+    // Same running-total rounding as the receipts, so billing everything clears "received, not billed" exactly.
+    const sub = lineAmount(qtyAdd(line.billed_qty, w.qty), unit) - lineAmount(line.billed_qty, unit);
     const t = taxOf(sub, line.tax_bp);
     subtotal += sub;
     tax += t;

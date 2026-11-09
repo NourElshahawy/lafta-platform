@@ -23,7 +23,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
               <tr key={i.id} className={i.kind === "stock" && i.reorderLevel > 0 && i.onHand <= i.reorderLevel ? "late" : ""}>
                 <td>{i.name}{i.kind === "service" ? <span className="badge">خدمة</span> : null}</td>
                 <td><bdi dir="ltr">{i.sku ?? "-"}</bdi></td>
-                <td>{money(i.salePrice)} <Link href={`/app/erp/items/${i.id}`} className="small">السعر وتاريخه</Link></td>
+                <td>{money(i.salePrice)} <Link href={`/app/erp/items/${i.id}`} className="small">السعر والكسور</Link></td>
                 <td>{i.kind === "stock" ? `${count(i.onHand)} ${i.unit}` : "-"}</td>
                 <td>{i.kind === "stock" ? money(i.value) : "-"}</td>
               </tr>
@@ -40,7 +40,15 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
         </label>
         <label>سعر البيع بالجنيه<input name="salePrice" type="number" min={0} step="0.01" defaultValue={0} /></label>
         <label>الضريبة %<input name="taxPercent" type="number" min={0} max={100} step="0.01" defaultValue={14} /></label>
-        <label>حد الطلب<input name="reorderLevel" type="number" min={0} defaultValue={0} /></label>
+        <label>حد الطلب<input name="reorderLevel" type="number" min={0} step="any" defaultValue={0} /></label>
+        <label>الكمية بكسور؟
+          <select name="qtyDecimals" defaultValue="0">
+            <option value="0">لا، بالوحدة الكاملة (قطعة، علبة)</option>
+            <option value="1">أيوه، رقم عشري واحد (2.5 متر)</option>
+            <option value="2">أيوه، رقمين عشريين (2.25)</option>
+            <option value="3">أيوه، 3 أرقام عشرية (1.125 كيلو)</option>
+          </select>
+        </label>
         <button type="submit">ضيف الصنف</button>
       </form>
     </>

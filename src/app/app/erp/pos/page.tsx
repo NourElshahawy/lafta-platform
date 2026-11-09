@@ -55,7 +55,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
                       <option value="">{i === 0 ? "اختار صنف" : "صنف تاني (اختياري)"}</option>
                       {d.items.map((it) => <option key={it.id} value={it.id}>{it.name} · {money(it.salePrice)}</option>)}
                     </select>
-                    <input name={`qty_${i}`} type="number" min={1} defaultValue={1} aria-label="الكمية" />
+                    <input name={`qty_${i}`} type="number" min={0.001} step="any" defaultValue={1} aria-label="الكمية" />
                     {d.canDiscount[g.id] && <input name={`disc_${i}`} type="number" min={0} step="0.01" placeholder="خصم بالجنيه" aria-label="الخصم" />}
                   </div>
                 ))}

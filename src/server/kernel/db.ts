@@ -3,9 +3,15 @@
 // with set_config(..., true) so they vanish at commit or rollback. Row level
 // security in Postgres uses those two values to hide every other
 // organization's rows.
-import { Pool, type PoolClient } from "pg";
+import { Pool, types, type PoolClient } from "pg";
 import { loadAccess, type Access } from "./access";
 import { AppError, fromPgError, unauthorized } from "./errors";
+
+// numeric columns (quantities such as 2.5 m, and sums of bigint money columns)
+// come back as JS numbers. Quantities have at most 3 decimals and money sums
+// stay far below 2^53, so the value is exact; money math itself is done in
+// whole piasters (see money.ts and quantity.ts).
+types.setTypeParser(types.builtins.NUMERIC, (v: string) => Number(v));
 
 export type Tx = PoolClient;
 

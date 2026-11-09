@@ -88,6 +88,13 @@ Code checks permissions such as `invoice.issue`, never role names. A role can be
 - Invoice numbers are gap-free per organization per year: `INV-2026-000001`.
 - The dashboard revenue is read from posted journal lines, so it cannot disagree with the books.
 
+### Quantities
+
+- Stock, purchase, quote, cashier and invoice quantities are `numeric(14,3)`, so 2.5 m of cable is exact. Old whole quantities kept their value in the upgrade.
+- Each item has `qty_decimals`: 0 means whole units only (the default for every item, old and new), up to 3. A whole-unit item asked for 2.5 is refused with a clear message, in the screens and the API. Lowering an item's decimals is refused while its stock or open orders hold finer quantities.
+- Amounts never use floating point: the quantity is taken in thousandths and qty × price is computed with integers, rounded half up to the piaster (`src/server/kernel/quantity.ts`). Partial receipts are valued as the difference of rounded running totals, so they add up to the supplier bill exactly.
+- Temporary values until decided: at most 3 decimals, and the decimals are set per item, not per unit. The online store, recipes, manufacturing orders and maintenance parts still take whole quantities.
+
 ### Prices, receipts and invoices
 
 - An item has one sale price for the whole company. Changing it needs `price.manage` (owner and admin by default, or an explicit company-wide exception) and a reason; every change is kept in `item_price_changes` (old price, new price, who, when, why), which the app can only add to. A new price applies to new sales and quotes only.
