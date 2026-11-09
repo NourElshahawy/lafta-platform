@@ -1,0 +1,123 @@
+// Individual permission exceptions and the effective-permissions view
+// (decisions D-ORG-016, D-ORG-017, D-ORG-021, D-ORG-022).
+//
+// Rules applied here:
+// - Only someone who manages members may add or remove exceptions, and never
+//   for themselves (no self-elevation).
+// - A grantor can only allow or deny a permission they hold themselves in the
+//   same place (company-wide or that branch).
+// - Sensitive permissions (managing the company, members, integrations and
+//   approvals) need the company-management permission. The final list of
+//   sensitive permissions and who holds that authority are still open; this is
+//   the careful default.
+// - The company must keep at least one effective access administrator: a deny
+//   that would leave none is refused.
+import { z } from "zod";
+import type { Ctx, Tx } from "@/server/kernel/db";
+import { accessForMembership, can, requirePermission } from "@/server/kernel/access";
+import { audit } from "@/server/kernel/audit";
+import { AppError, invalid, notFound } from "@/server/kernel/errors";
+import { PERMISSIONS, type Permission } from "@/server/kernel/permissions";
+
+export const SENSITIVE: readonly Permission[] = [
+  "org.manage", "members.manage", "integrations.manage", "journal.approve", "payroll.approve", "purchase.approve", "audit.view",
+];
+
+export const exceptionSchema = z.object({
+  membershipId: z.uuid(),
+  permission: z.enum(PERMISSIONS),
+  effect: z.enum(["allow", "deny"]),
+  branchId: z.uuid().nullable().default(null),
+  reason: z.string().trim().max(300).default(""),
+  expiresAt: z.iso.datetime({ offset: true }).nullable().default(null),
+});
+
+/** Members who can still manage access for the whole company. */
+export async function effectiveAdmins(tx: Tx): Promise<number> {
+  const m = await tx.query<{ id: string }>("SELECT id FROM memberships WHERE org_id = app_current_org() AND status = 'active'");
+  let n = 0;
+  for (const x of m.rows) if (can(await accessForMembership(tx, x.id), "members.manage")) n++;
+  return n;
+}
+
+export async function addException(tx: Tx, ctx: Ctx, input: z.input<typeof exceptionSchema>): Promise<string> {
+  requirePermission(ctx.access, "members.manage");
+  const data = exceptionSchema.parse(input);
+  if (data.membershipId === ctx.access.membershipId) throw new AppError(403, "self_change", "you cannot change your own permissions");
+  if (SENSITIVE.includes(data.permission)) requirePermission(ctx.access, "org.manage");
+  // The grantor must hold the permission in that place.
+  requirePermission(ctx.access, data.permission, data.branchId ?? undefined);
+  if (data.expiresAt && Date.parse(data.expiresAt) <= Date.now()) throw invalid("the end date must be in the future");
+  const m = await tx.query("SELECT 1 FROM memberships WHERE id = $1", [data.membershipId]);
+  if (!m.rowCount) throw notFound("membership");
+  // One change of access at a time per company, so the last-administrator check cannot be raced.
+  await tx.query("SELECT pg_advisory_xact_lock(hashtext(app_current_org()::text || 'access'))");
+  const r = await tx.query<{ id: string }>(
+    `INSERT INTO permission_exceptions (org_id, membership_id, permission, effect, branch_id, reason, expires_at, granted_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (org_id, membership_id, permission, coalesce(branch_id, '00000000-0000-0000-0000-000000000000'::uuid))
+     DO UPDATE SET effect = EXCLUDED.effect, reason = EXCLUDED.reason, expires_at = EXCLUDED.expires_at,
+                   granted_by = EXCLUDED.granted_by, created_at = now()
+     RETURNING id`,
+    [ctx.orgId, data.membershipId, data.permission, data.effect, data.branchId, data.reason, data.expiresAt, ctx.userId],
+  );
+  if (data.effect === "deny" && (await effectiveAdmins(tx)) === 0) {
+    throw new AppError(409, "last_admin", "the company must keep at least one person who manages access");
+  }
+  await audit(tx, ctx, `permission.${data.effect}`, "membership", data.membershipId, {
+    permission: data.permission, branchId: data.branchId, reason: data.reason, expiresAt: data.expiresAt,
+  });
+  return r.rows[0]!.id;
+}
+
+export async function removeException(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  requirePermission(ctx.access, "members.manage");
+  await tx.query("SELECT pg_advisory_xact_lock(hashtext(app_current_org()::text || 'access'))");
+  const r = await tx.query<{ membership_id: string; permission: Permission; branch_id: string | null; effect: string }>(
+    "SELECT membership_id, permission, branch_id, effect FROM permission_exceptions WHERE id = $1", [id]);
+  const x = r.rows[0];
+  if (!x) throw notFound("exception");
+  if (x.membership_id === ctx.access.membershipId) throw new AppError(403, "self_change", "you cannot change your own permissions");
+  if (SENSITIVE.includes(x.permission)) requirePermission(ctx.access, "org.manage");
+  requirePermission(ctx.access, x.permission, x.branch_id ?? undefined);
+  await tx.query("DELETE FROM permission_exceptions WHERE id = $1", [id]);
+  if (x.effect === "allow" && (await effectiveAdmins(tx)) === 0) {
+    throw new AppError(409, "last_admin", "the company must keep at least one person who manages access");
+  }
+  await audit(tx, ctx, "permission.remove_exception", "membership", x.membership_id, { permission: x.permission, branchId: x.branch_id, effect: x.effect });
+}
+
+export interface EffectiveRow {
+  permission: Permission;
+  /** From roles: "*" or branch ids. */
+  fromRoles: "*" | string[] | null;
+  allows: { id: string; branchId: string | null; expiresAt: string | null; reason: string }[];
+  denies: { id: string; branchId: string | null; expiresAt: string | null; reason: string }[];
+  /** The result after denies: "*" company-wide, branch ids, or null for no access. */
+  result: "*" | string[] | null;
+}
+
+/** What a member can actually do, and why: roles, exceptions, and the result (D-ORG-016). */
+export async function effectivePermissions(tx: Tx, ctx: Ctx, membershipId: string): Promise<EffectiveRow[]> {
+  requirePermission(ctx.access, "members.manage");
+  const m = await tx.query("SELECT 1 FROM memberships WHERE id = $1", [membershipId]);
+  if (!m.rowCount) throw notFound("membership");
+  const roles = await tx.query<{ permission: Permission; branch_id: string | null }>(
+    `SELECT rp.permission, ra.branch_id FROM role_assignments ra JOIN role_permissions rp ON rp.role_id = ra.role_id WHERE ra.membership_id = $1`,
+    [membershipId],
+  );
+  const ex = await tx.query<{ id: string; permission: Permission; effect: "allow" | "deny"; branch_id: string | null; expires_at: Date | null; reason: string }>(
+    `SELECT id, permission, effect, branch_id, expires_at, reason FROM permission_exceptions
+      WHERE membership_id = $1 AND (expires_at IS NULL OR expires_at > now()) ORDER BY created_at`,
+    [membershipId],
+  );
+  const access = await accessForMembership(tx, membershipId);
+  return PERMISSIONS.map((p) => {
+    const rr = roles.rows.filter((r) => r.permission === p);
+    const fromRoles = rr.length === 0 ? null : rr.some((r) => r.branch_id === null) ? "*" : [...new Set(rr.map((r) => r.branch_id!))];
+    const pick = (effect: "allow" | "deny") => ex.rows.filter((e) => e.permission === p && e.effect === effect)
+      .map((e) => ({ id: e.id, branchId: e.branch_id, expiresAt: e.expires_at?.toISOString() ?? null, reason: e.reason }));
+    const g = access.grants.get(p);
+    return { permission: p, fromRoles, allows: pick("allow"), denies: pick("deny"), result: g === undefined ? null : g === "*" ? "*" : [...g] };
+  });
+}

@@ -75,6 +75,10 @@ A module talks to another module through its exported functions, never by readin
 
 Code checks permissions such as `invoice.issue`, never role names. A role can be given for the whole organization or for one branch. System roles: owner, admin, branch manager, accountant, receptionist, service provider. The last owner cannot be removed.
 
+- Individual exceptions (D-ORG-016/017): a member can get one more permission (allow) or lose one (deny), for the whole company or one branch, optionally until a date. An explicit deny always wins over any allow; a deny in one branch removes that branch from a company-wide allow (and then company-wide checks for that permission fail, the careful reading while scope-overlap rules are open). "Settings → team" shows each member's effective permissions and where they come from.
+- Nobody changes their own permissions; a grantor can only allow or deny what they hold in that place; sensitive permissions (company, members, integrations, approvals, audit) need `org.manage` (D-ORG-021, interim until the sensitive list is decided).
+- The company always keeps at least one member who can manage access: a deny, role removal or suspension that would leave none is refused (D-ORG-022).
+
 ### Money and the books
 
 - Amounts are whole piasters (`bigint`). Tax rates are basis points (1400 = 14%).

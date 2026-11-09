@@ -9,6 +9,7 @@ import { SYSTEM_ROLES } from "@/server/kernel/permissions";
 import { createUser, findUserByEmail } from "@/modules/identity/service";
 import { seedChart } from "@/modules/ledger/service";
 import { assertWithinPlan, startTrial } from "@/modules/plans/service";
+import { effectiveAdmins } from "./exceptions";
 
 import { ACTIVITIES, type Activity } from "./activities";
 export { ACTIVITIES, type Activity };
@@ -227,19 +228,26 @@ export async function removeRole(
       throw new AppError(409, "last_owner", "an organization must keep at least one owner");
     }
   }
+  await tx.query("SELECT pg_advisory_xact_lock(hashtext(app_current_org()::text || 'access'))");
   const r = await tx.query(
     "DELETE FROM role_assignments WHERE membership_id = $1 AND role_id = $2 AND branch_id IS NOT DISTINCT FROM $3",
     [input.membershipId, roleId, input.branchId ?? null],
   );
   if (!r.rowCount) throw notFound("role assignment");
+  // Never leave the company without someone who manages access (D-ORG-022).
+  if ((await effectiveAdmins(tx)) === 0) throw new AppError(409, "last_admin", "the company must keep at least one person who manages access");
   await audit(tx, ctx, "member.remove_role", "membership", input.membershipId, { roleKey: input.roleKey });
 }
 
 export async function setMemberStatus(tx: Tx, ctx: Ctx, membershipId: string, status: "active" | "suspended"): Promise<void> {
   requirePermission(ctx.access, "members.manage");
   if (membershipId === ctx.access.membershipId) throw invalid("you cannot change your own status");
+  await tx.query("SELECT pg_advisory_xact_lock(hashtext(app_current_org()::text || 'access'))");
   const r = await tx.query("UPDATE memberships SET status = $2 WHERE id = $1", [membershipId, status]);
   if (!r.rowCount) throw notFound("membership");
+  if (status === "suspended" && (await effectiveAdmins(tx)) === 0) {
+    throw new AppError(409, "last_admin", "the company must keep at least one person who manages access");
+  }
   await audit(tx, ctx, `member.${status === "active" ? "activate" : "suspend"}`, "membership", membershipId);
 }
 

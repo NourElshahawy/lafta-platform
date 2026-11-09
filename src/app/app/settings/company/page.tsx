@@ -4,13 +4,14 @@ import { ACTIVITIES, getActivities, listBranches } from "@/modules/orgs/service"
 import { Flash } from "../../flash";
 import { requireSession } from "../../lib";
 import { SettingsNav } from "../settings-nav";
-import { createCompanyAction, saveActivitiesAction } from "../actions";
+import { addBranchAction, createCompanyAction, saveActivitiesAction } from "../actions";
 
 export default async function CompanyPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { user, org, orgs } = await requireSession();
   const flash = await searchParams;
   const d = await withOrg(user.id, org.id, async (tx, ctx) => ({
     canEdit: ctx.access.grants.has("org.manage"),
+    canBranches: ctx.access.grants.get("branches.manage") === "*",
     activities: await getActivities(tx),
     branches: (await listBranches(tx)).filter((b) => b.isActive),
   }));
@@ -24,9 +25,16 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
         <p className="muted">
           {d.branches.length === 0
             ? "الشركة مالهاش فروع. ده عادي لو شغلك أونلاين؛ لو عندك مكان تقدر تضيف فرع."
-            : `عدد الفروع: ${d.branches.length.toLocaleString("ar-EG")}.`}
-          {" "}<Link href="/app/setup">إدارة الفروع</Link>
+            : `الفروع: ${d.branches.map((b) => b.name).join("، ")}.`}
         </p>
+        {d.canBranches && (
+          <form action={addBranchAction} className="row">
+            <label>فرع جديد<input name="name" required maxLength={120} /></label>
+            <label>العنوان (اختياري)<input name="address" maxLength={300} /></label>
+            <button type="submit" className="secondary">ضيف الفرع</button>
+          </form>
+        )}
+        <p className="muted small">الفرع الجديد مش بيتربط لوحده بالمتجر أو الموقع أو الحجز؛ ده بيحصل باختيارك. <Link href="/app/settings/team">الفريق</Link></p>
       </div>
 
       <h2>النشاط</h2>

@@ -4,7 +4,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { withNewOrg, withOrg } from "@/server/kernel/db";
-import { createOrganization, newOrgId, setActivities, type Activity } from "@/modules/orgs/service";
+import { addMember, createBranch, createOrganization, newOrgId, setActivities, setMemberStatus, type Activity } from "@/modules/orgs/service";
+import { addException, removeException } from "@/modules/orgs/exceptions";
 import { removeIntegration, saveWhatsApp, savePaymob, verifyIntegration, type Provider } from "@/modules/integrations/service";
 import { errorMessage, ORG_COOKIE, requireSession } from "../lib";
 
@@ -91,4 +92,44 @@ export async function createCompanyAction(f: FormData) {
   }
   (await cookies()).set(ORG_COOKIE, orgId, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 });
   redirect("/app?ok=" + encodeURIComponent("اتعملت الشركة الجديدة وفتحناها."));
+}
+
+async function runIn(back: string, ok: string, fn: Parameters<typeof withOrg>[2]): Promise<never> {
+  const { user, org } = await requireSession();
+  let target = `${back}?ok=${encodeURIComponent(ok)}`;
+  try {
+    await withOrg(user.id, org.id, fn);
+  } catch (e) {
+    target = `${back}?error=${encodeURIComponent(errorMessage(e))}`;
+  }
+  redirect(target);
+}
+
+export async function addBranchAction(f: FormData) {
+  await runIn("/app/settings/company", "اتضاف الفرع.", (tx, ctx) => createBranch(tx, ctx, { name: text(f, "name"), address: text(f, "address") || null }));
+}
+
+export async function addMemberAction(f: FormData) {
+  await runIn("/app/settings/team", "اتضاف للفريق.", (tx, ctx) => addMember(tx, ctx, {
+    name: text(f, "name"), email: text(f, "email"), roleKey: text(f, "roleKey"), branchId: text(f, "branchId") || null,
+  }));
+}
+
+export async function addExceptionAction(f: FormData) {
+  const m = text(f, "membershipId");
+  const until = text(f, "until");
+  await runIn(`/app/settings/team/${m}`, "اتحفظ الاستثناء.", (tx, ctx) => addException(tx, ctx, {
+    membershipId: m, permission: text(f, "permission") as never, effect: text(f, "effect") === "allow" ? "allow" : "deny",
+    branchId: text(f, "branchId") || null, reason: text(f, "reason"), expiresAt: until ? new Date(`${until}T23:59:59Z`).toISOString() : null,
+  }));
+}
+
+export async function removeExceptionAction(f: FormData) {
+  await runIn(`/app/settings/team/${text(f, "membershipId")}`, "اتشال الاستثناء.", (tx, ctx) => removeException(tx, ctx, text(f, "id")));
+}
+
+export async function setMemberStatusAction(f: FormData) {
+  const m = text(f, "membershipId");
+  const status = text(f, "status") === "active" ? "active" : "suspended";
+  await runIn(`/app/settings/team/${m}`, status === "active" ? "رجع للشغل." : "اتوقف عن الشغل.", (tx, ctx) => setMemberStatus(tx, ctx, m, status));
 }

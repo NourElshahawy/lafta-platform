@@ -1,13 +1,60 @@
 // What the current member may do, and where. A grant is either for the whole
 // organization or for one branch.
+//
+// Grants come from roles and from individual exceptions (D-ORG-016). An
+// explicit deny (an exception) always wins over any allow for the same
+// permission and place (D-ORG-017); with no valid allow the answer is no.
+// A deny for one branch removes that branch from a company-wide allow, so the
+// member keeps the other branches but no longer passes company-wide checks for
+// that permission (the careful reading while scope-overlap rules are open).
 import type { PoolClient } from "pg";
 import { forbidden } from "./errors";
 import type { Permission } from "./permissions";
 
 export interface Access {
   membershipId: string;
-  /** permission -> "*" for the whole organization, or the set of branch ids */
+  /** permission -> "*" for the whole organization, or the set of branch ids (after denies) */
   grants: Map<string, "*" | Set<string>>;
+  /** permission -> "*" denied everywhere, or the denied branch ids */
+  denied: Map<string, "*" | Set<string>>;
+}
+
+type Grants = Map<string, "*" | Set<string>>;
+const add = (m: Grants, permission: string, branchId: string | null) => {
+  const cur = m.get(permission);
+  if (branchId === null || cur === "*") m.set(permission, "*");
+  else m.set(permission, (cur ?? new Set<string>()).add(branchId));
+};
+
+/** The access of one membership (active or not), with exceptions applied. */
+export async function accessForMembership(tx: PoolClient, membershipId: string): Promise<Access> {
+  const rows = await tx.query<{ permission: string; branch_id: string | null; effect: "allow" | "deny" }>(
+    `SELECT rp.permission, ra.branch_id, 'allow' AS effect
+       FROM role_assignments ra JOIN role_permissions rp ON rp.role_id = ra.role_id
+      WHERE ra.membership_id = $1
+     UNION ALL
+     SELECT permission, branch_id, effect FROM permission_exceptions
+      WHERE membership_id = $1 AND (expires_at IS NULL OR expires_at > now())`,
+    [membershipId],
+  );
+  const grants: Grants = new Map();
+  const denied: Grants = new Map();
+  for (const r of rows.rows) add(r.effect === "deny" ? denied : grants, r.permission, r.branch_id);
+  let allBranches: string[] | null = null;
+  for (const [permission, d] of denied) {
+    const g = grants.get(permission);
+    if (!g) continue;
+    if (d === "*") { grants.delete(permission); continue; }
+    if (g === "*") {
+      allBranches ??= (await tx.query<{ id: string }>("SELECT id FROM branches")).rows.map((b) => b.id);
+      grants.set(permission, new Set(allBranches.filter((b) => !d.has(b))));
+    } else {
+      for (const b of d) g.delete(b);
+    }
+    const left = grants.get(permission);
+    if (left !== "*" && left && left.size === 0) grants.delete(permission);
+  }
+  return { membershipId, grants, denied };
 }
 
 export async function loadAccess(tx: PoolClient, userId: string): Promise<Access | null> {
@@ -17,26 +64,7 @@ export async function loadAccess(tx: PoolClient, userId: string): Promise<Access
   );
   const membership = m.rows[0];
   if (!membership) return null;
-
-  const rows = await tx.query<{ permission: string; branch_id: string | null }>(
-    `SELECT rp.permission, ra.branch_id
-       FROM role_assignments ra
-       JOIN role_permissions rp ON rp.role_id = ra.role_id
-      WHERE ra.membership_id = $1`,
-    [membership.id],
-  );
-  const grants = new Map<string, "*" | Set<string>>();
-  for (const r of rows.rows) {
-    const cur = grants.get(r.permission);
-    if (r.branch_id === null || cur === "*") {
-      grants.set(r.permission, "*");
-    } else {
-      const set = cur ?? new Set<string>();
-      set.add(r.branch_id);
-      grants.set(r.permission, set);
-    }
-  }
-  return { membershipId: membership.id, grants };
+  return accessForMembership(tx, membership.id);
 }
 
 /** True when the member has the permission for this branch (or org-wide when branchId is omitted). */
