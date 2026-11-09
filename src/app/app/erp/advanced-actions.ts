@@ -92,7 +92,7 @@ export async function approveRunAction(f: FormData) {
 }
 
 export async function payRunAction(f: FormData) {
-  await run("/app/erp/payroll", "اتصرفت الرواتب.", (tx, ctx) => payPayrollRun(tx, ctx, text(f, "runId"), text(f, "method") === "cash" ? "cash" : "transfer"));
+  await run("/app/erp/payroll", "اتصرفت الرواتب.", (tx, ctx) => payPayrollRun(tx, ctx, text(f, "runId"), text(f, "method") === "cash" ? "cash" : "transfer", { overdrawReason: text(f, "overdrawReason") || undefined }));
 }
 
 // ----------------------------------------------------------- manufacturing --
@@ -131,6 +131,7 @@ export async function addAssetAction(f: FormData) {
     createAsset(tx, ctx, {
       name: text(f, "name"), branchId: text(f, "branchId"), cost: money0(f, "cost"), salvage: money0(f, "salvage"),
       lifeMonths: int(f, "lifeMonths"), startDate: text(f, "startDate"), paidFrom: text(f, "paidFrom") === "cash" ? "cash" : "bank",
+      overdrawReason: text(f, "overdrawReason") || undefined,
     }),
   );
 }

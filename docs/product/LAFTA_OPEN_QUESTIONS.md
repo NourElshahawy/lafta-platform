@@ -56,3 +56,15 @@
 | Q-COST-05 | DEFERRED | Which live external hosting, messaging, payment and statutory integrations will need explicit budget approval before launch? |
 
 **Clarification:** Choosing an OCR library or a plan limit is **not** authorized merely because D-COST-001 is confirmed.
+
+
+---
+
+## ERP accounting questions for the accountant (built as settings, not decided)
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-ERP-01 | OPEN | Return policy: return window, refund method (cash, card, transfer, store credit, offset), cost of returned goods, tax treatment, who approves, whether inspected items go back to stock. | Returns can be drafted, reviewed and approved; posting to stock and the books is off (`return_settings.posting_enabled = false`). |
+| Q-ERP-02 | OPEN | Can a payment ever go beyond the cash or bank book balance, up to what amount, and who may do it? | Refused for everyone without `payment.overdraw` (owner only by default); the holder goes ahead with a reason and the payment waits for review. The company can switch it off (`funds_settings.overdraw_policy = never`). |
+| Q-ERP-03 | OPEN | Is the cash check per company or per branch drawer? Is it on the book balance or the real bank balance? How often is the bank statement entered? | Per company, on the book balance; the real bank balance is entered by hand and only compared. |
+| Q-ERP-04 | OPEN | Final limits for fractional quantities (decimals per item or per unit, more than 3 decimals). | Per item, 0 to 3 decimals, whole units by default. |

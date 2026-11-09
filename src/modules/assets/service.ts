@@ -12,6 +12,7 @@ import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
 import { orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
+import { guardPayout, overdrawReason } from "@/modules/treasury/service";
 
 export const assetSchema = z.object({
   name: z.string().trim().min(1).max(160),
@@ -21,6 +22,7 @@ export const assetSchema = z.object({
   lifeMonths: z.number().int().positive().max(600),
   startDate: z.iso.date(),
   paidFrom: z.enum(["cash", "bank"]),
+  overdrawReason,
 });
 
 export async function createAsset(tx: Tx, ctx: Ctx, input: z.input<typeof assetSchema>): Promise<string> {
@@ -33,6 +35,7 @@ export async function createAsset(tx: Tx, ctx: Ctx, input: z.input<typeof assetS
     [ctx.orgId, d.branchId, d.name, d.cost, d.salvage, d.lifeMonths, d.startDate, ctx.userId],
   );
   const id = r.rows[0]!.id;
+  await guardPayout(tx, ctx, { method: d.paidFrom, amount: d.cost, branchId: d.branchId, sourceType: "fixed_asset", sourceId: id, overdrawReason: d.overdrawReason });
   const entryId = await postSystemEntry(tx, ctx, {
     date: d.startDate, branchId: d.branchId, memo: `شراء أصل: ${d.name}`, sourceType: "fixed_asset", sourceId: id,
     lines: [

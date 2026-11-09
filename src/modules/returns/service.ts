@@ -24,6 +24,7 @@ import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { lineAmount, qtyAdd, qtyCmp, qtySub, shareOf } from "@/server/kernel/quantity";
 import { docParties, type DocSnapshot } from "@/server/kernel/document";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
+import { guardPayout, overdrawReason } from "@/modules/treasury/service";
 import { checkItemQty, isStockItem, stockIn, stockOut } from "@/modules/inventory/service";
 
 export type ReturnKind = "pos_sale" | "sales_order" | "supplier";
@@ -481,6 +482,7 @@ export const refundSchema = z.object({
   amount: z.number().int().positive(),
   method: z.enum(["cash", "card", "transfer"]),
   idempotencyKey: z.string().min(8).max(100).optional(),
+  overdrawReason,
 });
 
 /** Pays (customer) or receives (supplier) the money of a posted return. Its own step and permission. */
@@ -527,6 +529,10 @@ export async function refundReturn(tx: Tx, ctx: Ctx, id: string, input: z.input<
     [ctx.orgId, id, d.amount, d.method, sessionId, d.idempotencyKey ?? null, d.idempotencyKey ? hash : null, ctx.userId],
   );
   const refundId = r.rows[0]!.id;
+  // Money paid back to a customer leaves cash or bank; money back from a supplier comes in.
+  if (x.kind !== "supplier") {
+    await guardPayout(tx, ctx, { method: d.method, amount: d.amount, branchId: x.branch_id, sourceType: "refund", sourceId: refundId, overdrawReason: d.overdrawReason });
+  }
   const entryId = await postSystemEntry(tx, ctx, {
     date: await orgToday(tx), branchId: x.branch_id, memo: x.kind === "supplier" ? "استرداد من المورد عن مرتجع" : "رد فلوس مرتجع للعميل",
     sourceType: "refund", sourceId: refundId, lines,

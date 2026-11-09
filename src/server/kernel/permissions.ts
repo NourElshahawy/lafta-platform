@@ -35,6 +35,8 @@ export const PERMISSIONS = [
   "return.approve",
   /** Pay the refund of a posted return. */
   "return.refund",
+  /** Pay from cash or bank beyond its book balance (with a reason; it goes to review). Owner only by default. */
+  "payment.overdraw",
   "payroll.manage",
   "payroll.approve",
   "manufacturing.manage",

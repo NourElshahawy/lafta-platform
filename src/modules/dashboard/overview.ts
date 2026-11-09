@@ -46,6 +46,14 @@ export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
     );
     if (r.rows[0]!.n > 0) alerts.push({ key: "approve", textAr: "قيود يدوية مستنية موافقتك", count: r.rows[0]!.n, href: "#", tone: "info" });
   }
+  if (can(ctx.access, "journal.approve")) {
+    const r = await tx.query<{ n: number; amount: string }>(
+      "SELECT count(*)::int AS n, coalesce(sum(amount), 0) AS amount FROM balance_exceptions WHERE status = 'pending_review' AND created_by <> $1",
+      [ctx.userId],
+    );
+    const x = r.rows[0]!;
+    if (x.n > 0) alerts.push({ key: "overdraw", textAr: "مدفوعات عدّت رصيد الخزنة أو البنك ومستنية مراجعتك", count: x.n, amount: toMinor(x.amount), href: "/app/erp/treasury", tone: "critical" });
+  }
   if (ctx.access.grants.has("crm.view")) {
     const r = await tx.query<{ urgent: number; overdue: number }>(
       `SELECT (SELECT count(*)::int FROM crm_tickets WHERE status IN ('open', 'in_progress') AND priority IN ('high', 'urgent')) AS urgent,

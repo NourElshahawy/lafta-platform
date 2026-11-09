@@ -34,6 +34,10 @@ describe("demo company", () => {
       "SELECT count(*)::int AS n FROM bookings WHERE created_at > starts_at"));
     expect(late.rows[0]!.n).toBe(0);
 
+    // The demo starts with money in the books, so nothing it pays goes beyond the balance.
+    const over = await as(owner, res.orgId, (tx) => tx.query<{ n: number }>("SELECT count(*)::int AS n FROM balance_exceptions"));
+    expect(over.rows[0]!.n).toBe(0);
+
     const report = await as(owner, res.orgId, (tx, ctx) => analyticsReport(tx, ctx, 2));
     expect(report.thisMonth.revenue + (report.months.at(-2)?.revenue ?? 0)).toBeGreaterThan(0);
     const alerts = await as(owner, res.orgId, (tx, ctx) => attentionItems(tx, ctx));

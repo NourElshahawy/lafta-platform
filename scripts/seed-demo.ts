@@ -200,6 +200,14 @@ export async function seedDemo(opts: { email: string; password: string; days?: n
     const managers = [users[at("heba")]!, users[at("rania")]!];
     bump("team members", team.length + 1);
 
+    // Starting money in the books (payments out of cash and bank are checked
+    // against it): the accountant drafts it, the owner approves it.
+    const opening = await as(users[at("ahmed")]!, (tx, ctx) => createManualEntry(tx, ctx, {
+      date: start, memo: "رأس المال الافتتاحي (بيانات تجريبية)",
+      lines: [{ accountCode: "1102", debit: egp(400000) }, { accountCode: "1101", debit: egp(20000) }, { accountCode: "3101", credit: egp(420000) }],
+    }));
+    await run((tx, ctx) => approveManualEntry(tx, ctx, opening));
+
     // -------------------------------------------------- services and staff
     const services = await run(async (tx, ctx) => {
       const out: { id: string; min: number; price: number; area: Area; weight: number }[] = [];

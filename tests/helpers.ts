@@ -6,6 +6,8 @@ import { createUser, type User } from "@/modules/identity/service";
 import { addMember, createOrganization, newOrgId } from "@/modules/orgs/service";
 import { createCustomer, createProvider, createService } from "@/modules/catalog/service";
 import { activateBranch, assignBranch } from "@/modules/products/branches";
+import { approveManualEntry, createManualEntry } from "@/modules/ledger/service";
+import { orgToday } from "@/server/kernel/numbers";
 
 const host = process.env.PGHOST ?? "localhost";
 const port = process.env.PGPORT ?? "5432";
@@ -59,6 +61,21 @@ export async function addTeamMember(org: TestOrg, roleKey: string, branchId: str
     addMember(tx, ctx, { email: user.email, name: user.name, roleKey, branchId }),
   );
   return user;
+}
+
+/**
+ * Starting money in the books (piasters), the way a company records it: an
+ * accountant drafts the manual entry and the owner approves it. Payments out
+ * of cash or bank are checked against these book balances.
+ */
+export async function openingBalance(org: TestOrg, amounts: { cash?: number; bank?: number }): Promise<void> {
+  const acc = await addTeamMember(org, "accountant");
+  const lines: { accountCode: string; debit?: number; credit?: number }[] = [];
+  if (amounts.cash) lines.push({ accountCode: "1101", debit: amounts.cash });
+  if (amounts.bank) lines.push({ accountCode: "1102", debit: amounts.bank });
+  lines.push({ accountCode: "3101", credit: (amounts.cash ?? 0) + (amounts.bank ?? 0) });
+  const id = await as(acc, org.orgId, async (tx, ctx) => createManualEntry(tx, ctx, { date: await orgToday(tx), memo: "رصيد افتتاحي", lines }));
+  await as(org.owner, org.orgId, (tx, ctx) => approveManualEntry(tx, ctx, id));
 }
 
 /** A service (1,000 EGP + 14%), a provider in the main branch, and a customer. */

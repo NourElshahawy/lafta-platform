@@ -2,7 +2,7 @@
 // grantors stay inside their own access, and the company keeps an access
 // administrator (D-ORG-016, 017, 021, 022).
 import { describe, expect, it } from "vitest";
-import { addTeamMember, as, newOrg, seedCatalog } from "./helpers";
+import { addTeamMember, as, newOrg, openingBalance, seedCatalog } from "./helpers";
 import { createBranch, listMembers, removeRole, setMemberStatus } from "@/modules/orgs/service";
 import { addException, effectivePermissions, removeException } from "@/modules/orgs/exceptions";
 import { createBooking, listBookings } from "@/modules/booking/service";
@@ -24,6 +24,7 @@ describe("individual exceptions", () => {
     const admin = await addTeamMember(org, "admin");
     const m = await membershipOf(org, admin);
     const today = await as(org.owner, org.orgId, (tx) => orgToday(tx));
+    await openingBalance(org, { cash: 100000 });
     const expense = (branchId: string) => as(admin, org.orgId, (tx, ctx) => recordExpense(tx, ctx, {
       branchId, date: today, supplierName: "مورد", accountCode: "5101", subtotal: 1000, paidFrom: "cash",
     }));

@@ -10,11 +10,13 @@ import {
   addSupplierAction, approvePoAction, billPoAction, cancelPoAction, createPoAction, paySupplierAction, receivePoAction,
 } from "../actions";
 import { ErpNav, PO_STATUS_AR } from "../erp-nav";
+import { OverdrawField } from "../overdraw-field";
 
 export default async function PurchasesPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { user, org } = await requireSession();
   const flash = await searchParams;
   const d = await withOrg(user.id, org.id, async (tx, ctx) => ({
+    canOverdraw: ctx.access.grants.has("payment.overdraw"),
     suppliers: await listSuppliers(tx, ctx),
     orders: await listPurchaseOrders(tx, ctx),
     bills: await listBills(tx, ctx, { open: true }),
@@ -121,6 +123,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                 <input type="hidden" name="formKey" value={randomUUID()} />
                 <input name="amount" type="number" min={0.01} step="0.01" defaultValue={(b.total - b.paid) / 100} aria-label="المبلغ" />
                 <select name="method" defaultValue="transfer" aria-label="طريقة الدفع"><option value="transfer">تحويل</option><option value="cash">كاش</option></select>
+                <OverdrawField show={d.canOverdraw} />
                 <button>سدّد</button>
               </form>
             </li>

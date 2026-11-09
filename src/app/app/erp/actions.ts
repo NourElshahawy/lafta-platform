@@ -126,6 +126,7 @@ export async function paySupplierAction(f: FormData) {
       amount: poundsToPiasters(f.get("amount")),
       method: text(f, "method") === "cash" ? "cash" : "transfer",
       idempotencyKey: text(f, "formKey") || undefined,
+      overdrawReason: text(f, "overdrawReason") || undefined,
     }),
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addTeamMember, as, newOrg, seedCatalog, type TestOrg } from "./helpers";
+import { addTeamMember, as, newOrg, openingBalance, seedCatalog, type TestOrg } from "./helpers";
 import { withVisitor } from "@/server/kernel/db";
 import { AppError } from "@/server/kernel/errors";
 import { orgToday } from "@/server/kernel/numbers";
@@ -188,6 +188,9 @@ describe("expenses read from documents", () => {
     await expect(as(r, org.orgId, (tx, ctx) => recordExpense(tx, ctx, base))).rejects.toMatchObject({ status: 403 });
     await expect(as(r, org.orgId, (tx, ctx) => uploadDocument(tx, ctx, { branchId: org.branchId, fileName: "x.jpg", content: JPEG }))).rejects.toMatchObject({ status: 403 });
     const acc = await addTeamMember(org, "accountant", org.branchId);
+    // An accountant pays an expense only from money the drawer has in the books.
+    await expect(as(acc, org.orgId, (tx, ctx) => recordExpense(tx, ctx, base))).rejects.toMatchObject({ code: "insufficient_funds" });
+    await openingBalance(org, { cash: 10000 });
     await as(acc, org.orgId, (tx, ctx) => recordExpense(tx, ctx, base));
   });
 
