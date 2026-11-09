@@ -115,6 +115,7 @@ export function errorMessage(e: unknown): string {
       case "last_admin": return "لازم يفضل في الشركة شخص واحد على الأقل بيدير الصلاحيات.";
       case "too_many_uploads": return "اترفع ملفات كتير النهارده. جرّب بكرة.";
       case "forbidden": return "مالكش صلاحية تعمل ده.";
+      case "rate_limited": return "محاولات كتير في وقت قصير. استنى شوية وجرّب تاني.";
       case "already_invoiced": return "الحجز ده عليه فاتورة بالفعل.";
       case "already_paid": return "الفاتورة دي اتدفعت بالكامل.";
       case "not_billable": return "الحجز الملغي أو اللي ماحضرش مايتعملوش فاتورة.";

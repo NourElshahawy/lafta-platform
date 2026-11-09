@@ -8,12 +8,15 @@ import { openPublicStore, type PublicStore } from "./service";
 
 export function storeRoute<P extends { slug: string }>(
   fn: (args: { req: NextRequest; tx: Tx; store: PublicStore; params: P; body: Record<string, unknown> }) => Promise<unknown>,
+  /** Runs before the transaction opens (rate limits). */
+  before?: (args: { req: NextRequest; params: P; body: Record<string, unknown> }) => Promise<void>,
 ) {
   return async (req: NextRequest, { params }: { params: Promise<P> }) => {
     try {
       assertJsonWrite(req);
       const p = await params;
       const body = req.method === "GET" ? {} : await readJson(req);
+      if (before) await before({ req, params: p, body });
       const result = await withVisitor(async (tx, enterOrg) => {
         const store = await openPublicStore(tx, enterOrg, p.slug);
         if (!store) throw notFound("store");

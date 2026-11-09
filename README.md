@@ -64,6 +64,18 @@ A module talks to another module through its exported functions, never by readin
 - Products and branches (D-ORG-006 to 010): booking, the online store, the website and the directory can each serve no branch, one or many. A new branch is linked to a product only when someone does it ("Settings → branches in products"); a link alone does not show it to customers; showing it needs the product's essential checks (booking: a provider in the branch and a service; store: a warehouse in the branch), while a missing address is only a warning. If an active branch loses an essential check, only its new customer actions stop (the store stops taking orders), existing orders stay as they are, and the dashboard warns. Who may link and activate, and the final check lists, are open; for now it is whoever manages branches company-wide. Branches of companies that existed before are linked and active everywhere, as before.
 - One person can belong to several companies. The header shows a switcher; the choice is kept in a cookie and membership is checked again on every request. "Settings → company data" also creates another company.
 
+### Security of the public entry points
+
+- **Rate limits** are counted in Postgres (`rate_limit_counters`), not in one process's memory, so every app server shares them (`src/server/kernel/rate-limit.ts`). Keys are stored as hashes.
+  - Sign in: 10 failed tries per email in 15 minutes (a correct password does not count), 40 tries per address. When over, the answer is 429 before the password is checked.
+  - Sign up 5 per address per hour; store orders 10 per address per store, 30 per address overall and 5 per phone per store every 10 minutes; website contact, directory questions and portal requests 5 per address per company and 20 overall every 10 minutes; uploads 30 per person per company every 10 minutes (the daily company cap stays).
+  - The visitor's address comes from `x-forwarded-for` (set by the host, e.g. Vercel), or the header named in `LAFTA_CLIENT_IP_HEADER`. Without a trusted proxy it can be forged, so every address limit is paired with one that does not depend on it (per account, phone or company).
+  - These numbers are security defaults, not product decisions.
+- Writes to the API must be JSON from the same site (`Origin` checked); a test fails if a write route skips the guarded wrappers.
+- Errors: unexpected errors answer `internal` with no detail; a duplicate answers without table or constraint names. Logs go through `logError`, which drops the database's row detail and hides emails and long tokens.
+- Every answer carries `X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`, `nosniff`, `Referrer-Policy: same-origin` (portal, order and recovery links carry secrets in the path) and a closed `Permissions-Policy`.
+- The scheduled job (`/api/cron/run`) also deletes finished rate-limit windows and ended sessions.
+
 ### Tenant isolation
 
 - The app connects as `lafta_app`: not a superuser, no `BYPASSRLS`, owns no tables.
@@ -264,7 +276,7 @@ Phone OTP and password reset, inviting by email (an added member without a passw
 - Visitors have no account. `store_directory` (readable by anyone, writable only by its own organization) maps a store address to its organization; `withVisitor` then sets that organization so row level security applies exactly as for a member. Unpublished stores and products are invisible.
 - Prices always come from the items; the visitor only sends item ids and quantities. Placing an order reserves the stock in the same transaction, so the last piece cannot be sold twice.
 - Staff: confirm makes a sales order (the reservation moves to it), ship delivers it (stock out at average cost, Dr 5102 / Cr 1301), delivered issues the invoice and records the payment (cash on delivery, or the bank transfer). Cancelling before shipping releases the stock. The delivery fee is a service item on the invoice.
-- Not built yet: card payments (needs a payment provider such as Paymob), returns after delivery, and rate limiting on the public order endpoint.
+- Not built yet: card payments (needs a payment provider such as Paymob) and returns after delivery. Orders are rate limited per visitor and store and per phone (see Security).
 
 ### Website builder and customer portal
 
@@ -272,7 +284,7 @@ Phone OTP and password reset, inviting by email (an added member without a passw
 - Edits change the draft only. Publishing copies the draft to what visitors see and keeps an append-only numbered version; restoring an old version publishes it again as a new version. The site cannot go live before its home page is published.
 - The contact form creates a CRM lead with source "website" (once per open lead with the same phone or email). A hidden field catches simple bots.
 - Customer portal: staff make a private link from the CRM customer page. Only the SHA-256 of its secret is stored, the secret is shown once, links expire (30 days by default) and can be revoked. With the link, the customer sees only their own bookings, invoices, online orders and support tickets, and can open a ticket (at most 5 open).
-- Not built yet: custom domains (needs DNS setup), image upload (images are https links for now), and rate limiting on the public forms.
+- Not built yet: custom domains (needs DNS setup) and image upload (images are https links for now). Public forms are rate limited (see Security).
 
 ### Marketplace
 

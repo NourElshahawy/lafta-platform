@@ -5,11 +5,18 @@ import { NextResponse, type NextRequest } from "next/server";
 import { ZodError } from "zod";
 import { userForSession, type User } from "@/modules/identity/service";
 import { withOrg, withUser, type Ctx, type Tx } from "./db";
-import { AppError, unauthorized } from "./errors";
+import { AppError, logError, unauthorized } from "./errors";
+import { RateLimitedError } from "./rate-limit";
 
 export const SESSION_COOKIE = "lafta_session";
 
 export function errorResponse(e: unknown): NextResponse {
+  if (e instanceof RateLimitedError) {
+    return NextResponse.json(
+      { error: { code: e.code, message: e.message } },
+      { status: 429, headers: { "Retry-After": String(e.retryAfterSec) } },
+    );
+  }
   if (e instanceof AppError) {
     return NextResponse.json({ error: { code: e.code, message: e.message } }, { status: e.status });
   }
@@ -19,7 +26,7 @@ export function errorResponse(e: unknown): NextResponse {
       { status: 400 },
     );
   }
-  console.error(e);
+  logError("request failed", e);
   return NextResponse.json({ error: { code: "internal", message: "something went wrong" } }, { status: 500 });
 }
 

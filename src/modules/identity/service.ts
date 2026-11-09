@@ -96,3 +96,10 @@ export async function userForSession(tx: Tx, token: string): Promise<User | null
 export async function signOut(tx: Tx, token: string): Promise<void> {
   await tx.query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
 }
+
+/** Deletes ended sessions (called by the scheduled job). */
+export async function pruneExpiredAuth(): Promise<{ sessions: number }> {
+  const { withUser } = await import("@/server/kernel/db");
+  const sessions = await withUser(null, (tx) => tx.query("DELETE FROM sessions WHERE expires_at < now()"));
+  return { sessions: sessions.rowCount ?? 0 };
+}
