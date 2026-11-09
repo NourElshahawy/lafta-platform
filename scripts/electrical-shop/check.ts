@@ -2,8 +2,8 @@
 // throwaway database. It builds the shop, runs the whole journey (purchases,
 // CRM, cashier, customer order, stock, books, reports) and the edge cases
 // (concurrency, retries, failures half way, permissions, other companies,
-// duplicates, bad numbers, fractions, returns, cancel and repeat, a closed
-// period), and writes what it expected, what happened and the evidence.
+// duplicates, bad numbers, fractions, returns, prices, receipts, cash and
+// bank limits, cancel and repeat, a closed period), and writes what it expected, what happened and the evidence.
 //
 //   npx tsx scripts/electrical-shop/check.ts [output-dir]
 //
@@ -24,15 +24,17 @@ import { taxOf } from "@/server/kernel/money";
 import { createUser } from "@/modules/identity/service";
 import { createOrganization, newOrgId } from "@/modules/orgs/service";
 import { addException } from "@/modules/orgs/exceptions";
-import { createItem, inventoryValue, listItems, stockLevels, transferStock } from "@/modules/inventory/service";
+import { changeItemPrice, createItem, inventoryValue, listItems, setItemDecimals, stockLevels, transferStock } from "@/modules/inventory/service";
+import { approveReturn, createReturn, postReturn, refundReturn, returnableLines, submitReturn, updateReturnSettings } from "@/modules/returns/service";
+import { fundsOverview, listBalanceExceptions, recordBankStatement, reviewBalanceException } from "@/modules/treasury/service";
 import {
   approvePurchaseOrder, cancelPurchaseOrder, createPurchaseOrder, createVendorBill, listPurchaseOrders, paySupplier, receivePurchaseOrder,
 } from "@/modules/purchasing/service";
-import { closeSession, createRegister, listRegisters, openSession, sell } from "@/modules/pos/service";
+import { closeSession, createRegister, getReceipt, listRegisters, openSession, sell } from "@/modules/pos/service";
 import {
   cancelSalesOrder, confirmSalesOrder, createQuote, deliverSalesOrder, invoiceSalesOrder, listSalesOrders,
 } from "@/modules/sales/service";
-import { recordPayment } from "@/modules/billing/service";
+import { getInvoiceDocument, recordPayment } from "@/modules/billing/service";
 import { customerTimeline } from "@/modules/crm/service";
 import { approveManualEntry, closePeriod, createManualEntry, trialBalance } from "@/modules/ledger/service";
 import { balanceSheet, incomeStatement, payables, receivables } from "@/modules/reports/service";
@@ -277,12 +279,18 @@ async function main() {
     status: j06ok ? "PASS" : "FAIL", tables: ["pos_sessions", "pos_sales", "pos_sale_lines", "stock_moves", "journal_entries"],
     files: ["src/modules/pos/service.ts"], evidence: { cashSale: pos.cashSale, cardSale: pos.cardSale, entries: posEntries },
   });
+  const receipt = await cashier((tx, ctx) => getReceipt(tx, ctx, pos.cashSale.id));
+  const receiptOk = !receipt.rebuilt && receipt.snapshot.kind === "pos_receipt" && receipt.snapshot.number === pos.cashSale.number
+    && receipt.snapshot.lines.length === 2 && receipt.snapshot.total === pos.cashSale.total;
+  const receiptOther = await outcome(() => runAs(shop.team.managerB.id, shop.orgId)((tx, ctx) => getReceipt(tx, ctx, pos.cashSale.id)));
   record({
     id: "J-06b", area: "POS", title: "Receipt printed or shown to the customer",
-    expected: "After a sale the cashier can show or print a receipt (shop name, number, lines, VAT, total)",
-    actual: "The cashier screen only shows a one-line message «اتسجّل البيع POS-… بـ …». There is no receipt view or print, and the screen has no customer field (the service accepts one).",
-    status: "NOT IMPLEMENTED", kind: "missing", files: ["src/app/app/erp/pos/page.tsx", "src/app/app/erp/advanced-actions.ts"],
-    decision: "What must a receipt show (tax number, e-receipt requirements of the Egyptian Tax Authority)? Accountant/product decision before building.",
+    expected: "After a sale the cashier can show or print a receipt (shop name, number, lines, VAT, total), kept as issued; other branches cannot open it",
+    actual: `Receipt ${receipt.snapshot.number}: ${receipt.snapshot.lines.length} lines, VAT ${pounds(receipt.snapshot.tax)}, total ${pounds(receipt.snapshot.total)}, stored when sold (rebuilt: ${receipt.rebuilt}); branch B manager → ${receiptOther}. Page /app/erp/pos/receipts/:id with a print button; marked as an internal receipt, not an Egyptian Tax Authority e-receipt.`,
+    status: receiptOk && receiptOther.startsWith("403") ? "PASS" : "FAIL",
+    tables: ["pos_sales.snapshot"], files: ["src/modules/pos/service.ts", "src/server/kernel/document.ts", "src/app/app/erp/pos/receipts/[saleId]/page.tsx"],
+    decision: "The ETA e-receipt (tax number, QR, submission) is not built and needs the accountant; it may involve a paid or registered service (D-COST-001).",
+    evidence: { snapshot: receipt.snapshot },
   });
 
   // --------------------------------------------------------------- J-07 --
@@ -336,12 +344,15 @@ async function main() {
     files: ["src/modules/sales/service.ts", "src/modules/billing/service.ts"],
     evidence: { stockBefore: soBefore, stockAfter: soAfter, entries: soEntries, receivables: rec },
   });
+  const invDoc = await owner((tx, ctx) => getInvoiceDocument(tx, ctx, sales.invoice.id));
+  const invOk = !invDoc.rebuilt && invDoc.snapshot.kind === "invoice" && invDoc.snapshot.total === sales.invoice.total && invDoc.snapshot.lines.length === 4;
   record({
     id: "J-08b", area: "Sales", title: "Customer invoice shown or printed",
-    expected: "An invoice page the shop can print or send",
-    actual: "The sales screen lists the order with invoice number, total and paid; there is no invoice page to print or download.",
-    status: "NOT IMPLEMENTED", kind: "missing", files: ["src/app/app/erp/sales/page.tsx"],
-    decision: "Invoice layout and Egyptian e-invoice requirements need the accountant before building.",
+    expected: "An invoice page the shop can print, with the lines, VAT, total and payments so far, kept as issued",
+    actual: `Invoice ${invDoc.snapshot.number}: ${invDoc.snapshot.lines.length} lines, total ${pounds(invDoc.snapshot.total)}, paid ${pounds(invDoc.paid)}, stored when issued (rebuilt: ${invDoc.rebuilt}). Page /app/erp/invoices/:id with a print button; marked internal, not an ETA e-invoice.`,
+    status: invOk ? "PASS" : "FAIL", tables: ["invoices.snapshot"], files: ["src/modules/billing/service.ts", "src/app/app/erp/invoices/[invoiceId]/page.tsx"],
+    decision: "The Egyptian e-invoice (ETA) is not built: it needs the accountant and possibly a registered or paid service (D-COST-001).",
+    evidence: { snapshot: invDoc.snapshot, payments: invDoc.payments },
   });
 
   // --------------------------------------------------------------- J-09 --
@@ -495,7 +506,7 @@ async function main() {
     expected: "A branch manager sees only their own branch",
     actual: `Stock list shows branch B: ${mgrSeesB ? "YES" : "no"}. Cashier registers list shows branch B: ${cashierSeesB ? "YES" : "no"}. Sales order list shows branch B's order ${soB.number}: ${mgrSeesBSo ? "YES" : "no"}. Purchase order list shows branch B's order ${poB.number}: ${mgrSeesBPo ? "YES" : "no"} (supplier bills use the same unfiltered query). Acting on them is refused (E-05); only reading leaks.`,
     status: !mgrSeesB && !mgrSeesBSo && !mgrSeesBPo && !cashierSeesB ? "PASS" : "FAIL", kind: mgrSeesBSo || mgrSeesBPo ? "bug" : null,
-    decision: "Stock and cashier lists are filtered by branch; sales and purchase lists are not. Confirm that branch staff should see only their branch (the access code says lists are filtered).",
+    decision: mgrSeesBSo || mgrSeesBPo ? "Sales or purchase lists show another branch." : null,
     tables: ["sales_orders", "purchase_orders", "vendor_bills"], files: ["src/modules/sales/service.ts (listSalesOrders)", "src/modules/purchasing/service.ts (listPurchaseOrders, listBills)"], evidence: { mgrSeesB, cashierSeesB, mgrSeesBSo, mgrSeesBPo },
   });
 
@@ -503,7 +514,7 @@ async function main() {
   const cashierMembership = await owner(async (tx) => (await tx.query<{ id: string }>("SELECT id FROM memberships WHERE user_id = $1", [shop.team.cashierA.id])).rows[0]!.id);
   await owner((tx, ctx) => addException(tx, ctx, { membershipId: cashierMembership, permission: "pos.sell", effect: "deny", branchId: shop.branchA, reason: "check" }));
   const denied = await outcome(() => cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.led9, qty: 1 }] })));
-  await owner(async (tx) => tx.query("DELETE FROM permission_exceptions WHERE membership_id = $1", [cashierMembership]));
+  await owner(async (tx) => tx.query("DELETE FROM permission_exceptions WHERE membership_id = $1 AND permission = 'pos.sell'", [cashierMembership]));
   record({
     id: "E-05c", area: "Permissions", title: "Role allows, exception denies, at branch level (acceptance AT-03)",
     expected: "Refused", actual: `sell → ${denied}`, status: denied.startsWith("403") ? "PASS" : "FAIL",
@@ -515,13 +526,23 @@ async function main() {
   const selfApprove = await outcome(() => owner((tx, ctx) => approvePurchaseOrder(tx, ctx, selfPo.id)));
   await owner((tx, ctx) => cancelPurchaseOrder(tx, ctx, selfPo.id));
   const cheap = await outcome(() => cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.led18, qty: 1, unitPrice: 1 }] })));
+  const cheapB = await outcome(() => runAs(shop.team.managerB.id, shop.orgId)(async (tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.led18, qty: 1, discount: EGP(10) }] })));
+  const priceAudit = await count("SELECT count(*) AS n FROM audit_log WHERE action = 'pos.price_change'");
   record({
-    id: "E-05d", area: "Permissions", title: "Sensitive actions: approving one's own order; cashier changing the price",
-    expected: "Company policy decides (AT-30): independent approval above a limit; a cashier price change needs a permission or a manager",
-    actual: `Owner approves own PO → ${selfApprove}. Cashier sells an 85 EGP bulb at 0.01 EGP → ${cheap}. The service accepts any unit price from anyone with pos.sell (the screen does not offer it, the API does).`,
+    id: "E-05d", area: "Permissions", title: "Cashier changing the price or giving a discount through the API",
+    expected: "A price other than the item's needs price.override and a discount needs discount.give (owner/admin, or given per person); refused otherwise, in the API too; allowed ones are audited",
+    actual: `Cashier sells an 85 EGP bulb at 0.01 EGP → ${cheap}; branch B manager on branch A's shift with a discount → ${cheapB}; the branch A cashier's discounts (given by exception) are allowed and audited: ${priceAudit} audit rows.`,
+    status: cheap === "403 forbidden" && cheapB.startsWith("403") && priceAudit > 0 ? "PASS" : "FAIL",
+    decision: "Limits (how much discount, up to which price) are not decided; today it is the permission alone.",
+    tables: ["pos_sale_lines", "audit_log", "permission_exceptions"], files: ["src/modules/pos/service.ts"],
+  });
+  record({
+    id: "E-05e", area: "Permissions", title: "Approving one's own purchase order",
+    expected: "Company policy decides (AT-30): an independent approval above a limit",
+    actual: `Owner approves own PO → ${selfApprove}. Allowed today; no limit and no second person.`,
     status: "FAIL", kind: "decision",
-    decision: "Who may change a price or give a discount at the cashier, and up to how much? Should an order need a second person above an amount? Product decisions, not decided.",
-    tables: ["pos_sale_lines", "purchase_orders"], files: ["src/modules/pos/service.ts", "src/modules/purchasing/service.ts"],
+    decision: "Should an order need a second person above an amount, and what amount? Not decided, not built.",
+    tables: ["purchase_orders"], files: ["src/modules/purchasing/service.ts"],
   });
 
   // Another company.
@@ -550,7 +571,6 @@ async function main() {
   });
 
   // Price and cost changes after earlier sales.
-  const editItem = "No function or screen changes an item's sale price (no UPDATE of items anywhere in src/).";
   const oldLine = await owner(async (tx) => (await tx.query("SELECT unit_price, cost FROM pos_sale_lines WHERE sale_id = $1 AND item_id = $2", [pos.cashSale.id, i.led9])).rows[0]);
   const avgBefore = await stockOf(["led9"]);
   const po3 = await mgr((tx, ctx) => createPurchaseOrder(tx, ctx, { supplierId: shop.suppliers.nour, warehouseId: shop.whA, lines: [{ itemId: i.led9, qty: 50, unitCost: EGP(32) }] }));
@@ -570,12 +590,20 @@ async function main() {
     status: q1.value === expectedValue && afterSale.cost === expectedCost && JSON.stringify(oldLine) === JSON.stringify(oldLineAfter) ? "PASS" : "FAIL",
     tables: ["stock_levels", "pos_sale_lines"], files: ["src/modules/inventory/service.ts"], evidence: { avgBefore, avgAfter, afterSale },
   });
+  const priceByCashier = await outcome(() => cashier((tx, ctx) => changeItemPrice(tx, ctx, { itemId: i.led9, newPrice: EGP(1), reason: "تجربة" })));
+  const priceByMgr = await outcome(() => mgr((tx, ctx) => changeItemPrice(tx, ctx, { itemId: i.led9, newPrice: EGP(1), reason: "تجربة" })));
+  await owner((tx, ctx) => changeItemPrice(tx, ctx, { itemId: i.led9, newPrice: EGP(50), reason: "زيادة سعر المورد" }));
+  const newPriceSale = await cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.led9, qty: 1 }] }));
+  const oldReceipt = await owner((tx, ctx) => getReceipt(tx, ctx, pos.cashSale.id));
+  const oldLed = oldReceipt.snapshot.lines.find((l) => l.sku === "LED-09");
+  const history = await count("SELECT count(*) AS n FROM item_price_changes WHERE item_id = $1", [i.led9]);
   record({
     id: "E-07b", area: "Products", title: "Changing an item's sale price after earlier sales",
-    expected: "The shop can change the price; earlier sales and invoices keep the old price",
-    actual: `${editItem} Earlier lines keep their own price (they store unit_price), which is right, but the price itself cannot be changed: a new price needs a new item.`,
-    status: "NOT IMPLEMENTED", kind: "missing", files: ["src/modules/inventory/service.ts", "src/app/app/erp/items/page.tsx"],
-    decision: "Who may change prices, and whether price history is kept: product decision.",
+    expected: "Only price.manage (company-wide) changes it, with a reason and history; new sales use it; old receipts and invoices keep the old price",
+    actual: `Cashier → ${priceByCashier}; branch manager → ${priceByMgr}; owner 45 → 50 with a reason; next sale unit price ${pounds(newPriceSale.subtotal)}; old receipt still shows ${pounds(oldLed?.unitPrice ?? -1)}; history rows ${history}.`,
+    status: priceByCashier.startsWith("403") && priceByMgr.startsWith("403") && newPriceSale.subtotal === EGP(50) && oldLed?.unitPrice === EGP(45) && history === 2 ? "PASS" : "FAIL",
+    tables: ["items", "item_price_changes", "pos_sales.snapshot"], files: ["src/modules/inventory/service.ts", "src/app/app/erp/items/[itemId]/page.tsx"],
+    evidence: { oldLine: oldLed, newPriceSale },
   });
 
   // Duplicate supplier bill.
@@ -602,7 +630,7 @@ async function main() {
 
   // Discounts, tax, zero and negative values.
   const bad: Record<string, string> = {
-    "discount larger than the line": await outcome(() => cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.led9, qty: 1, discount: EGP(46) }] }))),
+    "discount larger than the line": await outcome(() => cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.led9, qty: 1, discount: EGP(51) }] }))),
     "quantity 0": await outcome(() => cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.led9, qty: 0 }] }))),
     "quantity -1": await outcome(() => cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.led9, qty: -1 }] }))),
     "negative price": await outcome(() => cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.led9, qty: 1, unitPrice: -100 }] }))),
@@ -611,9 +639,10 @@ async function main() {
     "negative opening cash": await outcome(() => cashier((tx, ctx) => openSession(tx, ctx, reg2, -1))),
     "payment above what is due": await outcome(() => owner((tx, ctx) => recordPayment(tx, ctx, { invoiceId: sales.invoice.id, amount: sales.invoice.total, method: "cash" }))),
   };
-  const fullDiscount = await cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.led9, qty: 1, discount: EGP(45) }] }));
+  // The bulb is 50 EGP since the price change (E-07b).
+  const fullDiscount = await cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.led9, qty: 1, discount: EGP(50) }] }));
   const fullDiscountEntry = await entriesFor([fullDiscount.id]);
-  const oddPrice = await cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.cable2, qty: 3, unitPrice: 7 }] }));
+  const oddPrice = await owner((tx, ctx) => sell(tx, ctx, { sessionId: s2, method: "cash", lines: [{ itemId: i.cable2, qty: 3, unitPrice: 7 }] }));
   const badOk = Object.values(bad).every((v) => v !== "ok");
   record({
     id: "E-09", area: "Validation", title: "Discounts, tax, zero quantity and negative values",
@@ -627,19 +656,33 @@ async function main() {
   });
 
   // Fractions.
+  const wholeOnly = await outcome(() => cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.led9, qty: 2.5 }] })));
+  const decByCashier = await outcome(() => cashier((tx, ctx) => setItemDecimals(tx, ctx, i.cable2, 2)));
+  await owner((tx, ctx) => setItemDecimals(tx, ctx, i.cable2, 2));
+  const cableBefore = (await stockOf(["cable2"]))[itemName("cable2")]!;
+  const fracSale = await cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.cable2, qty: 2.5 }] }));
+  const cableAfter = (await stockOf(["cable2"]))[itemName("cable2")]!;
   const frac = {
-    "sell 2.5 m of cable": await outcome(() => cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.cable2, qty: 2.5 }] }))),
+    "a whole-unit item asked for 2.5": wholeOnly,
+    "cashier changes the item's decimals": decByCashier,
+    "too many decimals (2.555 m)": await outcome(() => cashier((tx, ctx) => sell(tx, ctx, { sessionId: s1, method: "cash", lines: [{ itemId: i.cable2, qty: 2.555 }] }))),
     "order 2.5 m from a supplier": await outcome(() => mgr((tx, ctx) => createPurchaseOrder(tx, ctx, { supplierId: shop.suppliers.amal, warehouseId: shop.whA, lines: [{ itemId: i.cable2, qty: 2.5, unitCost: EGP(11.5) }] }))),
     "quote 2.5 m": await outcome(() => mgr((tx, ctx) => createQuote(tx, ctx, { customerId: shop.customers.walkIn, warehouseId: shop.whA, lines: [{ itemId: i.cable2, qty: 2.5 }] }))),
   };
+  const fracEntry = await entriesFor([fracSale.id]);
+  const fracOk = wholeOnly.startsWith("400 bad_quantity") && decByCashier.startsWith("403") && frac["too many decimals (2.555 m)"].startsWith("400 bad_quantity")
+    && frac["order 2.5 m from a supplier"] === "ok" && frac["quote 2.5 m"] === "ok"
+    && fracSale.subtotal === EGP(45) && fracSale.tax === taxOf(EGP(45), 1400) && cableBefore.qty - cableAfter.qty === 2.5
+    && cableBefore.value - cableAfter.value === fracSale.cost && fracEntry.length === 1 && fracEntry[0]!.dr === fracEntry[0]!.cr;
   record({
     id: "E-10", area: "Inventory", title: "A fractional quantity: 2.5 m of cable",
-    expected: "Sell 2.5 m; stock and cost in fractions",
-    actual: Object.entries(frac).map(([k, v]) => `${k} → ${v}`).join("; ") + ". Quantities are whole numbers everywhere (schema int, stock_levels.qty integer). Work-around today: sell cable by 10 cm or by the meter. The cashier form would round 2.5 to 3 if a browser let it through (Math.round in advanced-actions.ts), and turns 0 into 1.",
-    status: "NOT IMPLEMENTED", kind: "missing", tables: ["stock_levels", "stock_moves", "*_lines.qty"],
-    files: ["src/modules/inventory/service.ts", "src/modules/pos/service.ts", "src/app/app/erp/advanced-actions.ts"],
-    decision: "Which units allow fractions and how many decimals (meters 2, kilos 3?) is a product decision; it changes the database columns.",
-    evidence: frac,
+    expected: "An item set to allow fractions sells 2.5 m at exactly 2.5 × price, stock and cost in fractions, balanced entry; whole-unit items and too many decimals are refused, never rounded",
+    actual: Object.entries(frac).map(([k, v]) => `${k} → ${v}`).join("; ")
+      + `; sale ${fracSale.number}: 2.5 × 18 = ${pounds(fracSale.subtotal)} + VAT ${pounds(fracSale.tax)}; stock ${cableBefore.qty} → ${cableAfter.qty}; cost ${pounds(fracSale.cost)}`,
+    status: fracOk ? "PASS" : "FAIL", tables: ["items.qty_decimals", "stock_levels", "stock_moves", "pos_sale_lines"],
+    files: ["src/server/kernel/quantity.ts", "src/modules/inventory/service.ts", "src/modules/pos/service.ts"],
+    decision: "Temporary limits until decided: up to 3 decimals, set per item (not per unit).",
+    evidence: { frac, fracSale, cableBefore, cableAfter, entry: fracEntry },
   });
 
   // Returns.
@@ -647,13 +690,51 @@ async function main() {
     "cancel a delivered order": await outcome(() => mgr((tx, ctx) => cancelSalesOrder(tx, ctx, sales.so.id))),
     "cancel an order that received goods": await outcome(() => mgr((tx, ctx) => cancelPurchaseOrder(tx, ctx, p.po1.id))),
   };
+  const admin = runAs(shop.team.admin.id, shop.orgId);
+  const cableLine = (await cashier((tx, ctx) => returnableLines(tx, ctx, "pos_sale", pos.cashSale.id))).lines.find((l) => l.itemId === i.cable2)!;
+  const r1 = await cashier((tx, ctx) => createReturn(tx, ctx, { kind: "pos_sale", sourceId: pos.cashSale.id, reason: "العميل اشترى زيادة", lines: [{ sourceLineId: cableLine.sourceLineId, qty: 4, condition: "sellable" }] }));
+  await cashier((tx, ctx) => submitReturn(tx, ctx, r1.id));
+  const steps: Record<string, string> = {
+    "cashier approves the return": await outcome(() => cashier((tx, ctx) => approveReturn(tx, ctx, r1.id))),
+  };
+  await owner((tx, ctx) => approveReturn(tx, ctx, r1.id));
+  steps["post while the return policy is not approved"] = await outcome(() => owner((tx, ctx) => postReturn(tx, ctx, r1.id)));
+  // 6 m are left; two returns of 4 m at the same moment.
+  const retRace = await Promise.all([0, 1].map(() => outcome(() => cashier((tx, ctx) => createReturn(tx, ctx, { kind: "pos_sale", sourceId: pos.cashSale.id, reason: "مرتجع في نفس اللحظة", lines: [{ sourceLineId: cableLine.sourceLineId, qty: 4 }] })))));
+  steps["one more metre than is left"] = await outcome(() => cashier((tx, ctx) => createReturn(tx, ctx, { kind: "pos_sale", sourceId: pos.cashSale.id, reason: "زيادة", lines: [{ sourceLineId: cableLine.sourceLineId, qty: 3 }] })));
+  // Posting switched on here only, in the throwaway database, to prove the stock and the books.
+  await owner((tx, ctx) => updateReturnSettings(tx, ctx, { postingEnabled: true, windowDays: null, refundNeedsSecondPerson: true }));
+  const retBefore = { stock: (await stockOf(["cable2"]))[itemName("cable2")]!, bal: await balances() };
+  const posted = await owner((tx, ctx) => postReturn(tx, ctx, r1.id));
+  const retAfter = { stock: (await stockOf(["cable2"]))[itemName("cable2")]!, bal: await balances() };
+  steps["the approver pays the refund"] = await outcome(() => owner((tx, ctx) => refundReturn(tx, ctx, r1.id, { amount: posted.total, method: "cash" })));
+  steps["another person pays the refund"] = await outcome(() => admin((tx, ctx) => refundReturn(tx, ctx, r1.id, { amount: posted.total, method: "cash" })));
+  steps["refund it again"] = await outcome(() => admin((tx, ctx) => refundReturn(tx, ctx, r1.id, { amount: 1, method: "cash" })));
+  // Expected: 4/10 of the line net of its 5 EGP discount, its VAT, and 4 m at the cost of the sale.
+  const lineNet = price("cable2") * 10 - EGP(5);
+  const expNet = Math.round(lineNet * 0.4);
+  const swLine = (await mgr((tx, ctx) => returnableLines(tx, ctx, "supplier", p.po1.id))).lines.find((l) => l.itemId === i.switch1)!;
+  const sr = await mgr((tx, ctx) => createReturn(tx, ctx, { kind: "supplier", sourceId: p.po1.id, reason: "مفاتيح فيها عيب صناعة", lines: [{ sourceLineId: swLine.sourceLineId, qty: 2 }] }));
+  await mgr((tx, ctx) => submitReturn(tx, ctx, sr.id));
+  await owner((tx, ctx) => approveReturn(tx, ctx, sr.id));
+  const sPosted = await owner((tx, ctx) => postReturn(tx, ctx, sr.id));
+  const retEntries = await entriesFor([r1.id, sr.id]);
+  const integR = await integrity("after returns");
+  const retOk = steps["cashier approves the return"]!.startsWith("403") && steps["post while the return policy is not approved"] === "409 posting_disabled"
+    && retRace.filter((r) => r === "ok").length === 1 && retRace.some((r) => r.startsWith("409 over_return")) && steps["one more metre than is left"]!.startsWith("409 over_return")
+    && posted.total === expNet + taxOf(expNet, 1400) && retAfter.stock.qty - retBefore.stock.qty === 4 && retAfter.stock.value - retBefore.stock.value === posted.cost
+    && (retAfter.bal["4103"] ?? 0) - (retBefore.bal["4103"] ?? 0) === expNet && posted.noteNumber.startsWith("CN-")
+    && steps["the approver pays the refund"] === "409 same_person" && steps["another person pays the refund"] === "ok" && steps["refund it again"] !== "ok"
+    && sPosted.noteNumber.startsWith("DN-") && retEntries.every((e) => e.dr === e.cr) && integR.ok;
   record({
-    id: "E-11", area: "Sales", title: "A return after a sale, with the financial correction document",
-    expected: "Return goods to stock at their cost, reverse revenue and VAT with a credit note, refund or reduce the receivable",
-    actual: `${Object.entries(ret).map(([k, v]) => `${k} → ${v}`).join("; ")}. There is no return, credit note, refund or cashier void anywhere (POS, sales orders, invoices, purchasing). The only way today is a manual journal entry plus a stock count, which does not make a customer document. Acceptance AT-16 (partial refund) cannot run.`,
-    status: "NOT IMPLEMENTED", kind: "missing", files: ["src/modules/pos/service.ts", "src/modules/sales/service.ts", "src/modules/billing/service.ts", "src/modules/purchasing/service.ts"],
-    decision: "Return policy (time limit, cash refund or credit, who approves, cost at which the item comes back) needs Nour and the accountant before building.",
-    evidence: ret,
+    id: "E-11", area: "Returns", title: "A return after a sale, with the financial correction document",
+    expected: "Partial return linked to the receipt; approval separate from posting and refund; never more than sold, even at the same moment; stock back at the sale's cost, revenue and VAT reversed with a credit note (new entries only); supplier return with a debit note",
+    actual: `${Object.entries({ ...ret, ...steps }).map(([k, v]) => `${k} → ${v}`).join("; ")}; two at once → ${retRace.join(" | ")}. `
+      + `Posted ${posted.noteNumber}: ${pounds(posted.total)} (4/10 of the line net of discount + VAT), cost ${pounds(posted.cost)}, cable stock +${retAfter.stock.qty - retBefore.stock.qty}; supplier return ${sPosted.noteNumber} ${pounds(sPosted.total)}; books consistent: ${integR.ok}.`,
+    status: retOk ? "PASS" : "FAIL", kind: "decision",
+    decision: "Built, but posting is OFF for every company until the return policy is approved (window, refund method, cost of returned goods, tax treatment, approver). It was switched on here only in the throwaway database.",
+    tables: ["return_documents", "return_lines", "refunds", "stock_moves", "journal_entries"], files: ["src/modules/returns/service.ts", "db/migrations/0019_returns.sql"],
+    evidence: { ret, steps, retRace, posted, supplierReturn: sPosted, entries: retEntries, integrity: integR.evidence },
   });
 
   // Cancel and try again.
@@ -698,13 +779,22 @@ async function main() {
   const bigBill = await acc((tx, ctx) => createVendorBill(tx, ctx, bigPo.id, { supplierRef: "AMAL-BIG-1" }));
   const overdraw = await outcome(() => acc((tx, ctx) => paySupplier(tx, ctx, { billId: bigBill.id, amount: bigBill.total, method: "transfer" })));
   const bankAfter = (await balances())["1102"] ?? 0;
+  const ownerOver = await outcome(() => owner((tx, ctx) => paySupplier(tx, ctx, { billId: bigBill.id, amount: bigBill.total, method: "transfer", overdrawReason: "تحويل من المالك الأسبوع ده" })));
+  const exc = await acc((tx, ctx) => listBalanceExceptions(tx, ctx, { open: true }));
+  const selfReview = await outcome(() => owner((tx, ctx) => reviewBalanceException(tx, ctx, exc[0]!.id, { decision: "accepted" })));
+  await acc((tx, ctx) => reviewBalanceException(tx, ctx, exc[0]!.id, { decision: "accepted", note: "المالك حوّل" }));
+  const bookBank = (await balances())["1102"] ?? 0;
+  await acc((tx, ctx) => recordBankStatement(tx, ctx, { statementDate: today, balance: bookBank - EGP(75), note: "مصاريف بنك" }));
+  const fo = await acc((tx, ctx) => fundsOverview(tx, ctx));
   record({
     id: "E-16", area: "Accounting", title: "Paying a supplier more than the bank (or drawer) holds",
-    expected: "Company policy: warn or refuse when a payment takes the bank or cash account below zero",
-    actual: `Bank before ${pounds(bankNow)}; payment of ${pounds(bigBill.total)} → ${overdraw}; bank after ${pounds(bankAfter)}. Nothing checks the balance of the paying account.`,
-    status: bankAfter < 0 ? "FAIL" : "PASS", kind: "decision",
-    decision: "Should LAFTA refuse, warn, or allow (overdraft) a payment above the bank/cash balance? Not decided.",
-    tables: ["supplier_payments", "journal_lines"], files: ["src/modules/purchasing/service.ts"],
+    expected: "A normal employee cannot pay beyond the book balance; beyond it needs payment.overdraw and goes to review by someone else; the real bank balance is kept apart from the book balance",
+    actual: `Bank before ${pounds(bankNow)}; accountant pays ${pounds(bigBill.total)} → ${overdraw}, bank after ${pounds(bankAfter)}; owner with a reason → ${ownerOver}, exception ${exc[0]?.status} (${pounds(exc[0]?.amount ?? 0)}); owner reviews own → ${selfReview}; accountant accepted it. Statement ${pounds(fo.statement?.balance ?? 0)} vs book ${pounds(fo.statement?.bookOnDate ?? 0)}: difference ${pounds(fo.statement?.difference ?? 0)}.`,
+    status: overdraw === "409 insufficient_funds" && bankAfter === bankNow && ownerOver === "ok" && exc.length === 1 && selfReview === "409 review_same_person" && fo.statement?.difference === -EGP(75) && fo.openExceptions === 0 ? "PASS" : "FAIL",
+    kind: "decision",
+    decision: "Whether an overdraft is ever acceptable (and up to what amount), per company or per drawer, and on the book or the real bank balance, is for the accountant. Today: refused without payment.overdraw (owner only); the company can switch it off for everyone.",
+    tables: ["supplier_payments", "balance_exceptions", "bank_statement_balances", "funds_settings"], files: ["src/modules/treasury/service.ts", "src/modules/purchasing/service.ts"],
+    evidence: { overdraw, ownerOver, exceptions: exc, overview: fo },
   });
 
   // A closed period (last: it blocks further postings this month).
@@ -723,7 +813,7 @@ async function main() {
     expected: "Postings dated in the closed period are refused and nothing changes; posted entries cannot be edited",
     actual: Object.entries(closed).map(([k, v]) => `${k} → ${v}`).join("; "),
     status: Object.values(closed).every((v) => v !== "ok") && integ3.ok ? "PASS" : "FAIL",
-    decision: "With no reversal/credit-note flow, a mistake found after closing can only be fixed by a manual entry in an open period.",
+    decision: "A mistake found after closing is fixed in an open period: a return with its credit note, or a manual entry. Posted entries are never edited.",
     tables: ["accounting_periods", "journal_entries"], files: ["db/migrations/0002_booking_billing_ledger.sql"], evidence: closed,
   });
   await cashier((tx, ctx) => closeSession(tx, ctx, s1, 0)).catch(() => {});

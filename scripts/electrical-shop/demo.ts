@@ -2,7 +2,8 @@
 // between runs, so the whole journey can be browsed in the app.
 //
 //   npx tsx scripts/electrical-shop/demo.ts setup      creates the database if missing, applies migrations,
-//                                                     and builds the shop once (never deletes anything)
+//                                                     builds the shop once, and adds examples of newer
+//                                                     functions that are missing (never deletes or rebuilds anything)
 //   npx tsx scripts/electrical-shop/demo.ts password   sets a new password for the demo admin
 //   npx tsx scripts/electrical-shop/demo.ts start      runs the app on http://localhost:3000 against the demo database
 //
@@ -22,7 +23,7 @@ import { bootstrap } from "../bootstrap-db";
 import { migrate } from "../migrate";
 import { setPool, withUser } from "@/server/kernel/db";
 import { findUserByEmail, hashPassword, passwordSchema } from "@/modules/identity/service";
-import { buyStock, cashierShift, contractorOrder, createShop, crmCustomer, openingCapital, SHOP_NAME } from "./shop";
+import { buyStock, cashierShift, contractorOrder, createShop, crmCustomer, loadShop, newFeatureExamples, openingCapital, SHOP_NAME, type Shop } from "./shop";
 
 const ROOT = path.join(__dirname, "..", "..");
 
@@ -81,14 +82,15 @@ async function setup() {
   try {
     const existing = await withUser(null, (tx) => findUserByEmail(tx, c.email));
     if (existing) {
-      console.log(`\nThe demo is already there (${c.email} in ${c.db}). Nothing was changed.`);
+      console.log(`\nThe demo is already there (${c.email} in ${c.db}). Its data stays as it is.`);
+      await addExamples(await loadShop(existing.id, c.email, TEAM_DOMAIN));
       console.log("For a second, fresh copy beside it: LAFTA_DEMO_DB=lafta_demo_shop_2 npx tsx scripts/electrical-shop/demo.ts setup");
       printLogin(c, null);
       return;
     }
     const pw = newPassword();
     console.log(`\nBuilding ${SHOP_NAME}…`);
-    const shop = await createShop({ ownerEmail: c.email, ownerName: "مدير الديمو", ownerPassword: pw.password, teamDomain: "lafta-electric.example.com" });
+    const shop = await createShop({ ownerEmail: c.email, ownerName: "مدير الديمو", ownerPassword: pw.password, teamDomain: TEAM_DOMAIN });
     console.log("  company, 2 branches, 2 warehouses, team of 5, 9 items, 2 suppliers, 2 customers");
     await openingCapital(shop);
     console.log("  opening capital 62,000 EGP (manual entry drafted by the accountant, approved by the owner)");
@@ -100,11 +102,20 @@ async function setup() {
     console.log(`  cashier shift: ${[pos.cashSale, pos.cardSale, pos.customerSale, pos.lastUnit].map((s) => s.number).join(", ")}; a retried request did not sell twice; closed 1 EGP short`);
     const so = await contractorOrder(shop);
     console.log(`  customer order ${so.so.number} delivered, invoice ${so.invoice.number}, part paid; ${so.soCancelled.number} cancelled`);
+    await addExamples(shop);
     console.log(`\nDone. Company id ${shop.orgId}.`);
     printLogin(c, pw);
   } finally {
     await pool.end();
   }
+}
+
+const TEAM_DOMAIN = "lafta-electric.example.com";
+
+async function addExamples(shop: Shop) {
+  const added = await newFeatureExamples(shop);
+  if (added.length === 0) console.log("  examples of the newer functions: already there");
+  for (const a of added) console.log(`  added: ${a}`);
 }
 
 async function password() {

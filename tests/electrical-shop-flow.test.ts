@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  buyStock, cashierShift, contractorOrder, createShop, crmCustomer, EGP, openingCapital, runAs,
+  buyStock, cashierShift, contractorOrder, createShop, crmCustomer, EGP, loadShop, newFeatureExamples, openingCapital, runAs,
 } from "../scripts/electrical-shop/shop";
 import { inventoryValue } from "@/modules/inventory/service";
 import { trialBalance } from "@/modules/ledger/service";
@@ -32,5 +32,23 @@ describe("electrical shop journey", () => {
     expect(net("1201")).toBe(so.invoice.total - EGP(3000));
     expect(net("1102")).toBeGreaterThan(0);
 
+    // The demo adds examples of newer functions to an existing shop without
+    // touching what is there, and a second run adds nothing.
+    const counts = () => owner(async (tx) => (await tx.query<{ sales: number; invoices: number; pos: number; entries: number }>(
+      `SELECT (SELECT count(*)::int FROM pos_sales) AS sales, (SELECT count(*)::int FROM invoices) AS invoices,
+              (SELECT count(*)::int FROM purchase_orders) AS pos, (SELECT count(*)::int FROM journal_entries) AS entries`)).rows[0]!);
+    const before = await counts();
+    const loaded = await loadShop(shop.owner.id, shop.owner.email, `shop-${tag}.example.com`);
+    expect(loaded).toMatchObject({ orgId: shop.orgId, items: shop.items, team: { cashierA: { id: shop.team.cashierA.id } }, registerA: shop.registerA });
+    const added = await newFeatureExamples(loaded);
+    expect(added).toHaveLength(5);
+    const after = await counts();
+    expect(after).toMatchObject({ sales: before.sales + 1, invoices: before.invoices, pos: before.pos });
+    expect(await newFeatureExamples(loaded)).toEqual([]);
+    expect(await counts()).toEqual(after);
+    const ret = await owner(async (tx) => (await tx.query<{ status: string }>("SELECT status FROM return_documents ORDER BY number")).rows.map((r) => r.status));
+    expect(ret).toEqual(["approved", "pending_review"]);
+    const tb2 = await owner((tx, ctx) => trialBalance(tx, ctx));
+    expect(tb2.reduce((s, r) => s + r.debit, 0)).toBe(tb2.reduce((s, r) => s + r.credit, 0));
   });
 });
