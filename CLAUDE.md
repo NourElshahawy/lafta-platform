@@ -11,7 +11,7 @@
 
 ## How the cost rule is enforced in code
 
-- `src/server/kernel/cost-policy.ts`: a paid service runs only when listed in `LAFTA_PAID_SERVICES` (`ai`, `whatsapp`). An API key or a connected account alone does nothing. No automatic fallback to a paid service.
+- `src/server/kernel/cost-policy.ts`: a paid service runs only when listed in `LAFTA_PAID_SERVICES` (`ai`, `whatsapp`, `email`, `payments`). An API key or a connected account alone does nothing. No automatic fallback to a paid service. Without approval the server makes no call to the provider at all, not even a free "check" call. `tests/zero-cost-default.test.ts` fails when a new outside host, network call or runtime dependency appears; `docs/LAFTA_ZERO_COST_AUDIT.md` lists every outside integration.
 - Invoice reading is local by default (`src/modules/ai/local.ts`: pdftotext, Tesseract `ara+eng`, rules in `invoice-parser.ts`). Without those tools people type the fields. Nothing posts to the ledger without a person.
 - The analytics summary is written by fixed rules (`src/modules/analytics/summary.ts`).
 - Plan numbers in `src/modules/plans/service.ts` are code defaults, not approved prices or quotas. How a reading is counted follows D-COST-002 (see the Decisions Log): one unit per completed reading; duplicates in the company, typing by hand and engine failures are free. The allowance renews on the 1st of each calendar month with no carry-over (D-COST-003); the time zone of that line is open and set by `LAFTA_OCR_PERIOD_TIMEZONE` (default: each company's own).

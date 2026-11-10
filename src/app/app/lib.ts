@@ -118,6 +118,7 @@ export function errorMessage(e: unknown): string {
       case "last_admin": return "لازم يفضل في الشركة شخص واحد على الأقل بيدير الصلاحيات.";
       case "too_many_uploads": return "اترفع ملفات كتير النهارده. جرّب بكرة.";
       case "forbidden": return "مالكش صلاحية تعمل ده.";
+      case "paid_service_off": return "الخدمة دي مقفولة على السيرفر لحد ما لفتة توافق على تكلفتها (قرار عدم إضافة تكاليف).";
       case "not_invited": return "الشخص ده مش مستني دعوة (حسابه شغال بالفعل).";
       case "invalid_link": return "الرابط ده مش شغال (اتستخدم أو مدته خلصت أو اتلغى).";
       case "policy_not_approved": return "ترحيل المرتجعات مقفول لحد ما اعتماد سياسة المرتجعات (من المؤسس والمحاسب) يتسجّل على مستوى منصة لفتة. امتلاك صلاحية إدارة الشركة مش كفاية.";

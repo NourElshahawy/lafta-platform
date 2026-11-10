@@ -92,6 +92,11 @@ describe("notifications", () => {
 });
 
 describe("integrations", () => {
+  // Even checking a saved key calls the outside service, so it needs approval (D-COST-001); these tests approve it.
+  const before = process.env.LAFTA_PAID_SERVICES;
+  beforeAll(() => { process.env.LAFTA_PAID_SERVICES = "whatsapp,payments"; });
+  afterAll(() => { process.env.LAFTA_PAID_SERVICES = before; });
+
   it("secrets are encrypted, never returned, and bound to their company", async () => {
     const org = await newOrg("عيادة الشفاء");
     const { http } = fakeHttp();

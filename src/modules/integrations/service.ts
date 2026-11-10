@@ -8,9 +8,13 @@ import { requireInAnyBranch } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, notFound } from "@/server/kernel/errors";
 import { decryptSecret, encryptSecret } from "@/server/kernel/secrets";
+import { paidServiceApproved, type PaidService } from "@/server/kernel/cost-policy";
 import { paymobCheck, ProviderError, whatsappCheck, type Http } from "./providers";
 
 export type Provider = "whatsapp" | "paymob";
+
+/** The approval each provider needs before this server may call it at all (decision D-COST-001). */
+export const PROVIDER_SERVICE: Record<Provider, PaidService> = { whatsapp: "whatsapp", paymob: "payments" };
 
 const ctxOf = (orgId: string, p: Provider) => `${orgId}:${p}`;
 const hint = (s: string) => (s.length > 4 ? `…${s.slice(-4)}` : "…");
@@ -110,11 +114,16 @@ export async function whatsappAccount(tx: Tx): Promise<WhatsAppAccount | null> {
 
 /**
  * Checks the saved credentials with the service itself and records the
- * result. The outside call happens between two short transactions.
+ * result. The outside call happens between two short transactions. Refused
+ * with `paid_service_off` (and no outside call) until the founder approved
+ * that service in LAFTA_PAID_SERVICES.
  */
 export async function verifyIntegration(userId: string, orgId: string, p: Provider, http: Http = fetch): Promise<"connected" | "failed"> {
   const creds = await withOrg(userId, orgId, async (tx, ctx) => {
     requireInAnyBranch(ctx.access, "integrations.manage");
+    if (!paidServiceApproved(PROVIDER_SERVICE[p])) {
+      throw new AppError(403, "paid_service_off", "this outside service is switched off until its cost is approved");
+    }
     const r = await tx.query<{ config: Record<string, string>; secret_enc: string | null }>(
       "SELECT config, secret_enc FROM integrations WHERE provider = $1", [p],
     );
