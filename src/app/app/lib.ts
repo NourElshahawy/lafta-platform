@@ -29,6 +29,20 @@ export async function requireSession(): Promise<{ user: User; org: OrgSummary; o
   return { user, org, orgs };
 }
 
+/**
+ * For a page's own data: the result, or null when the member is not allowed
+ * (403), so the page can say so in place instead of ending in the error screen.
+ * The service still refuses on its own; this only chooses what to show.
+ */
+export async function ifAllowed<T>(work: Promise<T>): Promise<T | null> {
+  try {
+    return await work;
+  } catch (e) {
+    if (e instanceof AppError && e.status === 403) return null;
+    throw e;
+  }
+}
+
 const numberFmt = (fraction: number) =>
   new Intl.NumberFormat("ar-EG", { minimumFractionDigits: fraction, maximumFractionDigits: fraction });
 

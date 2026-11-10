@@ -152,7 +152,9 @@ describe("no new outside service can slip into the code unnoticed (D-COST-001)",
   it("server code reaches the network only through the gated provider module", () => {
     // Files that call fetch directly. The two screens call this app's own /api paths from the browser.
     const direct = sources.filter((p) => /(^|[^.\w])fetch\(/.test(text(p))).map(rel).sort();
-    expect(direct).toEqual(["src/app/app/logout-button.tsx", "src/app/auth-form.tsx"]);
+    // The third is the acceptance walkthrough, which refuses any address that is not this machine.
+    expect(direct).toEqual(["scripts/acceptance-check.ts", "src/app/app/logout-button.tsx", "src/app/auth-form.tsx"]);
+    expect(text(path.join(ROOT, "scripts/acceptance-check.ts"))).toContain('throw new Error("the acceptance check only talks to a local app")');
     expect(text(path.join(ROOT, "src/app/app/logout-button.tsx"))).toMatch(/fetch\("\/api\//);
     // The sign-in form posts to the address its page gives it: always one of this app's own /api/auth paths.
     const endpoints = sources.flatMap((p) => [...text(p).matchAll(/endpoint="([^"]*)"/g)].map((m) => m[1]!));

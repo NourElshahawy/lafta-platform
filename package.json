@@ -17,7 +17,11 @@
     "check:shop-flow": "tsx scripts/electrical-shop/check.ts",
     "demo:setup": "tsx scripts/electrical-shop/demo.ts setup",
     "demo:password": "tsx scripts/electrical-shop/demo.ts password",
-    "demo:start": "tsx scripts/electrical-shop/demo.ts start"
+    "demo:start": "tsx scripts/electrical-shop/demo.ts start",
+    "acceptance:setup": "tsx scripts/acceptance-demo.ts setup",
+    "acceptance:passwords": "tsx scripts/acceptance-demo.ts passwords",
+    "acceptance:start": "tsx scripts/acceptance-demo.ts start",
+    "acceptance:check": "tsx scripts/acceptance-check.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",

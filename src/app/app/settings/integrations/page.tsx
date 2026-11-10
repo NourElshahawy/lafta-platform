@@ -4,7 +4,7 @@ import { hasSecretKey } from "@/server/kernel/secrets";
 import { listIntegrations, PROVIDER_SERVICE, type IntegrationView } from "@/modules/integrations/service";
 import { listOutbox } from "@/modules/notifications/outbox";
 import { Flash } from "../../flash";
-import { requireSession } from "../../lib";
+import { ifAllowed, requireSession } from "../../lib";
 import { SettingsNav } from "../settings-nav";
 import { INTEGRATION_STATUS, OUTBOX_KIND, OUTBOX_STATUS, providerError } from "../labels";
 import { removeIntegrationAction, savePaymobAction, saveWhatsAppAction, verifyIntegrationAction } from "../actions";
@@ -32,10 +32,11 @@ function Status({ i }: { i: IntegrationView | undefined }) {
 export default async function IntegrationsPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { user, org } = await requireSession();
   const flash = await searchParams;
-  const d = await withOrg(user.id, org.id, async (tx, ctx) => {
+  const d = await ifAllowed(withOrg(user.id, org.id, async (tx, ctx) => {
     requireInAnyBranch(ctx.access, "integrations.manage");
     return { list: await listIntegrations(tx, ctx), outbox: await listOutbox(tx, 20) };
-  });
+  }));
+  if (!d) return (<><SettingsNav /><p className="muted" data-denied="integrations">مالكش صلاحية تدير الربط مع الخدمات التانية.</p></>);
   const wa = d.list.find((x) => x.provider === "whatsapp");
   const pm = d.list.find((x) => x.provider === "paymob");
   const wc = (wa?.config ?? {}) as { phoneNumberId?: string; reminderTemplate?: string; language?: string; bookingReminders?: boolean; displayNumber?: string };

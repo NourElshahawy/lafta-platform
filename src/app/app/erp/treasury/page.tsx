@@ -4,7 +4,7 @@ import { localDate } from "@/server/kernel/time";
 import { fundsOverview, listBalanceExceptions } from "@/modules/treasury/service";
 import { getOrganization } from "@/modules/orgs/service";
 import { Flash } from "../../flash";
-import { money, requireSession } from "../../lib";
+import { ifAllowed, money, requireSession } from "../../lib";
 import { ErpNav } from "../erp-nav";
 import { bankStatementAction, fundsSettingsAction, reviewExceptionAction } from "./actions";
 
@@ -17,14 +17,15 @@ const ACCOUNT_AR: Record<string, string> = { "1101": "الخزنة", "1102": "ا
 export default async function TreasuryPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { user, org } = await requireSession();
   const flash = await searchParams;
-  const d = await withOrg(user.id, org.id, async (tx, ctx) => ({
+  const d = await ifAllowed(withOrg(user.id, org.id, async (tx, ctx) => ({
     o: await fundsOverview(tx, ctx),
     exceptions: await listBalanceExceptions(tx, ctx),
     today: localDate(new Date(), (await getOrganization(tx)).timezone),
     canEnter: can(ctx.access, "journal.create"),
     canReview: can(ctx.access, "journal.approve"),
     canSettings: can(ctx.access, "org.manage"),
-  }));
+  })));
+  if (!d) return (<><ErpNav /><p className="muted" data-denied="treasury">أرصدة الخزنة والبنك على مستوى الشركة كلها، ومحتاجة صلاحية الاطلاع على القيود للشركة كلها مش لفرع واحد.</p></>);
   const st = d.o.statement;
   return (
     <>
