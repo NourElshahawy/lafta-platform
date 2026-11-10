@@ -97,3 +97,13 @@ Closed by D-UX-ADAPT-001: whether the company dashboard should adapt to the comp
 | Q-UX-07 | OPEN | Which activity fits which product (for example: is a gym a booking business, a retail one, or both)? | A starting map in code (`ACTIVITY_PRODUCTS` in `src/modules/dashboard/adaptive.ts`), like the activity list itself (D-ORG-002 list still open). It only changes order and setup hints. |
 | Q-UX-08 | OPEN | Final names in the menu: "أنظمة الشركة" for LAFTA products and "الأصناف" for stock items. | The menu and dashboard say "أنظمة الشركة"; the ERP keeps "الأصناف"; the store keeps "منتجات المتجر". Proposed names only. |
 
+## Report scope questions (2026-11-10, after D-REPORT-SCOPE-001)
+
+Closed by D-REPORT-SCOPE-001: whether `reports.view` in one branch may show whole-company analytics. **CLOSED — CONFIRMED: it may not.**
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-REPORT-01 | OPEN / BLOCKED | Should customers and leads belong to a branch (for example the branch that first served them, or the lead owner's branch) so that "new customers" and "leads by source" can be shown per branch? | Not attributed. A branch-limited person gets no number for either (`null`); company-wide viewers see the company figure. No rule is invented. |
+| Q-REPORT-02 | OPEN / BLOCKED | Journal entries without a branch (manual entries may be posted without one): must every revenue or expense entry name a branch, or is there an approved way to share company-level amounts between branches? | Entries without a branch are counted only in the company total. Branch-limited totals leave them out, and the analytics screen says so. |
+| Q-REPORT-03 | OPEN | May a person with several branches read a saved summary that was written for only some of those branches? | No. A summary is shown only to a reader whose branch scope is exactly the scope it was written for, so it always matches the numbers beside it. |
+| Q-REPORT-04 | OPEN | Branch-level financial statements (trial balance, income statement, balance sheet, receivables) for branch-limited people. | Not built. Financial reports need company-wide `reports.view`; a branch-limited person gets none. |

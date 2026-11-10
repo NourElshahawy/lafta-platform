@@ -2,6 +2,7 @@
 > **APPROVAL UPDATE — 2026-11-09 (later):** D-COST-003 (OCR quota renewal on the 1st of each calendar month, no carry-over) is **CONFIRMED**. Quota amounts are NOT approved. All earlier decisions unchanged; see the entry at the end of this file.
 > **APPROVAL UPDATE — 2026-11-09 (later):** D-COST-002 (OCR quota accounting policy) is **CONFIRMED** under D-COST-001. All earlier decisions stay unchanged. See the D-COST-002 entry at the end of this file.
 > **APPROVAL UPDATE — 2026-11-09 (evening):** D-UX-ADAPT-001 (the company dashboard adapts to the company's activities, enabled products, the viewer's role and permissions, and the branches they may see) is **CONFIRMED** as a principle. The final visual design is NOT approved (Q-UX-03 stays OPEN). All earlier decisions unchanged; see the entry at the end of this file.
+> **APPROVAL UPDATE — 2026-11-10:** D-REPORT-SCOPE-001 (a person sees analytics and reports only for the branches where they hold `reports.view`; company-wide `reports.view` gives the company total) is **CONFIRMED**. Figures that carry no branch are withheld from branch-limited viewers and listed as BLOCKED. All earlier decisions unchanged; see the entry at the end of this file.
 
 # LAFTA — Decisions Log
 **Current authoritative checkpoint (Discovery Expansion 6.0, 2026-11-07):** D-ORG-001..053 CONFIRMED (53 founder-approved). D-ORG-054 remains OPEN in historical discussion and has a PROPOSED recommended answer in appended pack. Plus 86 additional PROPOSED recommendations, **zero new approvals**. All older current/latest headings are historical snapshots.
@@ -989,3 +990,50 @@
 - **ID check (2026-11-09):** `D-UX-ADAPT-001` was not used anywhere in the repository before this entry, so the suggested ID is kept as is.
 - **Relationship:** builds on D-UX-001 (one company dashboard plus a separate workspace per product) and D-ORG-002 (one primary and many secondary activities). It replaces neither.
 - **Implementation status (code):** see `src/modules/dashboard/adaptive.ts`, `src/app/app/page.tsx`, tests `tests/adaptive-dashboard.test.ts`, evidence `docs/reports/2026-11-09/LAFTA_ADAPTIVE_DASHBOARD_REPORT.md`.
+
+---
+
+## D-REPORT-SCOPE-001 — Analytics and reports follow the viewer's branches (2026-11-10)
+
+**Date:** 2026-11-10
+**Status:** CONFIRMED — given by the founder as an approved product decision
+**Related:** D-ORG-016 / D-ORG-017 (individual exceptions; an explicit deny wins), D-UX-ADAPT-001 (no unauthorized data in widgets or summaries), D-COST-001 (summaries are written locally by fixed rules)
+**Source:** Founder's instruction of 2026-11-10: «قرار منتج معتمد (CONFIRMED) D-REPORT-SCOPE-001: أي مستخدم يشوف التحليلات والتقارير الخاصة بالفروع اللي عنده صلاحية عليها فقط. صلاحية فرع واحد = بيانات الفرع ده فقط. صلاحية عدة فروع = بيانات الفروع المسموحة فقط. reports.view على مستوى الشركة كلها = إجمالي الشركة. ممنوع عرض أرقام الشركة كلها لمجرد وجود reports.view على فرع واحد.»
+
+### Approved business rules
+1. A person sees analytics and reports only for the branches where they hold `reports.view`.
+2. `reports.view` in one branch = that branch's data only.
+3. `reports.view` in several branches = those branches' data only.
+4. `reports.view` for the whole company = the company total.
+5. Holding `reports.view` in one branch never shows whole-company numbers.
+
+### Instructions given with the decision
+- Fix at the data source (queries and services), not by hiding numbers on the screen.
+- A number or record whose branch cannot be proven is not shown to a branch-limited person; it is recorded as BLOCKED rather than split between branches by an invented rule.
+- Individual exceptions apply, and a deny wins over an allow.
+- No data of another company, and no saved summary of a wider scope than the reader's.
+- The dashboard design is not changed.
+
+### Implementation status (code)
+- **Before:** `analyticsReport` only asked for `reports.view` in any branch and every query read the whole company. `latestNote` returned the newest saved summary to anyone with `reports.view` in one branch; `analytics_notes` recorded no scope.
+- **Now (`src/modules/analytics/service.ts`):** `reportScope()` reads the member's `reports.view` branches after exceptions (`branchesFor`). Every query filters on the branch the record itself carries: journal entries (`journal_entries.branch_id`), bookings, invoices, sales orders, cashier sales (session → register → branch) and delivered online orders (through the order's sales order, which records the shipping branch). The report says what it covers (`scope`) and what it withheld (`withheld`). The scope comes from the permission only; no request field can widen it.
+- **Saved summaries:** migration `0025_analytics_note_scope.sql` adds `analytics_notes.branch_scope` (NULL = whole company; otherwise the sorted branch list). Notes written before the migration keep NULL and count as whole-company, so only company-wide viewers read them. A summary is written from the writer's own scoped numbers, saved with that scope, and returned only to a reader whose scope is exactly the same. If the writer's access changes while the summary is being written, nothing is saved. A database trigger refuses a scope that is not a sorted list of the same company's branches.
+- **Deny wins:** a company-wide `reports.view` with a deny in one branch becomes "the other branches" (limited scope, no company total). A company-wide deny leaves nothing, even with an allow in a branch.
+- **Unchanged because already correct:** the financial reports in `src/modules/reports/service.ts` (trial balance, income statement, balance sheet, receivables) require company-wide `reports.view`, so a branch-limited person gets no financial report at all. The dashboard's month card is shown only for company-wide `reports.view`.
+- **Tests:** `tests/report-branch-scope.test.ts` on real PostgreSQL (owner, one branch, branch manager, several branches, deny exception, no permission, another company; service, API route handlers and the rendered analytics screen). Evidence: `docs/reports/2026-11-10/LAFTA_REPORT_SCOPE_D-REPORT-SCOPE-001_TEST_EVIDENCE.md`.
+
+### BLOCKED for branch-limited viewers (scope cannot be proven from the records)
+| Figure | Why | What a branch-limited person gets | To unblock |
+|---|---|---|---|
+| New customers per month | `customers` are company records with no branch | Nothing (`null`, shown as «—») | Q-REPORT-01 |
+| Leads by source | `crm_leads` carry no branch | Nothing (`null`, «مش متاح على مستوى الفرع») | Q-REPORT-01 |
+| Revenue and expenses in journal entries without a branch (manual entries posted without one, any other entry with `branch_id` NULL) | The entry does not say which branch it belongs to | Left out of their totals; the screen says so | Q-REPORT-02 |
+
+Company-wide viewers still see all three inside the company total.
+
+### Not approved / still open
+- How company-level records (customers, leads, entries without a branch) should be attributed to branches, if at all (Q-REPORT-01, Q-REPORT-02).
+- Whether a person with several branches should also read a summary written for only some of them (Q-REPORT-03; today: exact same scope only).
+- Branch-level financial statements (Q-REPORT-04; today: company-wide permission only).
+
+- **ID check (2026-11-10):** `D-REPORT-SCOPE-001` was not used anywhere in the repository before this entry.

@@ -4,7 +4,7 @@
 
 ## Where the decisions live
 
-- `docs/product/LAFTA_DECISIONS_LOG_FULL_V1.md` and `LAFTA_DECISIONS_LOG.md`: every confirmed decision (D-ORG-001 to D-ORG-053, D-COST-001, D-COST-002, D-COST-003, D-UX-ADAPT-001). D-ORG-054 is still OPEN.
+- `docs/product/LAFTA_DECISIONS_LOG_FULL_V1.md` and `LAFTA_DECISIONS_LOG.md`: every confirmed decision (D-ORG-001 to D-ORG-053, D-COST-001, D-COST-002, D-COST-003, D-UX-ADAPT-001, D-REPORT-SCOPE-001). D-ORG-054 is still OPEN.
 - `docs/product/LAFTA_OPEN_QUESTIONS.md`: what is not decided. Do not turn an open question into code as if it were decided; keep it configurable and say so.
 - `docs/product/LAFTA_ZERO_ADDITIONAL_COST_POLICY.md` and `docs/architecture/LAFTA_ARCHITECTURE_COST_GUARDRAILS.md`: the cost rule in detail.
 - `docs/product/LAFTA_PROJECT_CONTEXT*.md` and `LAFTA_FEATURE_REGISTRY_PROPOSED.md`: context; proposed items there are not approved.
@@ -19,6 +19,7 @@
 ## Engineering rules
 
 - Every company table has row-level security (ENABLE + FORCE). The app role cannot bypass it. Migrations that backfill must `NO FORCE` the tables they touch and restore `FORCE`.
+- Analytics and reports follow the branches of `reports.view` (D-REPORT-SCOPE-001): filter in the query on the branch the record carries (`reportScope` in `src/modules/analytics/service.ts`), never only on the screen. A figure with no provable branch is withheld from branch-limited people and listed as BLOCKED, not split by guesswork. A saved summary keeps its scope (`analytics_notes.branch_scope`).
 - Money is integer piasters; tax in basis points. Posted journal entries are never edited, only reversed.
 - No outside call inside a database transaction: two short transactions around it.
 - Tests run against real Postgres (`npm test`, it recreates `lafta_test`). Never skip or disable a test to get green. Add a test with each change, including permission and cross-company cases.
