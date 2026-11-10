@@ -9,7 +9,7 @@ import { documentSummary } from "@/modules/ai/documents";
 import { marketSummary } from "@/modules/marketplace/service";
 import { getSubscription } from "@/modules/plans/service";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { branchesFor, can } from "@/server/kernel/access";
+import { branchFilter, branchesFor, can } from "@/server/kernel/access";
 import { toMinor } from "@/server/kernel/money";
 import { localDate } from "@/server/kernel/time";
 
@@ -70,14 +70,20 @@ export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
   if (ctx.access.grants.has("inventory.view")) {
     const r = await tx.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM (
-         SELECT i.id FROM items i LEFT JOIN stock_levels l ON l.item_id = i.id
+         SELECT i.id FROM items i
+           LEFT JOIN (SELECT sl.item_id, sl.qty FROM stock_levels sl JOIN warehouses w ON w.id = sl.warehouse_id
+                       WHERE $1::uuid[] IS NULL OR w.branch_id = ANY ($1)) l ON l.item_id = i.id
           WHERE i.is_active AND i.kind = 'stock' AND i.reorder_level > 0
           GROUP BY i.id HAVING COALESCE(sum(l.qty), 0) <= i.reorder_level) x`,
+      [branchFilter(ctx.access, "inventory.view")],
     );
     if (r.rows[0]!.n > 0) alerts.push({ key: "reorder", textAr: "أصناف قرّبت تخلص من المخزن", count: r.rows[0]!.n, href: "/app/erp", tone: "warning" });
   }
   if (ctx.access.grants.has("purchase.approve")) {
-    const r = await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM purchase_orders WHERE status = 'draft'");
+    const r = await tx.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM purchase_orders WHERE status = 'draft' AND ($1::uuid[] IS NULL OR branch_id = ANY ($1))",
+      [branchFilter(ctx.access, "purchase.approve")],
+    );
     if (r.rows[0]!.n > 0) alerts.push({ key: "po", textAr: "أوامر شراء مستنية اعتمادك", count: r.rows[0]!.n, href: "/app/erp/purchases", tone: "info" });
   }
   if (ctx.access.grants.has("ops.view")) {

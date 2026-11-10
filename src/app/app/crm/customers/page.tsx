@@ -6,7 +6,7 @@ import { CrmNav } from "../crm-nav";
 
 export default async function CustomersPage() {
   const { user, org } = await requireSession();
-  const customers = await withOrg(user.id, org.id, (tx) => listCustomers(tx));
+  const customers = await withOrg(user.id, org.id, (tx, ctx) => listCustomers(tx, ctx));
   return (
     <>
       <CrmNav />

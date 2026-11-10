@@ -28,7 +28,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       today,
       services: await listServices(tx),
       providers: await listProviders(tx),
-      customers: await listCustomers(tx),
+      customers: await listCustomers(tx, ctx),
       bookings: await listBookings(tx, ctx, zonedToIso(today, "00:00", o.timezone), zonedToIso(tomorrow, "00:00", o.timezone)),
     };
   });

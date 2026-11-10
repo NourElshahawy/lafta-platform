@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { branchesFor, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
+import { branchFilter, branchesFor, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
@@ -136,14 +136,18 @@ export interface ItemView {
   value: number;
 }
 
+/** Items with their stock in the warehouses of the branches the member may see (the whole company only with a company-wide permission). */
 export async function listItems(tx: Tx, ctx: Ctx): Promise<ItemView[]> {
-  requireInAnyBranch(ctx.access, "inventory.view");
+  const scope = branchFilter(ctx.access, "inventory.view");
   const r = await tx.query<{ id: string; sku: string | null; name: string; unit: string; kind: "stock" | "service"; sale_price: string; tax_bp: number; reorder_level: number; qty_decimals: number; on_hand: number; value: string }>(
     `SELECT i.id, i.sku, i.name, i.unit, i.kind, i.sale_price, i.tax_bp, i.reorder_level, i.qty_decimals,
             COALESCE(sum(l.qty), 0) AS on_hand, COALESCE(sum(l.value), 0) AS value
-       FROM items i LEFT JOIN stock_levels l ON l.item_id = i.id
+       FROM items i
+       LEFT JOIN (SELECT sl.item_id, sl.qty, sl.value FROM stock_levels sl JOIN warehouses w ON w.id = sl.warehouse_id
+                   WHERE $1::uuid[] IS NULL OR w.branch_id = ANY ($1)) l ON l.item_id = i.id
       WHERE i.is_active
       GROUP BY i.id ORDER BY i.name`,
+    [scope],
   );
   return r.rows.map((i) => ({
     id: i.id, sku: i.sku, name: i.name, unit: i.unit, kind: i.kind, salePrice: toMinor(i.sale_price),
@@ -415,21 +419,28 @@ export async function stockLevels(tx: Tx, ctx: Ctx): Promise<StockRow[]> {
 
 export interface ReorderAlert { itemId: string; name: string; unit: string; onHand: number; reorderLevel: number }
 
-/** Stock items at or under their reorder level, across all warehouses. */
+/** Stock items at or under their reorder level, across the warehouses of the branches the member may see. */
 export async function reorderAlerts(tx: Tx, ctx: Ctx): Promise<ReorderAlert[]> {
-  requireInAnyBranch(ctx.access, "inventory.view");
+  const scope = branchFilter(ctx.access, "inventory.view");
   const r = await tx.query<{ id: string; name: string; unit: string; on_hand: number; reorder_level: number }>(
     `SELECT i.id, i.name, i.unit, COALESCE(sum(l.qty), 0) AS on_hand, i.reorder_level
-       FROM items i LEFT JOIN stock_levels l ON l.item_id = i.id
+       FROM items i
+       LEFT JOIN (SELECT sl.item_id, sl.qty FROM stock_levels sl JOIN warehouses w ON w.id = sl.warehouse_id
+                   WHERE $1::uuid[] IS NULL OR w.branch_id = ANY ($1)) l ON l.item_id = i.id
       WHERE i.is_active AND i.kind = 'stock' AND i.reorder_level > 0
       GROUP BY i.id HAVING COALESCE(sum(l.qty), 0) <= i.reorder_level
       ORDER BY i.name`,
+    [scope],
   );
   return r.rows.map((x) => ({ itemId: x.id, name: x.name, unit: x.unit, onHand: x.on_hand, reorderLevel: x.reorder_level }));
 }
 
 export async function inventoryValue(tx: Tx, ctx: Ctx): Promise<number> {
-  requireInAnyBranch(ctx.access, "inventory.view");
-  const r = await tx.query<{ v: string }>("SELECT COALESCE(sum(value), 0) AS v FROM stock_levels");
+  const scope = branchFilter(ctx.access, "inventory.view");
+  const r = await tx.query<{ v: string }>(
+    `SELECT COALESCE(sum(l.value), 0) AS v FROM stock_levels l JOIN warehouses w ON w.id = l.warehouse_id
+      WHERE $1::uuid[] IS NULL OR w.branch_id = ANY ($1)`,
+    [scope],
+  );
   return toMinor(r.rows[0]!.v);
 }

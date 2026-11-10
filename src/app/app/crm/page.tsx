@@ -23,7 +23,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
     leads: await listLeads(tx, ctx),
     deals: await listOpportunities(tx, ctx),
     activities: await listOpenActivities(tx, ctx),
-    customers: await listCustomers(tx),
+    customers: await listCustomers(tx, ctx),
   }));
   const now = Date.now();
 

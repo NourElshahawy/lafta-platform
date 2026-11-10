@@ -7,7 +7,7 @@
 // share of scrapped units goes to "manufacturing scrap".
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { requireInAnyBranch, requirePermission } from "@/server/kernel/access";
+import { branchFilter, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
@@ -183,11 +183,13 @@ export interface MoView {
 }
 
 export async function listManufacturingOrders(tx: Tx, ctx: Ctx): Promise<MoView[]> {
-  requireInAnyBranch(ctx.access, "manufacturing.manage");
+  const scope = branchFilter(ctx.access, "manufacturing.manage");
   const r = await tx.query<{ id: string; number: string; name: string; status: string; planned_qty: number; produced_qty: number | null; scrap_qty: number | null; material_cost: string; warehouse: string }>(
     `SELECT m.id, m.number, i.name, m.status, m.planned_qty, m.produced_qty, m.scrap_qty, m.material_cost, w.name AS warehouse
        FROM manufacturing_orders m JOIN items i ON i.id = m.item_id JOIN warehouses w ON w.id = m.warehouse_id
+      WHERE $1::uuid[] IS NULL OR m.branch_id = ANY ($1)
       ORDER BY m.created_at DESC LIMIT 50`,
+    [scope],
   );
   const c = await tx.query<{ mo_id: string; name: string; qty: number }>(
     "SELECT c.mo_id, i.name, c.qty FROM manufacturing_order_components c JOIN items i ON i.id = c.item_id WHERE c.mo_id = ANY($1) ORDER BY i.name",

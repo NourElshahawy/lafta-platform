@@ -41,8 +41,16 @@ export async function effectiveAdmins(tx: Tx): Promise<number> {
   return n;
 }
 
+/** Active members who can still manage the company itself (org.manage for the whole company). */
+export async function effectiveOwners(tx: Tx): Promise<number> {
+  const m = await tx.query<{ id: string }>("SELECT id FROM memberships WHERE org_id = app_current_org() AND status = 'active'");
+  let n = 0;
+  for (const x of m.rows) if (can(await accessForMembership(tx, x.id), "org.manage")) n++;
+  return n;
+}
+
 /** Someone who manages the company (an owner) is only changed by another such person, never by a lower manager. */
-async function guardSenior(tx: Tx, ctx: Ctx, membershipId: string): Promise<void> {
+export async function guardSenior(tx: Tx, ctx: Ctx, membershipId: string): Promise<void> {
   const target = await accessForMembership(tx, membershipId);
   const rolesGive = await tx.query(
     `SELECT 1 FROM role_assignments ra JOIN role_permissions rp ON rp.role_id = ra.role_id

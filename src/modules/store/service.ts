@@ -19,7 +19,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { qtySub } from "@/server/kernel/quantity";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { requireInAnyBranch, requirePermission } from "@/server/kernel/access";
+import { can, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
@@ -90,6 +90,13 @@ export async function saveStore(tx: Tx, ctx: Ctx, input: z.input<typeof storeSch
   const existing = await readStore(tx);
   let id: string;
   if (existing) {
+    // The store belongs to the branch it ships from: someone from another branch cannot take it over.
+    requirePermission(ctx.access, "store.manage", await warehouseBranch(tx, existing.warehouseId));
+    if (existing.warehouseId !== d.warehouseId) {
+      // Open orders hold stock in the current warehouse; moving the store would strand those reservations.
+      const open = await tx.query("SELECT 1 FROM store_orders WHERE status IN ('placed', 'confirmed') LIMIT 1");
+      if (open.rowCount) throw new AppError(409, "open_orders", "finish or cancel the open orders before changing the shipping warehouse");
+    }
     id = existing.id;
     await tx.query(
       `UPDATE stores SET name = $2, slug = $3, tagline = $4, warehouse_id = $5, delivery_fee = $6, free_delivery_over = $7,
@@ -345,8 +352,20 @@ export async function orderByToken(tx: Tx, token: string): Promise<OrderView | n
 
 // ------------------------------------------------------------ staff side --
 
+/**
+ * Orders belong to the branch the store ships from. True when the member may
+ * read them there (D-REPORT-SCOPE-001: store.view in another branch is not enough).
+ */
+export async function canSeeStoreOrders(tx: Tx, ctx: Ctx): Promise<boolean> {
+  const s = await readStore(tx);
+  if (!s) return ctx.access.grants.has("store.view");
+  const branch = await tx.query<{ branch_id: string }>("SELECT branch_id FROM warehouses WHERE id = $1", [s.warehouseId]);
+  return !!branch.rows[0] && can(ctx.access, "store.view", branch.rows[0].branch_id);
+}
+
 export async function listOrders(tx: Tx, ctx: Ctx, status?: OrderStatus): Promise<OrderView[]> {
   requireInAnyBranch(ctx.access, "store.view");
+  if (!(await canSeeStoreOrders(tx, ctx))) return [];
   return readOrders(tx, { status });
 }
 
@@ -425,6 +444,7 @@ export interface StoreSummary { hasStore: boolean; published: boolean; waiting: 
 export async function storeSummary(tx: Tx, ctx: Ctx): Promise<StoreSummary> {
   requireInAnyBranch(ctx.access, "store.view");
   const s = await readStore(tx);
+  if (!(await canSeeStoreOrders(tx, ctx))) return { hasStore: !!s, published: !!s?.isPublished, waiting: 0, toShip: 0, monthSales: 0, monthOrders: 0 };
   const r = await tx.query<{ waiting: number; to_ship: number; month_sales: string; month_orders: number }>(
     `SELECT count(*) FILTER (WHERE status = 'placed')::int AS waiting,
             count(*) FILTER (WHERE status = 'confirmed')::int AS to_ship,

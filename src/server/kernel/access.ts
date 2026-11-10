@@ -93,6 +93,38 @@ export function requireInAnyBranch(access: Access, permission: Permission): void
   if (!access.grants.has(permission)) throw forbidden(permission);
 }
 
+/** The permission in at least one branch, for any one of these permissions. */
+export function requireAnyOf(access: Access, permissions: readonly Permission[]): void {
+  if (!permissions.some((p) => access.grants.has(p))) throw forbidden(permissions[0]!);
+}
+
+/**
+ * The branch filter for a list or a total: null when the member holds the
+ * permission company-wide, otherwise the branches where they hold it (403
+ * when there are none). Use it as `($n::uuid[] IS NULL OR x.branch_id = ANY ($n))`
+ * so a branch-limited member never gets rows or sums of other branches.
+ */
+export function branchFilter(access: Access, permission: Permission): string[] | null {
+  const g = access.grants.get(permission);
+  if (!g) throw forbidden(permission);
+  return g === "*" ? null : [...g].sort();
+}
+
+/**
+ * Branch filter over several permissions (any one of them is enough to read
+ * the record): null when one is held company-wide, otherwise the union of
+ * their branches, which may be empty (then the query matches nothing).
+ */
+export function branchFilterAnyOf(access: Access, permissions: readonly Permission[]): string[] | null {
+  const ids = new Set<string>();
+  for (const p of permissions) {
+    const g = access.grants.get(p);
+    if (g === "*") return null;
+    g?.forEach((b) => ids.add(b));
+  }
+  return [...ids].sort();
+}
+
 /**
  * Branches where the member has the permission: "*" for all, or a list.
  * Used to filter lists (a receptionist in one branch sees only that branch).

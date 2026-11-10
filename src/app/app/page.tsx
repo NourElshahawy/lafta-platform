@@ -23,6 +23,7 @@ import { listRegisters, recentSales } from "@/modules/pos/service";
 import { getActivities } from "@/modules/orgs/service";
 import { systemByKey } from "@/modules/products/registry";
 import { clock, count, money, requireSession } from "./lib";
+import { can } from "@/server/kernel/access";
 import { Flash } from "./flash";
 import { chosenBranch, navSystems, quickActions, visibleBranches } from "./shell/context";
 
@@ -40,7 +41,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     const systems = navSystems(ctx.access);
     const isOpen = (k: string) => systems.some((s) => s.system.key === k && s.state === "open");
     const tz = (await tx.query<{ timezone: string }>("SELECT timezone FROM organizations WHERE id = app_current_org()")).rows[0]!.timezone;
-    const summary = has("dashboard.view") ? await todaySummary(tx, ctx, new Date(), { branchId: branch?.id ?? null }) : null;
+    // The chosen branch may be one where the member works without dashboard.view: no figures then, not an error.
+    const mayView = branch ? can(ctx.access, "dashboard.view", branch.id) : has("dashboard.view");
+    const summary = mayView ? await todaySummary(tx, ctx, new Date(), { branchId: branch?.id ?? null }) : null;
     const store = has("store.view") ? await storeSummary(tx, ctx) : null;
     const site = has("site.view") ? await siteSummary(tx, ctx) : null;
     // Whether each product the member can open has its first step done (for "needs setup").
