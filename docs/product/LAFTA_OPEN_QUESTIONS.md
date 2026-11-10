@@ -107,3 +107,15 @@ Closed by D-REPORT-SCOPE-001: whether `reports.view` in one branch may show whol
 | Q-REPORT-02 | OPEN / BLOCKED | Journal entries without a branch (manual entries may be posted without one): must every revenue or expense entry name a branch, or is there an approved way to share company-level amounts between branches? | Entries without a branch are counted only in the company total. Branch-limited totals leave them out, and the analytics screen says so. |
 | Q-REPORT-03 | OPEN | May a person with several branches read a saved summary that was written for only some of those branches? | No. A summary is shown only to a reader whose branch scope is exactly the scope it was written for, so it always matches the numbers beside it. |
 | Q-REPORT-04 | OPEN | Branch-level financial statements (trial balance, income statement, balance sheet, receivables) for branch-limited people. | Not built. Financial reports need company-wide `reports.view`; a branch-limited person gets none. |
+
+## Platform audit questions (2026-11-10)
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-PAY-01 | OPEN | Should payroll be run per branch (one run per branch, a branch manager or branch accountant preparing it), or stay one run per company? | One run per company. Reading, changing and paying it need `payroll.manage` company-wide; a branch-limited person sees only their branches' employees. |
+| Q-STORE-01 | OPEN | One online store ships from one warehouse. Should a company sell online from several branches, and who then sees which orders? | Orders belong to the shipping branch; the warehouse cannot change while orders are open. |
+| Q-CRM-01 | OPEN | Who may see the customer list (names and phones), and should customers belong to a branch (see Q-REPORT-01)? | Anyone with customer-facing work in any branch; customers are company records. |
+| Q-BOOK-01 | OPEN (needs the accountant) | What happens when a booking that already has an issued or paid invoice is cancelled or marked no-show: refuse, void the invoice, or refund? | Allowed; the invoice, payment and revenue stay as they are. |
+| Q-ROLE-01 | OPEN | Custom roles are CONFIRMED in principle (D-ORG-014/015) but not built. Which ready-made roles are needed first (for example a CRM-only employee, a cashier separate from reception, a storekeeper)? | Six fixed system roles plus individual exceptions. |
+| Q-COST-06 | OPEN | Approving a payment provider: `LAFTA_PAID_SERVICES=payments` only allows checking a saved key today. Card checkout itself is not built and needs its own decision, provider choice and accountant review. | No call to any payment provider. |
+| Q-OPS-01 | OPEN | Hosting, backups, monitoring and the support process for a pilot (all may cost money: D-COST-001 applies). | Nothing is deployed. |

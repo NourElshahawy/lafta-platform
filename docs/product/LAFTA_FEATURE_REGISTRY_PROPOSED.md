@@ -118,3 +118,32 @@
 5. اختيار MVP منفصل عن الموافقة على الفكرة العامة.
 
 **ملاحظة:** سجل الميزات التاريخي الذي يضم الخصائص المعتمدة والمفتوحة موجود داخل Product Blueprint الكامل. هذه نسخة مستقلة للمرشحات الجديدة فقط وليست بديلًا عنه.
+
+---
+
+## Implementation status by system (2026-11-10, platform audit)
+
+Decision status and implementation status are separate. "Built" below never means "approved as MVP": the MVP is still not chosen (G-01 to G-04). The full table with what is missing, what needs the founder, the accountant or a lawyer, and how each system was tested is in `docs/reports/2026-11-10/LAFTA_PLATFORM_AUDIT_AND_STATUS.md`.
+
+| System | Decision status | Implementation status |
+|---|---|---|
+| Sign-in, accounts, recovery, invitations | Foundation CONFIRMED; details PROPOSED | WORKING (mail is local only) |
+| Companies and activities | CONFIRMED (D-ORG-001/002) | WORKING |
+| Branches, members, roles, permissions, exceptions | CONFIRMED (D-ORG-004..022) | WORKING; custom roles NOT IMPLEMENTED |
+| Adaptive company dashboard | CONFIRMED (D-UX-ADAPT-001); look OPEN | WORKING (first version) |
+| ERP: stock, suppliers, purchasing | PROPOSED | WORKING |
+| POS, shifts, receipts | PROPOSED | WORKING; offline NOT IMPLEMENTED |
+| Sales, invoices, returns | PROPOSED | PARTIAL: returns posting BLOCKED (policy not approved) |
+| Ledger, cash and bank | PROPOSED | WORKING as internal books; needs the accountant |
+| CRM | PROPOSED | WORKING |
+| Bookings | PROPOSED | WORKING for an appointment with a provider; resources and groups DEFERRED |
+| Operations | PROPOSED | WORKING |
+| Online store | PROPOSED | WORKING without online payment; card checkout BLOCKED — REQUIRES PAID SERVICE APPROVAL |
+| Website builder and customer portal | PROPOSED | WORKING (first version) |
+| Marketplace directory | PROPOSED | PARTIAL |
+| Notifications | PROPOSED | PARTIAL: in-app only; WhatsApp BLOCKED — REQUIRES PAID SERVICE APPROVAL |
+| Analytics and reports | CONFIRMED scope (D-REPORT-SCOPE-001) | WORKING; three figures BLOCKED for branch-limited viewers |
+| Local document reading (OCR) | CONFIRMED (D-COST-001/002/003) | PARTIAL: accuracy gap; manual entry always available |
+| Plans, quotas, products on/off | Plans PROPOSED; quota counting CONFIRMED | PARTIAL: no prices, no in-app payment |
+| LAFTA platform-owner console | OPEN QUESTION (Q-UX-02) | NOT IMPLEMENTED |
+| Desktop and mobile experience | OPEN (Q-UX-03) | PARTIAL: not reviewed by eye on a phone |

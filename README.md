@@ -330,6 +330,22 @@ Phone OTP and password reset, inviting by email (an added member without a passw
 - Plans: every new company starts a 14-day trial. Plans (starter, growth, pro) all include every system and differ in branches, members and AI-read documents per month; adding one over the limit is refused, and after the trial ends adding them is refused until the plan is renewed. Prices are not set yet. Only LAFTA changes a plan: `npx tsx scripts/set-plan.ts <org-id> <starter|growth|pro|cancel> [months]` as the database owner.
 - Not built yet: card checkout with Paymob (the store takes cash on delivery and transfers), order updates over WhatsApp, email and SMS, and paying for LAFTA inside the app.
 
+## Acceptance demo (try every role by hand)
+
+A separate local database, `lafta_acceptance_demo`, with three companies owned by one person and one sign-in per role. It never touches `lafta`, `lafta_test` or `lafta_demo_shop`, and never drops anything.
+
+```bash
+npm run acceptance:setup       # builds it once (about a minute); run again: only new passwords
+npm run acceptance:start       # http://localhost:3000 on the demo database, paid services off
+npm run acceptance:check       # in another terminal: signs in as every account, opens every page, tries the refusals
+npm run acceptance:passwords   # new passwords for every demo account
+```
+
+- Passwords are random and different per account. They are printed once and written to `.lafta-demo/ACCEPTANCE_ACCOUNTS.md`, which git ignores, with each account's company, role, branches and the pages it can open. Never copy them into the repository.
+- Companies: «محل لفتة للأدوات الكهربائية» (two branches: stock, suppliers, purchases, a cashier shift, an invoiced order, returns waiting for review), «ليالي للتجميل والسبا» (two branches, four months of bookings, invoices, expenses, an online store, a site, a directory listing) and a services company with no branches (CRM only).
+- Roles with a sign-in: owner (all three companies), admin, a manager for each branch, a cashier for each branch, a company accountant, a branch-only accountant, reception, and a customer-follow-up employee. A customer opens their portal with a private link (in the same file). There is no platform-operator sign-in and no separate CRM role: both are not built.
+- Another port or database: `LAFTA_ACCEPTANCE_PORT=3100`, `LAFTA_ACCEPTANCE_DB=lafta_acceptance_2` (the name must start with `lafta_acceptance_`). If `next dev` is already running in this folder, stop it first or use `npm run build` and `npx next start -p 3100` with `DATABASE_URL` pointing at the demo database.
+
 ## Demo company
 
 `npm run db:seed-demo` creates **ليالي للتجميل والسبا**, a ladies' salon and spa with two branches (Nasr City, and Sheikh Zayed, which opened four months ago) and six months of history. Sign in as `demo@lafta.app` / `LaftaDemo2026`. The team (admin, two branch managers, accountant, two receptionists) uses the same password; the script prints their emails.

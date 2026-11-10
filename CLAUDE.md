@@ -20,6 +20,9 @@
 
 - Every company table has row-level security (ENABLE + FORCE). The app role cannot bypass it. Migrations that backfill must `NO FORCE` the tables they touch and restore `FORCE`.
 - Analytics and reports follow the branches of `reports.view` (D-REPORT-SCOPE-001): filter in the query on the branch the record carries (`reportScope` in `src/modules/analytics/service.ts`), never only on the screen. A figure with no provable branch is withheld from branch-limited people and listed as BLOCKED, not split by guesswork. A saved summary keeps its scope (`analytics_notes.branch_scope`).
+- A list or a total is filtered by branch in its query with `branchFilter(access, permission)` (`src/server/kernel/access.ts`); `requireInAnyBranch` alone is only for company-level records. A record that is company-wide by nature (a payroll run, the cash and bank balances, financial statements) needs the permission company-wide. Giving a role follows the rules of giving a permission (`addMember`).
+- A page whose data the member may not read says so in place (`ifAllowed` in `src/app/app/lib.ts`); it must not end in the error screen.
+- The acceptance demo (`npm run acceptance:setup | start | check | passwords`) uses only `lafta_acceptance_demo`. Its passwords live in the git-ignored `.lafta-demo/`; never commit them. Current state and next steps: `docs/LAFTA_CURRENT_HANDOFF.md`.
 - Money is integer piasters; tax in basis points. Posted journal entries are never edited, only reversed.
 - No outside call inside a database transaction: two short transactions around it.
 - Tests run against real Postgres (`npm test`, it recreates `lafta_test`). Never skip or disable a test to get green. Add a test with each change, including permission and cross-company cases.

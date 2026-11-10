@@ -1050,3 +1050,29 @@ Company-wide viewers still see all three inside the company total.
 - Branch-level financial statements (Q-REPORT-04; today: company-wide permission only).
 
 - **ID check (2026-11-10):** `D-REPORT-SCOPE-001` was not used anywhere in the repository before this entry.
+
+---
+
+## Implementation checkpoint — platform audit (2026-11-10)
+
+**No new product decision is recorded here.** This checkpoint lists how existing CONFIRMED decisions were applied where the code did not follow them, and the careful defaults taken where no decision exists. All earlier decisions are unchanged.
+
+### Existing decisions applied
+
+| Decision | What the code did | What it does now |
+|---|---|---|
+| D-COST-001 | "Test" on a saved WhatsApp or Paymob account called the provider with no approval | No call to a paid provider without its service in `LAFTA_PAID_SERVICES` (`payments` added for payment providers). `tests/zero-cost-default.test.ts`, `docs/LAFTA_ZERO_COST_AUDIT.md` |
+| D-ORG-021 (constrained permission administration) | Giving a role skipped the rules that giving one permission follows: an admin could give himself or anyone the accountant role | A role is given only by someone who holds each of its permissions in that place; sensitive ones need `org.manage`; nobody adds a role to themselves |
+| D-ORG-022 (protect the final access administrator) | An admin could suspend the owner | Suspending someone who manages the company needs `org.manage`; the last active owner cannot be suspended |
+| D-ORG-018 (explicit scope, no implicit inheritance) and D-REPORT-SCOPE-001 | Inventory value and quantities, reorder alerts, payroll, fixed assets, production orders, supplier dues, the customer timeline, online orders and dashboard alerts answered for the whole company to a person with the permission in one branch | Each is filtered in the query by the branches where the person holds the permission (`branchFilter` in `src/server/kernel/access.ts`) |
+
+### Careful defaults taken (NOT decisions; each has an open question)
+
+| Topic | Default in the code | Open question |
+|---|---|---|
+| Payroll for a person limited to some branches | A payroll run covers the whole company, so reading, changing and paying a run need `payroll.manage` company-wide; a branch-limited person sees only their branches' employees | Q-PAY-01 |
+| Online orders | They belong to the branch the store ships from; `store.view` elsewhere shows none | Q-STORE-01 |
+| Who may list customers | Anyone doing customer-facing work (booking, CRM, cashier, sales, invoices, payments, store) | Q-CRM-01 |
+| Cancelling a booking that already has an invoice | Still allowed, nothing is reversed | Q-BOOK-01 |
+
+Evidence: `docs/reports/2026-11-10/LAFTA_PLATFORM_AUDIT_AND_STATUS.md`, `tests/access-holes.test.ts`, `tests/denied-pages.test.tsx`.

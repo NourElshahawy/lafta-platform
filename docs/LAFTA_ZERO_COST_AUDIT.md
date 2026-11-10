@@ -28,6 +28,7 @@
 | 12 | قراءة الفواتير المحلية | `src/modules/ai/local.ts` | شغال لو الأدوات متسطّبة | لأ (pdftotext و Tesseract مفتوحين المصدر وعلى نفس الجهاز) | من غيرهم الشخص بيكتب الحقول بإيده | `tests/zero-cost-reading.test.ts` |
 | 13 | PostgreSQL | محلي | شغال | لأ (محلي) | — | — |
 | 14 | استضافة / Cloud / دومين | مفيش أي إعداد نشر في المستودع | مش موجود | أيوه لو اتعمل | مفيش نشر اتعمل. دومين خاص للمواقع مش مبني | — |
+| 16 | جولة الديمو `scripts/acceptance-check.ts` | سكربت محلي | بيتشغل بالإيد | لأ: بيرفض أي عنوان غير `localhost` | — | `tests/zero-cost-default.test.ts` |
 | 15 | GitHub Actions (CI) | `.github/workflows/ci.yml` | شغال على الـPRs | حسب باقة حساب GitHub (خارج الكود) | بيشغّل الاختبارات على Postgres مؤقت جوه الـrunner؛ مفيش أسرار ولا خدمات مدفوعة | — |
 
 ## اللي الاختبار الجديد بيثبته (`tests/zero-cost-default.test.ts`)
