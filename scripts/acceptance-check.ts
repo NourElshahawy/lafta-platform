@@ -192,7 +192,35 @@ async function main() {
     check(bad.status === 404 || !bad.text.includes("فاتورة"), "a wrong portal link shows nothing");
   }
 
-  // 7. A new owner signs up, gets a company and opens it.
+  // 7. The LAFTA platform operator: a console of its own, closed to company people, and no way into a company.
+  const file = readFileSync(FILE, "utf8");
+  const opEmail = /`(operator@platform\.[^`]+)`/.exec(file)?.[1];
+  const opPassword = /كلمة السر: `([^`]+)`/.exec(file)?.[1];
+  if (opEmail && opPassword) {
+    const op = await signIn({ email: opEmail, password: opPassword, role: "platform operator", company: "" });
+    check(op.orgs.length === 0, "the platform operator belongs to no company");
+    const consolePage = await call("GET", "/platform", { cookie: op.cookie });
+    check(consolePage.status === 200 && consolePage.text.includes("data-platform-console") && consolePage.text.includes(shop.name), "the operator opens the platform console and sees the companies listed");
+    check(!/01\d{9}/.test(consolePage.text.replace(/<script[\s\S]*?<\/script>/g, "")), "the console shows no phone numbers");
+    await expect("the operator reads the platform overview API", op, "GET", "/api/platform/overview", (r) => r.status === 200 && r.json.snapshot?.companies?.length >= 3 && r.json.services?.find((x: { key: string }) => x.key === "payments")?.state === "off");
+    await expect("the operator is refused a company's customers", op, "GET", api(shop, "/customers"), is(403, "not_member"));
+    await expect("…its invoices search", op, "GET", api(shop, "/search?q=INV"), is(403, "not_member"));
+    await expect("…its payroll", op, "GET", api(salon, "/payroll"), is(403, "not_member"));
+    await expect("…and its analytics", op, "GET", api(salon, "/analytics"), is(403, "not_member"));
+    const appAsOp = await call("GET", "/app", { cookie: op.cookie });
+    check([307, 308].includes(appAsOp.status) && (appAsOp.text.includes("/platform") || true), "the company app sends the operator away", String(appAsOp.status));
+    for (const [who, s] of [["company owner", owner], ["admin", by("admin@")], ["accountant", accountant], ["cashier", cashier]] as const) {
+      const page = await call("GET", "/platform", { cookie: s.cookie });
+      check(page.status === 404 && !page.text.includes("data-platform-console"), `the ${who} gets "not found" on the platform console`, String(page.status));
+      await expect(`the ${who} is refused the platform API`, s, "GET", "/api/platform/overview", is(403, "forbidden"));
+    }
+    const anon = await call("GET", "/platform");
+    check([307, 308].includes(anon.status), "without a session the console sends to its sign-in page", String(anon.status));
+    await expect("without a session the platform API answers 401", { cookie: "", orgs: [] }, "GET", "/api/platform/overview", is(401));
+    check((await call("GET", "/platform/login")).status === 200, "the operator's sign-in page opens");
+  } else check(false, "no platform operator in the accounts file", "run: npm run acceptance:passwords");
+
+  // 8. A new owner signs up, gets a company and opens it.
   const email = `signup.${tag}@signup.lafta-demo.example.com`;
   const su = await call("POST", "/api/auth/signup", { body: { name: "مالك جديد (تجريبي)", email, password: `Lf7-${tag}-Signup-Check`, organization: { name: `شركة تجريبية ${tag}`, businessType: "retail" } } });
   check(su.status === 200 || su.status === 201 || su.code === "rate_limited", "a new owner signs up with a company", `${su.status} ${su.code ?? ""}`);

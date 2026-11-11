@@ -24,6 +24,7 @@ import { Pool } from "pg";
 import { bootstrap } from "./bootstrap-db";
 import { migrate } from "./migrate";
 import { seedDemo } from "./seed-demo";
+import { setOperator } from "./platform-operator";
 import { buyStock, cashierShift, contractorOrder, createShop, crmCustomer, newFeatureExamples, openingCapital, SHOP_NAME } from "./electrical-shop/shop";
 import { setPool, withNewOrg, withOrg, withUser, type Ctx, type Tx } from "@/server/kernel/db";
 import { accessForMembership } from "@/server/kernel/access";
@@ -40,6 +41,7 @@ const OUT_FILE = path.join(OUT_DIR, "ACCEPTANCE_ACCOUNTS.md");
 const DOMAIN = "lafta-demo.example.com";
 const OWNER_EMAIL = `owner@${DOMAIN}`;
 const SALON_OWNER_EMAIL = `salon.owner@${DOMAIN}`;
+const OPERATOR_EMAIL = `operator@platform.${DOMAIN}`;
 const SERVICES_NAME = "لفتة للاستشارات والخدمات (شركة تجريبية بدون فروع)";
 
 function loadEnvLocal() {
@@ -147,6 +149,17 @@ async function build(c: Config, log: (s: string) => void) {
   log("done building.");
 }
 
+/**
+ * The LAFTA platform operator of the demo: an account with no company at all,
+ * named as an operator by the database owner (the only way to become one).
+ * Safe to run again.
+ */
+async function ensureOperator(c: Config) {
+  const existing = await withUser(null, (tx) => findUserByEmail(tx, OPERATOR_EMAIL));
+  if (!existing) await withUser(null, (tx) => createUser(tx, { email: OPERATOR_EMAIL, name: "مشغّل منصة لفتة (ديمو)", password: newPassword() }));
+  await setOperator(c.ownerUrl, "grant", OPERATOR_EMAIL, "acceptance demo operator");
+}
+
 interface Account { company: string; name: string; email: string; password: string; roles: string; branches: string; opens: string }
 
 const ROLE_AR: Record<string, string> = { owner: "المالك", admin: "مدير", branch_manager: "مدير فرع", accountant: "محاسب", receptionist: "استقبال / كاشير", provider: "مقدّم خدمة" };
@@ -214,11 +227,19 @@ async function writeAccounts(c: Config): Promise<{ accounts: Account[]; portal: 
     }
     lines.push(`| ${a.name} | ${a.roles} | ${a.branches} | \`${a.email}\` | \`${a.password}\` | ${a.opens} |`);
   }
+  const operator = await withUser(null, (tx) => findUserByEmail(tx, OPERATOR_EMAIL));
+  if (operator) {
+    lines.push("", "## مالك منصة لفتة (مش مالك شركة)", "",
+      `- الرابط: http://localhost:${c.port}/platform/login (اللوحة: \`/platform\`)`,
+      `- الإيميل: \`${OPERATOR_EMAIL}\``, `- كلمة السر: \`${passwords.get(operator.id) ?? "(unchanged)"}\``,
+      "- الحساب ده مالوش أي شركة: بيشوف أرقام المنصة وبيانات الشركات التعريفية بس، ومايقدرش يفتح بيانات أي شركة.",
+      "- لتغيير كلمة السر: `npm run acceptance:passwords`. لسحب الصلاحية أو منحها: `npx tsx scripts/platform-operator.ts revoke|grant <email>` (بـOWNER_DATABASE_URL بتاع قاعدة الديمو).");
+  }
   lines.push("", "## بوابة العميل", "",
     portal ? `رابط خاص لعميلة من عملاء الصالون (صالح 30 يوم، من غير حساب): ${portal}` : "مفيش رابط اتعمل.",
     "", "روابط عامة من غير تسجيل دخول (بعد تشغيل التطبيق): `/market` (دليل لفتة)، ومتجر وموقع الصالون من صفحاتهم في لوحة الصالون.", "");
   lines.push("## أدوار مش متنفذة", "",
-    "- مشرف منصة LAFTA: NOT IMPLEMENTED (مفيش لوحة مالك المنصة؛ الباقات بتتغير بسكربت).",
+    "- إجراءات مالك المنصة على الشركات (إيقاف، حذف، تغيير باقة من اللوحة، دخول بدل مستخدم): NOT IMPLEMENTED. اللوحة عرض فقط.",
     "- دور «موظف CRM» مستقل: NOT IMPLEMENTED (مفيش أدوار مخصصة لسه). أقرب حساب: «موظف متابعة العملاء» في شركة الخدمات بدور الاستقبال.",
     "- حساب دخول للعميل: NOT IMPLEMENTED. العميل بيدخل بوابته برابط خاص، ويطلب من المتجر من غير حساب.", "");
   if (!existsSync(OUT_DIR)) mkdirSync(OUT_DIR, { recursive: true });
@@ -233,6 +254,7 @@ function show(c: Config, r: { accounts: Account[]; portal: string | null }) {
     if (a.company !== company) { company = a.company; console.log(`\n${company}`); }
     console.log(`  ${a.roles.padEnd(18)} ${a.email.padEnd(48)} ${a.password}   [${a.branches}]`);
   }
+  console.log(`\nLAFTA platform operator (not a company owner): http://localhost:${c.port}/platform/login   ${OPERATOR_EMAIL}   password in the file below`);
   if (r.portal) console.log(`\nCustomer portal link: ${r.portal}`);
   console.log(`\nSaved (not tracked by git): ${OUT_FILE}\nRun the app: npm run acceptance:start\n`);
 }
@@ -247,6 +269,7 @@ async function setup() {
     const existing = await withUser(null, (tx) => findUserByEmail(tx, OWNER_EMAIL));
     if (existing) console.log(`The demo is already in ${c.db}. Its data stays as it is; only new passwords are written.`);
     else await build(c, (s) => console.log(`  ${s}`));
+    await ensureOperator(c);
     show(c, await writeAccounts(c));
   } finally {
     await pool.end();
@@ -259,6 +282,8 @@ async function passwords() {
   setPool(pool);
   try {
     if (!(await withUser(null, (tx) => findUserByEmail(tx, OWNER_EMAIL)))) throw new Error(`no demo in ${c.db}; run: npm run acceptance:setup`);
+    await migrate(c.ownerUrl, () => {});
+    await ensureOperator(c);
     show(c, await writeAccounts(c));
   } finally {
     await pool.end();

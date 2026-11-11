@@ -7,6 +7,7 @@ import { currentUser } from "@/server/kernel/http";
 import { AppError } from "@/server/kernel/errors";
 import { listMyOrganizations, type OrgSummary } from "@/modules/orgs/service";
 import type { User } from "@/modules/identity/service";
+import { isPlatformOperator } from "@/modules/platform/service";
 
 /** Cookie holding the organization the person chose to work in. It is only a choice: membership is checked on every request. */
 export const ORG_COOKIE = "lafta_org";
@@ -25,7 +26,8 @@ export async function requireSession(): Promise<{ user: User; org: OrgSummary; o
   const orgs = await withUser(user.id, (tx) => listMyOrganizations(tx, user.id));
   const chosen = (await cookies()).get(ORG_COOKIE)?.value;
   const org = orgs.find((o) => o.id === chosen) ?? orgs[0];
-  if (!org) redirect("/login");
+  // No company: a platform operator belongs on the platform console; anyone else signs in again.
+  if (!org) redirect((await withUser(user.id, (tx) => isPlatformOperator(tx))) ? "/platform" : "/login");
   return { user, org, orgs };
 }
 

@@ -21,7 +21,8 @@
     "acceptance:setup": "tsx scripts/acceptance-demo.ts setup",
     "acceptance:passwords": "tsx scripts/acceptance-demo.ts passwords",
     "acceptance:start": "tsx scripts/acceptance-demo.ts start",
-    "acceptance:check": "tsx scripts/acceptance-check.ts"
+    "acceptance:check": "tsx scripts/acceptance-check.ts",
+    "platform:operator": "tsx scripts/platform-operator.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.6.0",
