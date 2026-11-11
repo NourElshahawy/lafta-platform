@@ -143,3 +143,16 @@ Nothing above was removed or closed by this work.
 | Q-SITE-03 | OPEN | The system pages still describe each system as planned (for example offline selling, deposits, WhatsApp reminders, FIFO, a drag-and-drop editor, a custom domain). They are now headed "the full plan" under a "working today" section taken from the platform's registry. Should the planned copy be cut down to what exists, and who keeps `content/showcase/today.js` true as the platform changes? | Planned copy kept and labelled as the plan; "working today" and "not available yet" added for all ten systems; drawn previews labelled as illustrations. The product's screens are Arabic only, and the English pages say so. |
 | Q-SITE-04 | DEFERRED (needs hosting, D-COST-001) | The public address of the platform that the site's buttons point to. | No default. Without `NEXT_PUBLIC_PLATFORM_URL` the site shows no sign-up link and says sign-up is not open. |
 | Q-CI-02 | OPEN | Merging the stacked PRs #31 to #37: squash in order conflicts from #34 on (each branch repeats the earlier commits), and no GitHub tool or token was available to the agent. Merge commits in order, or one squash of #37, both give exactly the tested tree. Which does the founder want, and may the CI run that a push to `main` starts be spent? | Nothing merged. `main` is still `a4d253c`. The combined tree (`48eb43e`) was tested locally. |
+
+## Questions after the solo-owner and catalog work of 2026-11-12
+
+Nothing above was removed or closed by this work.
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-POS-01 | OPEN | A company with no branch needs a stock place to sell from. Should a warehouse be allowed without a branch, or is "the place you sell from is your first branch" the right model? | The owner names the place once; it is recorded as the first branch with its warehouse and register. Online-only companies that never use the cashier stay without branches. |
+| Q-POS-02 | OPEN | May a cashier record a new customer at the counter, or only choose an existing one? | Whoever may sell may record one (name, optional phone). No CRM lead is made. |
+| Q-POS-03 | OPEN | Opening stock is entered through the stock count, which posts the difference to "stock count differences". Should opening balances have their own entry and account? (Needs the accountant.) | Unchanged behaviour; the screen now names it «رصيد أول المدة والجرد» and explains it. |
+| Q-SYS-01 | OPEN | A new company is created with every system on (the rule since D-UX-001). The catalog asks the owner to choose, but "skip" keeps everything on. Should a new company start with nothing on until the owner chooses, and should partial systems need an explicit tick? | Everything on at creation, as before; the suggestion ticks only what fits the activity; skipping is an explicit "keep all on". |
+| Q-SYS-02 | OPEN | Which locked and planned entries should the catalog show, and with which words? | Four paid services from the cost policy, and three planned items (custom roles, e-invoicing, offline cashier). |
+| Q-TEST-01 | NOTE | `tests/operations.test.ts` took "today" from the UTC date while the service uses the company's time zone, so it failed every night between midnight in Cairo and midnight UTC. | Fixed in the test (it now asks the company's own day). No product code changed. |

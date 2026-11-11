@@ -177,3 +177,19 @@ Decision status and implementation status are separate columns. IDs were checked
 | signup-activity-preselect | A link can preselect the main activity on sign-up; the page names the systems that come first | PROPOSED (follows D-ORG-002, D-UX-ADAPT-001) | WORKING (`/signup?activity=retail`) | A preselection and a hint only; unknown values are ignored |
 | first-run-guide | Three optional first steps for a new company's owner | PROPOSED (Q-ONB-01) | WORKING (`src/modules/dashboard/onboarding.ts`, `tests/onboarding.test.tsx`) | Links only; no new permission; never shown to invited members |
 | employee-first-run | A welcome or guide for an invited employee | NOT DECIDED (Q-ONB-01) | NOT IMPLEMENTED | An invited employee lands on the dashboard their role already gives |
+
+## Added after the solo-owner and catalog work of 2026-11-12
+
+Decision status and implementation status are separate columns. IDs were checked against this file and were not in use.
+
+| Feature ID | Capability | Decision status | Implementation status | Notes |
+|---|---|---|---|---|
+| pos-owner-operated | The owner sells at the point of sale with their own account | CONFIRMED (D-POS-OWNER-001) | WORKING (`setupPointOfSale`, `tests/solo-owner.test.ts`, `scripts/browser/solo-owner.mjs`) | A register is a till, not a person; the actor is audited |
+| pos-one-step-setup | One step makes the point of sale ready, creating the company's one place only when it has none | PROPOSED (Q-POS-01) | WORKING | No member, stock, price, cash or entry is created |
+| pos-without-crm | Walk-in sales and an optional named customer with CRM and bookings off | CONFIRMED (D-POS-NOCRM-001); who may record a customer PROPOSED (Q-POS-02) | WORKING | No lead; one customer record shared by every product |
+| pos-first-run-steps | The cashier and the ERP overview always name the next step: point of sale, first item, opening stock, start selling | CONFIRMED as a requirement (D-UX-BACKOFFICE-001); wording PROPOSED | WORKING | Honest empty states; no invented figures |
+| erp-grouped-workspace | ERP sections under headings instead of a sideways tab row | CONFIRMED as a requirement (D-ERP-SCOPE-001, D-UX-BACKOFFICE-001); the grouping PROPOSED | WORKING (registry `groupAr`, `shell/workspace.tsx`) | Same routes and permissions |
+| systems-catalog | The owner's full catalog with truthful states, first screen after sign-up | CONFIRMED (D-SYSTEMS-CATALOG-001); defaults PROPOSED (Q-SYS-01) | WORKING (`products/catalog.ts`, `/app/settings/systems`) | Employees do not get the catalog |
+| systems-selection-record | The owner's choice recorded per product and audited | CONFIRMED (D-SYSTEMS-CATALOG-001) | WORKING (`saveSystemsSelection`) | Reuses `product_directory`; no migration |
+| backoffice-look | A neutral working look for the company app | CONFIRMED as a direction (D-UX-BACKOFFICE-001); final design OPEN (Q-UX-03) | WORKING as a prototype | Public pages unchanged |
+| pos-offline, e-invoicing, custom-roles | Shown in the catalog as planned | DEFERRED / not built | NOT IMPLEMENTED | Listed so the owner is not misled |

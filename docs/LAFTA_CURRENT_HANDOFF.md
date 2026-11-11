@@ -1,6 +1,18 @@
 # LAFTA — الحالة الحالية والخطوة الجاية (Handoff)
 
-آخر تحديث: 11 نوفمبر 2026 (مساءً). الملف ده كفاية لمتابعة الشغل من أي حساب من غير تاريخ المحادثات. اقرأ معاه `CLAUDE.md` بس. التقرير الكامل: `docs/reports/2026-11-11/LAFTA_FULL_PROJECT_HISTORY_AND_READINESS.md`.
+آخر تحديث: 12 نوفمبر 2026. الملف ده كفاية لمتابعة الشغل من أي حساب من غير تاريخ المحادثات. اقرأ معاه `CLAUDE.md` بس. التقرير الكامل: `docs/reports/2026-11-11/LAFTA_FULL_PROJECT_HISTORY_AND_READINESS.md`.
+
+## آخر جلسة (12 نوفمبر 2026): مالك لوحده يبيع، ERP أسهل، كتالوج الأنظمة
+
+التقرير: `docs/reports/2026-11-12/LAFTA_SOLO_OWNER_ERP_REPORT.md`. المعمار: `docs/architecture/LAFTA_ARCHITECTURE_OWNER_POS_AND_CATALOG.md`.
+
+- **فرع جديد:** `feat/solo-owner-erp-20261111` فوق `feat/first-run-onboarding-20261111` (اللي فوق #37). السلسلة: `main` ← #31…#37 ← Onboarding ← Solo owner. مفيش حاجة اتدمجت؛ `main` لسه `a4d253c`.
+- **السبب الجذري للوقفة:** شركة من غير فرع = من غير مخزن، ونموذج إضافة نقطة البيع كان بيظهر بس لو فيه مخزن. مفيش صلاحية كانت ناقصة.
+- **اتعمل:** «جهّز نقطة البيع» في خطوة (`setupPointOfSale`)، خطوات واضحة لحد أول بيع، إيصال بعد البيع على طول، عميل اختياري من غير CRM، أقسام ERP تحت عناوين بدل التبويبات الأفقية، نظرة عامة بـ4 أسئلة، كتالوج الأنظمة بعد التسجيل (`products/catalog.ts`)، وشكل محايد للوحة التشغيل. من غير migration ولا مكتبة جديدة.
+- **القرارات:** CONFIRMED: D-POS-OWNER-001، D-POS-NOCRM-001، D-ERP-SCOPE-001، D-SYSTEMS-CATALOG-001، D-UX-BACKOFFICE-001، D-DELIVERY-001. اختيارات التنفيذ PROPOSED: Q-POS-01..03، Q-SYS-01، Q-SYS-02.
+- **النتايج (محلي):** typecheck وbuild ناجحين؛ `npm test` 43 ملف، 284 ناجح، 0 فاشل، 1 متخطّى؛ المتصفح `scripts/browser/solo-owner.mjs` 40/40 على `lafta_acceptance_solo`؛ رحلة الموقع لحد أول بيع 56/56.
+- **اختبار المتصفح:** شغّل التطبيق على قاعدة اسمها `lafta_acceptance_…` ثم `PLATFORM_URL=http://localhost:<المنفذ> node scripts/browser/solo-owner.mjs`. كل تشغيل بيسجّل شركة تجريبية (الحد 5 في الساعة).
+- **لسه:** `npm run acceptance:check` على الفرع، موبايل حقيقي، الطباعة، ودفع فرع الموقع (محلي بس).
 
 ## آخر جلسة (11 نوفمبر 2026، مساءً): الموقع، التسجيل، خطوات البداية
 
