@@ -147,3 +147,19 @@ Decision status and implementation status are separate. "Built" below never mean
 | Plans, quotas, products on/off | Plans PROPOSED; quota counting CONFIRMED | PARTIAL: no prices, no in-app payment |
 | LAFTA platform-owner console | OPEN QUESTION (Q-UX-02) | NOT IMPLEMENTED |
 | Desktop and mobile experience | OPEN (Q-UX-03) | PARTIAL: not reviewed by eye on a phone |
+
+---
+
+## Registry rows after the founder direction of 2026-11-11
+
+Decision status and implementation status are separate columns. IDs were checked against this file and were not in use.
+
+| Feature ID | Capability | Decision status | Implementation status | Notes |
+|---|---|---|---|---|
+| platform-operator-console | A console for whoever runs LAFTA, separate from the company dashboard | CONFIRMED for an internal, safe first version (D-PLATFORM-CONSOLE-001); scope beyond reading OPEN (Q-UX-02) | WORKING, read-only (`/platform`, migration 0027) | Counts and company metadata only; own authorization; audited; no company actions |
+| notifications-effective-access | Notifications and task assignment follow effective access | CONFIRMED (D-FIX-P1-001, D-ORG-016/017) | WORKING | A sent notification hides when access is taken away; tasks are flagged, not moved |
+| public-order-abuse-controls | A visitor cannot hold a store's stock with unconfirmed orders | CONFIRMED as a fix (D-FIX-P1-001); the numbers and the reservation policy PROPOSED / OPEN (Q-STORE-02) | WORKING | Per phone, per store and share-of-stock ceilings under one lock; address-independent rate ceilings |
+| financial-operation-idempotency | One effect per idempotency key for expenses, asset purchases and stock transfers | CONFIRMED (D-FIX-P1-001) | WORKING (`operation_keys`, `once()`) | Payments, receipts, sales and returns already had their own keys |
+| invoiced-booking-cancel-guard | An invoiced booking is not cancelled directly | CONFIRMED (D-BOOK-GUARD-001); settlement policy OPEN (Q-BOOK-01) | WORKING as a refusal; settlement NOT IMPLEMENTED | Service, API and database trigger; nothing is reversed |
+| multi-branch-store-fulfillment-scope | Every stock effect of the online store belongs to one authorized branch | PROPOSED (careful default); allocation and split orders OPEN (Q-STORE-01) | PARTIAL: one store, one shipping warehouse; guarded | No automatic cross-branch sourcing exists |
+| payroll-branch-privacy | Pay is visible only to explicit payroll authority | PROPOSED (careful default); allocation OPEN (Q-PAY-01) | WORKING for company-wide runs; per-branch payroll NOT IMPLEMENTED | Branch managers have no payroll permission |

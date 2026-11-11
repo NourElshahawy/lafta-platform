@@ -119,3 +119,14 @@ Closed by D-REPORT-SCOPE-001: whether `reports.view` in one branch may show whol
 | Q-ROLE-01 | OPEN | Custom roles are CONFIRMED in principle (D-ORG-014/015) but not built. Which ready-made roles are needed first (for example a CRM-only employee, a cashier separate from reception, a storekeeper)? | Six fixed system roles plus individual exceptions. |
 | Q-COST-06 | OPEN | Approving a payment provider: `LAFTA_PAID_SERVICES=payments` only allows checking a saved key today. Card checkout itself is not built and needs its own decision, provider choice and accountant review. | No call to any payment provider. |
 | Q-OPS-01 | OPEN | Hosting, backups, monitoring and the support process for a pilot (all may cost money: D-COST-001 applies). | Nothing is deployed. |
+
+## Questions after the founder direction of 2026-11-11
+
+Status changes (nothing removed): **Q-UX-02** is PARTLY CLOSED: a read-only platform operator console exists (D-PLATFORM-CONSOLE-001); what LAFTA staff may see or do in a company stays OPEN. **Q-BOOK-01** stays OPEN; until it is decided an invoiced booking cannot be cancelled directly (D-BOOK-GUARD-001). **G-01 to G-04** are DEFERRED by the founder. **Q-ROLE-01** is DEFERRED.
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-STORE-02 | OPEN | Online orders: should stock be reserved when the visitor orders or when staff confirm? How long may an unconfirmed order hold stock before it lapses, and who is told? Are 5 per phone, 40 per store and 50% of stock the right ceilings? | Reserved at order time; unconfirmed orders are bounded by those ceilings and never lapse by themselves (staff confirm or cancel). |
+| Q-PLAT-01 | OPEN | Who may be a platform operator in production, how are they named and reviewed, and is a second factor required? | Named only by the database owner with `scripts/platform-operator.ts`; ordinary password sign-in; revoking ends their sessions. |
+| Q-CI-01 | OPEN | The repository is private, so GitHub Actions minutes count against the account's plan. Is CI on every pull request acceptable, or should it run only on request? | PRs #35 to #37 were pushed with `[skip ci]`; tests were run locally. The workflow file is unchanged. |
+| Q-IDEM-01 | OPEN | Should the API require an idempotency key for money and stock operations (refusing requests without one)? | Optional. The app's own forms always send one; a client that sends none can still repeat itself. |

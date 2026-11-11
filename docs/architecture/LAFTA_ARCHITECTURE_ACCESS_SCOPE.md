@@ -14,7 +14,7 @@ A record with no provable branch is not shown inside a branch-limited total (dec
 
 ## Deny wins
 
-`access.grants` is computed after individual exceptions. A deny in one branch turns a company-wide grant into the remaining branches, so `branchFilter` returns a list and company-wide checks fail. Code must read `ctx.access`, never the role tables. Known exceptions still to fix: `notify()` and the task-assignment helpers read roles directly.
+`access.grants` is computed after individual exceptions. A deny in one branch turns a company-wide grant into the remaining branches, so `branchFilter` returns a list and company-wide checks fail. Code must read `ctx.access` (or `accessForMembership` for another member), never the role tables. Since 2026-11-11 this also holds for `notify()` (recipients), the notification list and unread count (a sent notification is hidden while its permission is missing) and task assignment (`memberMayWork`, `listWorkers`).
 
 ## Writes
 

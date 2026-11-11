@@ -4,7 +4,7 @@
 
 ## Where the decisions live
 
-- `docs/product/LAFTA_DECISIONS_LOG_FULL_V1.md` and `LAFTA_DECISIONS_LOG.md`: every confirmed decision (D-ORG-001 to D-ORG-053, D-COST-001, D-COST-002, D-COST-003, D-UX-ADAPT-001, D-REPORT-SCOPE-001). D-ORG-054 is still OPEN.
+- `docs/product/LAFTA_DECISIONS_LOG_FULL_V1.md` and `LAFTA_DECISIONS_LOG.md`: every confirmed decision (D-ORG-001 to D-ORG-053, D-COST-001, D-COST-002, D-COST-003, D-UX-ADAPT-001, D-REPORT-SCOPE-001, and the founder direction of 2026-11-11: D-FIX-P1-001, D-BOOK-GUARD-001, D-PLATFORM-CONSOLE-001). D-ORG-054 is still OPEN. G-01 to G-04 and every paid service are DEFERRED by the founder.
 - `docs/product/LAFTA_OPEN_QUESTIONS.md`: what is not decided. Do not turn an open question into code as if it were decided; keep it configurable and say so.
 - `docs/product/LAFTA_ZERO_ADDITIONAL_COST_POLICY.md` and `docs/architecture/LAFTA_ARCHITECTURE_COST_GUARDRAILS.md`: the cost rule in detail.
 - `docs/product/LAFTA_PROJECT_CONTEXT*.md` and `LAFTA_FEATURE_REGISTRY_PROPOSED.md`: context; proposed items there are not approved.
@@ -23,6 +23,10 @@
 - A list or a total is filtered by branch in its query with `branchFilter(access, permission)` (`src/server/kernel/access.ts`); `requireInAnyBranch` alone is only for company-level records. A record that is company-wide by nature (a payroll run, the cash and bank balances, financial statements) needs the permission company-wide. Giving a role follows the rules of giving a permission (`addMember`).
 - A page whose data the member may not read says so in place (`ifAllowed` in `src/app/app/lib.ts`); it must not end in the error screen.
 - The acceptance demo (`npm run acceptance:setup | start | check | passwords`) uses only `lafta_acceptance_demo`. Its passwords live in the git-ignored `.lafta-demo/`; never commit them. Current state and next steps: `docs/LAFTA_CURRENT_HANDOFF.md`.
+- Who receives or reads something (a notification, a task) is decided from effective access (`accessForMembership`), never from the role tables alone.
+- An operation that moves money or stock takes an idempotency key (`once()` in `src/server/kernel/idempotency.ts`, or the document's own key) and its form sends a hidden `formKey`. Requests without a key are never guessed to be duplicates.
+- The platform operator console (`/platform`, `src/modules/platform/`, migration 0027) is read-only and has its own authorization: `platform_operators` is written only by the database owner (`scripts/platform-operator.ts`). It must never return a company's customers, amounts, documents or staff, and must never gain actions on a company without a recorded decision (Q-UX-02).
+- CI: the repository is private. Do not start new GitHub Actions runs unless the founder asks (Q-CI-01); end the head commit message with `[skip ci]` and run `npm test`, `npm run typecheck` and `npm run build` locally.
 - Money is integer piasters; tax in basis points. Posted journal entries are never edited, only reversed.
 - No outside call inside a database transaction: two short transactions around it.
 - Tests run against real Postgres (`npm test`, it recreates `lafta_test`). Never skip or disable a test to get green. Add a test with each change, including permission and cross-company cases.

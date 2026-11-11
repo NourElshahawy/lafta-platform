@@ -259,6 +259,7 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 | GET, POST, DELETE | `/api/orgs/:orgId/integrations` WhatsApp and Paymob settings (secrets are never returned) | `integrations.manage` |
 | POST | `/api/orgs/:orgId/integrations/:provider/verify` checks the saved credentials with the service | `integrations.manage` |
 | GET | `/api/orgs/:orgId/plan` the LAFTA plan, usage and limits | `members.manage` |
+| GET | `/api/platform/overview` the LAFTA platform operator's overview: counts and company metadata only | platform operator (not a company permission) |
 | GET, POST | `/api/cron/run` runs the scheduled job (needs `Authorization: Bearer $CRON_SECRET`) | cron |
 
 ### CRM
@@ -330,6 +331,19 @@ Phone OTP and password reset, inviting by email (an added member without a passw
 - Plans: every new company starts a 14-day trial. Plans (starter, growth, pro) all include every system and differ in branches, members and AI-read documents per month; adding one over the limit is refused, and after the trial ends adding them is refused until the plan is renewed. Prices are not set yet. Only LAFTA changes a plan: `npx tsx scripts/set-plan.ts <org-id> <starter|growth|pro|cancel> [months]` as the database owner.
 - Not built yet: card checkout with Paymob (the store takes cash on delivery and transfers), order updates over WhatsApp, email and SMS, and paying for LAFTA inside the app.
 
+## The LAFTA platform operator console
+
+`/platform` (sign in at `/platform/login`) is for whoever runs LAFTA itself. It is not a company dashboard and is read-only.
+
+- Who may open it is a row in `platform_operators`, a table the app role has no right on. Only the database owner adds one: `npx tsx scripts/platform-operator.ts grant <email> ["note"]` (also `revoke`, `list`), with `OWNER_DATABASE_URL`. Sign-up, the app and the API cannot. The account must already exist.
+- It shows platform totals, each company's metadata (name, activity, plan and status, number of branches and members, products switched off, whether its store, site and listing are public, how many actions were logged in 30 days), the state of outside services on this server, queue counts, recorded policy approvals, and its own audit trail.
+- It never shows a company's customers, invoices, amounts, salaries, documents or staff names, and has no actions: no impersonation, no suspending or deleting a company, no plan or payment change. An operator who is not a member of a company is refused by that company's pages and API like anyone else.
+- A company owner gets 404 on the page and 403 on the API. Every view is written to `platform_audit`, which the app can neither edit nor delete.
+
+## Idempotency keys
+
+Send an `Idempotency-Key` header (8 to 100 characters) with `POST /expenses`, `/assets`, `/stock/transfer`, `/payments`, `/vendor-bills/:id/payments`, cashier sales, returns and store orders. The same key again returns the first result; the same key with different content answers `409 idempotency_conflict`. Without a key every request is its own operation. The app's forms always send one.
+
 ## Acceptance demo (try every role by hand)
 
 A separate local database, `lafta_acceptance_demo`, with three companies owned by one person and one sign-in per role. It never touches `lafta`, `lafta_test` or `lafta_demo_shop`, and never drops anything.
@@ -343,7 +357,8 @@ npm run acceptance:passwords   # new passwords for every demo account
 
 - Passwords are random and different per account. They are printed once and written to `.lafta-demo/ACCEPTANCE_ACCOUNTS.md`, which git ignores, with each account's company, role, branches and the pages it can open. Never copy them into the repository.
 - Companies: «محل لفتة للأدوات الكهربائية» (two branches: stock, suppliers, purchases, a cashier shift, an invoiced order, returns waiting for review), «ليالي للتجميل والسبا» (two branches, four months of bookings, invoices, expenses, an online store, a site, a directory listing) and a services company with no branches (CRM only).
-- Roles with a sign-in: owner (all three companies), admin, a manager for each branch, a cashier for each branch, a company accountant, a branch-only accountant, reception, and a customer-follow-up employee. A customer opens their portal with a private link (in the same file). There is no platform-operator sign-in and no separate CRM role: both are not built.
+- The platform operator: `operator@platform.lafta-demo.example.com`, an account with no company, signs in at `/platform/login`.
+- Roles with a sign-in: owner (all three companies), admin, a manager for each branch, a cashier for each branch, a company accountant, a branch-only accountant, reception, and a customer-follow-up employee. A customer opens their portal with a private link (in the same file). There is no separate CRM role (custom roles are deferred).
 - Another port or database: `LAFTA_ACCEPTANCE_PORT=3100`, `LAFTA_ACCEPTANCE_DB=lafta_acceptance_2` (the name must start with `lafta_acceptance_`). If `next dev` is already running in this folder, stop it first or use `npm run build` and `npx next start -p 3100` with `DATABASE_URL` pointing at the demo database.
 
 ## Demo company

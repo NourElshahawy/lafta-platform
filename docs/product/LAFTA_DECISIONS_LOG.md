@@ -1063,3 +1063,36 @@ Company-wide viewers still see all three inside the company total.
 | Cancelling a booking that already has an invoice | Still allowed, nothing is reversed | Q-BOOK-01 |
 
 Evidence: `docs/reports/2026-11-10/LAFTA_PLATFORM_AUDIT_AND_STATUS.md`, `tests/access-holes.test.ts`, `tests/denied-pages.test.tsx`.
+
+---
+
+## Founder direction checkpoint — 2026-11-11
+
+Source: the founder's written direction of 2026-11-11 (decision checkpoint and task). IDs below were checked against this file and the rest of the repository and were not in use. All earlier decisions are unchanged.
+
+### CONFIRMED
+
+| ID | Decision | Rationale | Implementation status |
+|---|---|---|---|
+| D-FIX-P1-001 | Fix the three P1 integrity/security problems: notifications and task assignment must follow effective permissions; a public visitor must not be able to hold a store's stock with fake orders; an expense, an asset purchase and a stock transfer must not be applied twice. | They were recorded as open by the audit of 2026-11-10 and stand between the platform and an internal pilot. | WORKING, `tests/p1-integrity.test.ts` |
+| D-BOOK-GUARD-001 | A booking that already has an invoice is protected from unsafe cancellation. The accounting treatment (void, reversal, refund, tax) is **not** decided and must not be invented. | A cancelled booking with a live invoice leaves the books inconsistent. | WORKING: direct cancel / no-show is refused (service, API, database trigger); nothing is reversed. Q-BOOK-01 stays OPEN |
+| D-PLATFORM-CONSOLE-001 | LAFTA gets a platform-owner/operator console of its own, separate from the company dashboard, with a safe local demo sign-in. | The founder runs the platform and needs to see it as a whole. | WORKING as a first, read-only version (`/platform`), `tests/platform-operator.test.tsx`. What it may do beyond reading stays OPEN (Q-UX-02) |
+| D-COST-001 (restated) | No chargeable service and no real payment of any kind. | Unchanged. | Enforced; see `docs/LAFTA_ZERO_COST_AUDIT.md` |
+
+### DEFERRED by the founder
+
+- G-01 to G-04: the first real customer and market, the first commercial product and the MVP. The founder will enter them later, after reviewing the platform. Demo companies are allowed; no real-user launch.
+- Hosting, custom domain, card payments, WhatsApp, real email, SMS, pricing, collecting money, production.
+
+### PROPOSED operational defaults (built as the careful reading; NOT business approvals)
+
+| Area | What the code does | Stays open |
+|---|---|---|
+| Notifications and tasks | Recipients, readers and assignees are checked against effective access (company, product, branch, individual deny). A notification already sent is hidden while the member lacks the permission it was sent for and shows again if it returns. A task whose assignee lost the right to work there is flagged for reassignment; it is never moved by itself. | Automatic transfer of task ownership; redacting history. |
+| Public store orders | Reservation still happens when the order is placed (unchanged behaviour), but orders nobody confirmed are bounded under one lock per store: 5 per phone, 40 per store, and together at most 50% of an item's stock on hand; plus rate ceilings per store and per public form that do not depend on the visitor's address. The numbers are security defaults. | When stock is reserved, for how long an unconfirmed order may hold it, and the numbers themselves (Q-STORE-02). |
+| Idempotency | One effect per idempotency key for expenses, asset purchases and stock transfers (`operation_keys`, written in the same transaction). Requests without a key are separate operations and are never guessed to be duplicates. | — |
+| Returns | Draft, review and approval work; posting and refunds stay locked in the service and by a database trigger until a recorded founder and accountant approval. No approval is recorded. | The policy itself (Q-ERP-01, Q-ERP-07). |
+| Payroll per branch | A payroll run needs `payroll.manage` company-wide; the branch-manager role has no payroll permission; a branch-limited payroll person sees only their branches' employees. No salary is split between branches. | Allocation, visibility of branch pay, payroll tax (Q-PAY-01). |
+| Store with several branches | One store ships from one warehouse; every stock effect is checked against that warehouse's branch; the warehouse cannot change while orders are open; nothing is taken from another branch. | Automatic branch choice, split fulfilment, inter-branch transfer (Q-STORE-01). |
+| Custom roles | The six system roles plus individual allow/deny exceptions. | A role editor and the role catalogue (Q-ROLE-01), DEFERRED. |
+| Platform operator console | Read-only; counts and company metadata; its own authorization (`platform_operators`, written only by the database owner); every view audited; no impersonation, no company actions, no billing. | Support access to a company's data, destructive actions, billing (Q-UX-02): denied by default. |
