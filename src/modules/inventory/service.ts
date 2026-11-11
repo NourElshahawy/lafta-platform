@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchFilter, branchesFor, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
+import { once } from "@/server/kernel/idempotency";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
@@ -315,20 +316,28 @@ export const transferSchema = z.object({
   fromWarehouseId: z.uuid(),
   toWarehouseId: z.uuid(),
   qty: z.number().positive(),
+  idempotencyKey: z.string().min(8).max(100).optional(),
 });
 
 /** Moves stock between warehouses at its average cost. The books do not change. */
-export async function transferStock(tx: Tx, ctx: Ctx, input: z.input<typeof transferSchema>): Promise<void> {
+export async function transferStock(tx: Tx, ctx: Ctx, input: z.input<typeof transferSchema>): Promise<{ transferId: string }> {
   const d = transferSchema.parse(input);
   if (d.fromWarehouseId === d.toWarehouseId) throw invalid("pick two different warehouses");
   requirePermission(ctx.access, "inventory.manage", await warehouseBranch(tx, d.fromWarehouseId));
   requirePermission(ctx.access, "inventory.manage", await warehouseBranch(tx, d.toWarehouseId));
+  const { idempotencyKey, ...what } = d;
+  // The same key again (a double click, a retry) returns the first transfer instead of moving the stock twice.
+  return once(tx, ctx, "stock_transfer", idempotencyKey, what, () => transferOnce(tx, ctx, what));
+}
+
+async function transferOnce(tx: Tx, ctx: Ctx, d: Omit<z.output<typeof transferSchema>, "idempotencyKey">): Promise<{ transferId: string }> {
   const ref = { kind: "transfer" as const, refType: "transfer", refId: randomUUID() };
   // Lock both rows in a fixed order so two opposite transfers cannot deadlock.
   for (const w of [d.fromWarehouseId, d.toWarehouseId].sort()) await lockLevel(tx, ctx.orgId, d.itemId, w);
   const cost = await stockOut(tx, ctx, d.itemId, d.fromWarehouseId, d.qty, ref);
   await stockIn(tx, ctx, d.itemId, d.toWarehouseId, d.qty, cost, ref);
   await audit(tx, ctx, "stock.transfer", "item", d.itemId, d);
+  return { transferId: ref.refId };
 }
 
 export const countSchema = z.object({

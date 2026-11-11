@@ -45,6 +45,10 @@ export const LIMITS = {
   storeOrderIpAll: { bucket: "store.order.ip.all", max: 30, windowSec: m(10) },
   /** Store orders with one phone number in one store. */
   storeOrderPhone: { bucket: "store.order.phone", max: 5, windowSec: m(10) },
+  /** Store orders to one store from everyone together: a ceiling that a forged or missing address cannot get around. */
+  storeOrderStore: { bucket: "store.order.store", max: 60, windowSec: m(10) },
+  /** Public forms to one company from everyone together (same reason). */
+  formTarget: { bucket: "form.target", max: 40, windowSec: m(10) },
   /** Website contact forms, directory questions and portal requests from one address to one company. */
   formIp: { bucket: "form.ip", max: 5, windowSec: m(10) },
   /** The same, from one address to all companies together. */
@@ -168,6 +172,7 @@ export function limitStoreOrder(headers: Pick<Headers, "get">, slug: string, pho
     { limit: LIMITS.storeOrderIp, key: keyOf(slug, ip) },
     { limit: LIMITS.storeOrderIpAll, key: ip },
     { limit: LIMITS.storeOrderPhone, key: keyOf(slug, digits || null) },
+    { limit: LIMITS.storeOrderStore, key: slug },
   ]);
 }
 
@@ -177,6 +182,7 @@ export function limitPublicForm(headers: Pick<Headers, "get">, target: string): 
   return enforce([
     { limit: LIMITS.formIp, key: keyOf(target, ip) },
     { limit: LIMITS.formIpAll, key: ip },
+    { limit: LIMITS.formTarget, key: target },
   ]);
 }
 

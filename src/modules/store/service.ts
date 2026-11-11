@@ -251,6 +251,23 @@ export const checkoutSchema = z.object({
   idempotencyKey: z.string().min(8).max(100).optional(),
 });
 
+/**
+ * Limits on orders nobody in the company has confirmed yet. A visitor needs no
+ * account, so without them one script with made-up phone numbers could
+ * reserve a store's whole stock. They are checked here, inside the order's
+ * transaction and under one lock per store, so requests at the same moment
+ * cannot pass together. The numbers are security defaults, not product
+ * decisions (when stock is reserved and for how long is open: Q-STORE-02).
+ */
+export const UNCONFIRMED = {
+  /** Orders waiting for confirmation with the same phone number. */
+  perPhone: 5,
+  /** Orders waiting for confirmation in one store. Staff confirm or cancel them to make room. */
+  perStore: 40,
+  /** Share of an item's stock on hand that unconfirmed orders may hold together (rounded up, at least one unit). */
+  stockShare: 0.5,
+} as const;
+
 /** A visitor places an order. Runs inside openPublicStore's organization. */
 export async function placeOrder(tx: Tx, input: z.input<typeof checkoutSchema>): Promise<{ number: string; token: string; total: number }> {
   const d = checkoutSchema.parse(input);
@@ -271,6 +288,25 @@ export async function placeOrder(tx: Tx, input: z.input<typeof checkoutSchema>):
     if (prior.rows[0]) return { number: prior.rows[0].number, token: prior.rows[0].public_token, total: toMinor(prior.rows[0].total) };
   }
 
+  // One order at a time per store from here on, so the limits below see every earlier order.
+  await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1 || ':store_order', 0))", [s.id]);
+  if (d.idempotencyKey) {
+    const again = await tx.query<{ number: string; public_token: string; total: string }>(
+      "SELECT number, public_token, total FROM store_orders WHERE idempotency_key = $1", [d.idempotencyKey],
+    );
+    if (again.rows[0]) return { number: again.rows[0].number, token: again.rows[0].public_token, total: toMinor(again.rows[0].total) };
+  }
+  const waiting = await tx.query<{ store: number; phone: number }>(
+    "SELECT count(*)::int AS store, count(*) FILTER (WHERE phone = $2)::int AS phone FROM store_orders WHERE store_id = $1 AND status = 'placed'",
+    [s.id, d.phone],
+  );
+  if (waiting.rows[0]!.phone >= UNCONFIRMED.perPhone) {
+    throw new AppError(429, "too_many_pending", "this phone number already has orders waiting for confirmation");
+  }
+  if (waiting.rows[0]!.store >= UNCONFIRMED.perStore) {
+    throw new AppError(429, "store_busy", "this store has many orders waiting for confirmation; try again later");
+  }
+
   // Merge repeated items, then price from the catalog.
   const merged = new Map<string, number>();
   for (const l of d.lines) merged.set(l.itemId, Math.min(99, (merged.get(l.itemId) ?? 0) + l.qty));
@@ -286,6 +322,18 @@ export async function placeOrder(tx: Tx, input: z.input<typeof checkoutSchema>):
         throw new AppError(409, "insufficient_stock", `only ${l.available} left of ${l.name}`);
       }
       throw e;
+    }
+    // Unconfirmed orders together hold at most a share of what is on hand; the rest stays free for the
+    // cashier, for confirmed orders and for the next real customer.
+    const held = await tx.query<{ held: string; on_hand: string }>(
+      `SELECT COALESCE((SELECT sum(ol.qty) FROM store_order_lines ol JOIN store_orders o ON o.id = ol.order_id
+                         WHERE ol.item_id = $1 AND o.store_id = $2 AND o.status = 'placed'), 0) AS held,
+              COALESCE((SELECT qty FROM stock_levels WHERE item_id = $1 AND warehouse_id = $3), 0) AS on_hand`,
+      [l.itemId, s.id, s.warehouseId],
+    );
+    const ceiling = Math.max(1, Math.ceil(Number(held.rows[0]!.on_hand) * UNCONFIRMED.stockShare));
+    if (Number(held.rows[0]!.held) + l.qty > ceiling) {
+      throw new AppError(409, "held_for_review", `${l.name}: this quantity cannot be held before the store confirms earlier orders; order less or contact the store`);
     }
   }
 

@@ -105,7 +105,7 @@ export async function recordExpenseAction(f: FormData) {
       branchId: text(f, "branchId"), date: text(f, "date"), supplierName: text(f, "supplierName"), supplierRef: text(f, "supplierRef"),
       accountCode: text(f, "accountCode"), description: text(f, "description"), subtotal: poundsToPiasters(text(f, "subtotal")),
       tax: poundsToPiasters(text(f, "tax") || "0"), paidFrom: text(f, "paidFrom") === "bank" ? "bank" : "cash",
-      overdrawReason: text(f, "overdrawReason") || undefined,
+      overdrawReason: text(f, "overdrawReason") || undefined, idempotencyKey: text(f, "formKey") || undefined,
     }));
   } catch (e) {
     target = `/app/analytics/documents?error=${encodeURIComponent(errorMessage(e))}`;

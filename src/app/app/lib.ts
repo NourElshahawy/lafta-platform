@@ -128,6 +128,7 @@ export function errorMessage(e: unknown): string {
       case "still_active": return "اخفي الفرع عن العملاء الأول قبل ما تشيل الربط.";
       case "branch_not_active": return "اعرض فرع الشحن للعملاء في المتجر الأول (الإعدادات ← الفروع في المنتجات).";
       case "store_unavailable": return "المتجر مش بياخد طلبات دلوقتي.";
+      case "booking_invoiced": return "الحجز ده عليه فاتورة صادرة، فمينفعش يتلغي أو يتسجّل «ماجاش» مباشرةً. تسوية الفاتورة (إلغاء أو رد فلوس) محتاجة مراجعة المحاسب، وسياستها لسه ماتعتمدتش.";
       case "self_change": return "محدش يقدر يغيّر صلاحياته بنفسه.";
       case "last_admin": return "لازم يفضل في الشركة شخص واحد على الأقل بيدير الصلاحيات.";
       case "too_many_uploads": return "اترفع ملفات كتير النهارده. جرّب بكرة.";

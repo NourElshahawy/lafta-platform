@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { withOrg } from "@/server/kernel/db";
 import { localDate } from "@/server/kernel/time";
 import { listAssets } from "@/modules/assets/service";
@@ -43,6 +44,7 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
       <p className="muted small">الإهلاك قسط ثابت كل شهر. لو شغّلته مرتين لنفس الشهر مش هيتكرر، ومش هيتقيّد في فترة مقفولة.</p>
 
       <form action={addAssetAction} className="card inline-form">
+        <input type="hidden" name="formKey" value={randomUUID()} />
         <label>الأصل<input name="name" required /></label>
         <label>الفرع<select name="branchId">{d.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
         <label>التكلفة بالجنيه<input name="cost" type="number" min={1} step="0.01" required /></label>
