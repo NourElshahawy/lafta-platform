@@ -5,16 +5,17 @@ Status: a first version built on 2026-11-11 after the founder's direction (D-SIT
 ## Two projects, one road
 
 ```
-LAFTA Studio site (laftastudio, Next.js, static)          LAFTA platform (this repository)
-  /            «شوف لفتة وهي شغّالة»  ─┐
-  /product, /product/<example>         ├─ link ─►  /signup?activity=retail|salon|…   (public)
-  /en, /en/product/…                  ─┘  link ─►  /login                              (public)
-                                                    /invite/<token>     (an invited employee; not linked from the site)
-                                                    /app                (the company dashboard, by permission)
-                                                    /platform/login     (LAFTA's operator; never linked from the site, no sign-up)
+LAFTA site (laftastudio, Next.js, static, Arabic + /en)        LAFTA platform (this repository)
+  /                    «شوف لفتة وهي شغّالة»  ─┐
+  /features/<system>   «شغّال النهارده»        ├─ link ─►  /signup?activity=retail|salon|…   (public)
+  /industries/<kind>   a four-step example     │
+  /start               after sign-up          ─┘  link ─►  /login                              (public)
+                                                           /invite/<token>   (an invited employee; not linked from the site)
+                                                           /app              (the company dashboard, by permission)
+                                                           /platform/login   (LAFTA's operator; never linked from the site, no sign-up)
 ```
 
-- The site only **links**. It makes no request to the platform, holds no session and stores no account data. The platform's address comes from the site's `NEXT_PUBLIC_PLATFORM_URL`; there is no default, so no `localhost` or invented production address ships.
+- The site only **links**. It makes no request to the platform, holds no session and stores no account data. The platform's address comes from the site's `NEXT_PUBLIC_PLATFORM_URL`; there is no default, so no `localhost` or invented production address ships. Without it the site keeps its existing early-access button (WhatsApp), which is what the deployed site shows today.
 - The platform does not depend on the site. `LAFTA_SITE_URL` (optional) only adds a "back to the site" link on sign-up and sign-in; it is validated as a plain http(s) address and never fetched (`src/app/site-url.ts`).
 - The two repositories stay separate: no code is copied between them. The site's screenshots are static files made from the local acceptance demo (`laftastudio/site/tools/showcase`).
 
