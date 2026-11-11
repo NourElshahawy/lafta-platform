@@ -1,46 +1,14 @@
-"use client";
+// Sign up: the account and its first company in one step. A link from the
+// LAFTA site may name the visitor's activity (?activity=retail); it only
+// preselects the list, the person still chooses.
+import { ACTIVITIES, type Activity } from "@/modules/orgs/activities";
+import { SignupForm } from "./signup-form";
+import { siteUrl } from "../site-url";
 
-import Link from "next/link";
-import { AuthForm } from "../auth-form";
-import { ACTIVITIES } from "@/modules/orgs/activities";
+export const metadata = { title: "حساب جديد · لفتة" };
 
-export default function SignupPage() {
-  return (
-    <main>
-      <h1>حساب جديد</h1>
-      <p className="muted">هنعمل حسابك وشركتك في خطوة واحدة. الفروع اختيارية: لو شغلك أونلاين بس سيب اسم الفرع فاضي، وتقدر تضيف فروع بعدين.</p>
-      <AuthForm
-        endpoint="/api/auth/signup"
-        submitLabel="ابدأ"
-        toBody={(f) => ({
-          name: f.get("name"),
-          email: f.get("email"),
-          password: f.get("password"),
-          organization: {
-            name: f.get("orgName"), businessType: f.get("businessType"),
-            secondaryActivities: f.getAll("secondary"), branchName: f.get("branchName") || null,
-          },
-        })}
-      >
-        <label>اسمك<input name="name" required autoComplete="name" /></label>
-        <label>الإيميل<input name="email" type="email" required autoComplete="email" dir="ltr" /></label>
-        <label>كلمة السر (8 حروف على الأقل)<input name="password" type="password" minLength={8} required autoComplete="new-password" dir="ltr" /></label>
-        <label>اسم النشاط<input name="orgName" required minLength={2} /></label>
-        <label>
-          نوع النشاط
-          <select name="businessType" defaultValue="clinic">
-            {Object.entries(ACTIVITIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </label>
-        <fieldset>
-          <legend>أنشطة تانية بتعملها (اختياري)</legend>
-          {Object.entries(ACTIVITIES).filter(([k]) => k !== "other").map(([k, v]) => (
-            <label key={k} className="check"><input type="checkbox" name="secondary" value={k} /> {v}</label>
-          ))}
-        </fieldset>
-        <label>اسم أول فرع (اختياري)<input name="branchName" maxLength={120} placeholder="مثال: فرع مدينة نصر" /></label>
-      </AuthForm>
-      <p>عندك حساب؟ <Link href="/login">سجّل دخول</Link></p>
-    </main>
-  );
+export default async function SignupPage({ searchParams }: { searchParams: Promise<{ activity?: string | string[] }> }) {
+  const asked = (await searchParams).activity;
+  const activity = typeof asked === "string" && Object.hasOwn(ACTIVITIES, asked) ? (asked as Activity) : null;
+  return <SignupForm activity={activity} siteUrl={siteUrl()} />;
 }

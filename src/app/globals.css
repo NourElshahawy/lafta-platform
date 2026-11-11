@@ -417,3 +417,26 @@ a.button.big { font-size: 18px; padding: 14px 28px; }
   .app { display: block; }
   main.page { padding: 0 !important; }
 }
+
+/* The first-run guide on the company dashboard (prototype; open question Q-ONB-01). */
+.guide { margin-top: 20px; border-color: var(--ink); display: grid; gap: 16px; }
+.guide-head h2 { margin: 0 0 4px; }
+.guide-head p { margin: 0; }
+.guide-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); counter-reset: guide; }
+.guide-steps li { counter-increment: guide; display: grid; gap: 8px; align-content: start; justify-items: start; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.guide-steps h3 { margin: 0; font-size: 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.guide-steps h3::before { content: counter(guide, arabic-indic) "."; color: var(--ink-soft); }
+.guide-steps p { margin: 0; color: var(--ink-soft); }
+.guide-steps li.done { border-style: dashed; }
+.guide-close { margin: 0; }
+.guide-close button { font-size: 14px; padding: 6px 12px; }
+
+/* Sign up and sign in: the activity choices and the way back to the site. */
+fieldset.choices { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px 12px; }
+fieldset.choices legend { font-size: 14px; padding: 0 4px; }
+label.check { display: flex; align-items: center; gap: 8px; }
+label.check input { width: 18px; height: 18px; flex: none; margin: 0; padding: 0; }
+.fit-hint { margin: 0; font-size: 14px; padding: 10px 12px; border-radius: 8px; background: var(--paper); border: 1px dashed var(--line); }
+.fit-hint strong { font-weight: 600; }
+.auth-notes { display: grid; gap: 6px; margin-top: 16px; }
+.auth-notes p { margin: 0; }

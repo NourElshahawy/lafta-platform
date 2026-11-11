@@ -1096,3 +1096,29 @@ Source: the founder's written direction of 2026-11-11 (decision checkpoint and t
 | Store with several branches | One store ships from one warehouse; every stock effect is checked against that warehouse's branch; the warehouse cannot change while orders are open; nothing is taken from another branch. | Automatic branch choice, split fulfilment, inter-branch transfer (Q-STORE-01). |
 | Custom roles | The six system roles plus individual allow/deny exceptions. | A role editor and the role catalogue (Q-ROLE-01), DEFERRED. |
 | Platform operator console | Read-only; counts and company metadata; its own authorization (`platform_operators`, written only by the database owner); every view audited; no impersonation, no company actions, no billing. | Support access to a company's data, destructive actions, billing (Q-UX-02): denied by default. |
+
+## Founder direction checkpoint — 2026-11-11 (site entry, showcase, first run)
+
+Source: the founder's written task and decision checkpoint of 2026-11-11 for LAFTA Studio and onboarding (`LAFTA_STUDIO_HANDOFF/DECISION_CHECKPOINT.md`). IDs below were checked against this file and the rest of the repository and were not in use. All earlier decisions are unchanged. Nothing proposed here was turned into a confirmed decision.
+
+### CONFIRMED (experience requirements)
+
+| ID | Decision | Rationale | Implementation status |
+|---|---|---|---|
+| D-SITE-ENTRY-001 | The customer's way in is the existing LAFTA Studio website, which leads to the platform's own sign-up, a business-first first run, and the company dashboard the person is allowed to see. No second marketing page is built inside the platform. | One door for visitors; the platform keeps its one sign-up. | WORKING locally: the site links to `/signup?activity=…` and `/login` through `NEXT_PUBLIC_PLATFORM_URL` (laftastudio PR). The platform accepts the activity as a preselection only (`src/app/signup/page.tsx`). No public address exists (hosting DEFERRED) |
+| D-SITE-SHOWCASE-001 | The site must show real, cleaned screenshots of the demo dashboard, concrete step-by-step examples for different kinds of company, and plain, non-technical guidance, so a visitor understands the product before signing up. No invented screens, competitors' screens, real companies' numbers, made-up testimonials or unproven results. | A visitor should understand by looking. | WORKING in the site PR: 34 screenshots from `lafta_acceptance_demo` (made-up data, emails masked), three journeys of four steps, each labelled as from a demo with its date |
+| D-SITE-MOTION-001 | Motion on the site is light, accessible and there to explain, and keeps LAFTA's own identity (paper, ink, the dot, the pen). No parallax, autoplay, endless loops or scroll-jacking; reduced motion is respected. | Motion should help reading, not compete with it. | WORKING in the site PR: only the site's existing kinds of motion (paper, pen); nothing with `prefers-reduced-motion` |
+| D-COST-001 (restated) | No paid service, payment, hosting, domain or trial for this work. "Subscribe" means creating an account in a non-commercial local trial. | Unchanged. | Enforced: no new dependency, host or outside call in either repository; `tests/zero-cost-default.test.ts` passes |
+
+### PROPOSED (built as a careful first version; NOT approved designs)
+
+| Area | What was built | Stays open |
+|---|---|---|
+| First-run guide | The company's owner (`org.manage`) sees up to three optional steps on the dashboard: choose the systems, add the first item or service (by the company's activity), add the first employee (or a branch when there is none). Each step is a link to a screen that already existed. It can be closed for good (a cookie per company, in that browser) and leaves by itself when the first item/service and a second member exist. It adds no permission, switches no product, and is never shown to invited members (`src/modules/dashboard/onboarding.ts`, `tests/onboarding.test.tsx`). | The steps, their wording and where "closed" is remembered (Q-ONB-01) |
+| Sign-up | The main activity must be chosen (no default), a `?activity=` link preselects it, and a line under it names the systems that will come first on the dashboard for that activity, saying all systems stay available and the person chooses. Sign-in and sign-up say how an invited employee gets in, and link back to the site when `LAFTA_SITE_URL` is set. | Which activity fits which system (Q-UX-07, unchanged) |
+| Systems page | A "مناسب لنشاطك" mark beside the systems that fit the company's activities. A hint only: nothing is switched. | Q-UX-01, Q-UX-07 (unchanged) |
+| The site's showcase | A section after the hero on the Arabic front page, `/product` pages, three journeys, and English twins under `/en`. | Final visual design, copy and placement (Q-SITE-01, Q-SITE-02, Q-SITE-03) |
+
+### DEFERRED by the founder (unchanged)
+
+G-01 to G-04, pricing and plans, card payments, WhatsApp, SMS, real email, hosting, domain, trials, production.

@@ -163,3 +163,17 @@ Decision status and implementation status are separate columns. IDs were checked
 | invoiced-booking-cancel-guard | An invoiced booking is not cancelled directly | CONFIRMED (D-BOOK-GUARD-001); settlement policy OPEN (Q-BOOK-01) | WORKING as a refusal; settlement NOT IMPLEMENTED | Service, API and database trigger; nothing is reversed |
 | multi-branch-store-fulfillment-scope | Every stock effect of the online store belongs to one authorized branch | PROPOSED (careful default); allocation and split orders OPEN (Q-STORE-01) | PARTIAL: one store, one shipping warehouse; guarded | No automatic cross-branch sourcing exists |
 | payroll-branch-privacy | Pay is visible only to explicit payroll authority | PROPOSED (careful default); allocation OPEN (Q-PAY-01) | WORKING for company-wide runs; per-branch payroll NOT IMPLEMENTED | Branch managers have no payroll permission |
+
+## Added after the site and first-run work of 2026-11-11
+
+Decision status and implementation status are separate columns. IDs were checked against this file and were not in use.
+
+| Feature ID | Capability | Decision status | Implementation status | Notes |
+|---|---|---|---|---|
+| site-platform-entry | The LAFTA Studio site leads to the platform's sign-up and sign-in | CONFIRMED (D-SITE-ENTRY-001); public address DEFERRED (Q-SITE-04) | WORKING locally (laftastudio PR, `NEXT_PUBLIC_PLATFORM_URL`) | Links only; the site never calls the platform. `/platform/login` is not linked from the site |
+| site-product-showcase | Real demo screenshots with numbered points, by kind of business | CONFIRMED as a requirement (D-SITE-SHOWCASE-001); the design PROPOSED (Q-SITE-01) | WORKING in the site PR | 34 screenshots, each labelled "from a demo" with its date and source |
+| site-task-journeys | Step-by-step examples: shop, salon, company owner | CONFIRMED as a requirement (D-SITE-SHOWCASE-001); the copy PROPOSED | WORKING in the site PR | Every step was really done in the demo; card payment, WhatsApp and tax invoices are stated as not available |
+| site-english-pages | The platform pages in English | PROPOSED (Q-SITE-03) | PARTIAL: `/en`, `/en/product`, `/en/product/<slug>`; studio pages and the product's screens are Arabic only | — |
+| signup-activity-preselect | A link can preselect the main activity on sign-up; the page names the systems that come first | PROPOSED (follows D-ORG-002, D-UX-ADAPT-001) | WORKING (`/signup?activity=retail`) | A preselection and a hint only; unknown values are ignored |
+| first-run-guide | Three optional first steps for a new company's owner | PROPOSED (Q-ONB-01) | WORKING (`src/modules/dashboard/onboarding.ts`, `tests/onboarding.test.tsx`) | Links only; no new permission; never shown to invited members |
+| employee-first-run | A welcome or guide for an invited employee | NOT DECIDED (Q-ONB-01) | NOT IMPLEMENTED | An invited employee lands on the dashboard their role already gives |

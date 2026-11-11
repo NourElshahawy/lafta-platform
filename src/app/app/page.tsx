@@ -5,6 +5,7 @@
 // (src/modules/dashboard/adaptive.ts). The order and look are a prototype
 // (open questions Q-UX-03, Q-UX-05).
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { after } from "next/server";
 import { runOrgJobs } from "@/modules/notifications/outbox";
 import { withOrg } from "@/server/kernel/db";
@@ -12,6 +13,7 @@ import { logError } from "@/server/kernel/errors";
 import { todaySummary } from "@/modules/dashboard/service";
 import { attentionItems, branchComparison } from "@/modules/dashboard/overview";
 import { planDashboard } from "@/modules/dashboard/adaptive";
+import { onboardingCookie, planOnboarding } from "@/modules/dashboard/onboarding";
 import { crmSummary } from "@/modules/crm/service";
 import { inventoryValue, reorderAlerts } from "@/modules/inventory/service";
 import { opsSummary } from "@/modules/operations/service";
@@ -20,12 +22,13 @@ import { siteSummary } from "@/modules/website/service";
 import { marketSummary } from "@/modules/marketplace/service";
 import { analyticsReport } from "@/modules/analytics/service";
 import { listRegisters, recentSales } from "@/modules/pos/service";
-import { getActivities } from "@/modules/orgs/service";
+import { getActivities, listMembers } from "@/modules/orgs/service";
 import { systemByKey } from "@/modules/products/registry";
 import { clock, count, money, requireSession } from "./lib";
 import { can } from "@/server/kernel/access";
 import { Flash } from "./flash";
 import { chosenBranch, navSystems, quickActions, visibleBranches } from "./shell/context";
+import { dismissOnboarding } from "./actions";
 
 const STATUS_AR = { ready: "مفعّل", needs_setup: "محتاج إعداد", off: "غير مفعّل" } as const;
 const STATUS_CLASS = { ready: "posted", needs_setup: "approved", off: "disabled" } as const;
@@ -34,6 +37,7 @@ const METHOD_AR: Record<string, string> = { cash: "كاش", card: "كارت" };
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const flash = await searchParams;
   const { user, org } = await requireSession();
+  const guideClosed = (await cookies()).get(onboardingCookie(org.id))?.value === "off";
   const data = await withOrg(user.id, org.id, async (tx, ctx) => {
     const has = (p: Parameters<typeof ctx.access.grants.has>[0]) => ctx.access.grants.has(p);
     const vb = await visibleBranches(tx, ctx.access);
@@ -58,8 +62,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     if (store) setup.store = store.hasStore;
     if (site) setup.website = site.hasSite;
     const stock = has("inventory.view") ? { value: await inventoryValue(tx, ctx), low: (await reorderAlerts(tx, ctx)).length } : null;
+    const activities = await getActivities(tx);
     const plan = planDashboard({
-      activities: await getActivities(tx),
+      activities,
       systems: systems.map((s) => ({ key: s.system.key, state: s.state })),
       grants: { has },
       setup,
@@ -70,8 +75,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     });
     // A cashier's till: their registers and latest receipts, as on the cashier page (no amounts here).
     const till = plan.focus === "till" ? { registers: await listRegisters(tx, ctx), sales: (await recentSales(tx, ctx, 5)) } : null;
+    // The first-run guide (owner only, optional): steps from facts already readable here, never new access.
+    const guide = planOnboarding({
+      activities, systems: systems.map((s) => ({ key: s.system.key, state: s.state })), grants: { has },
+      owner: has("org.manage"), dismissed: guideClosed,
+      facts: {
+        hasItems: setup.erp, bookingReady: setup.booking, branches: vb.branches.length,
+        members: has("org.manage") && has("members.manage") && !guideClosed ? (await listMembers(tx, ctx)).length : undefined,
+      },
+    });
     return {
-      tz, branch, summary, plan, systems, stock, store, site, till,
+      tz, branch, summary, plan, systems, stock, store, site, till, guide,
       alerts: await attentionItems(tx, ctx),
       branches: summary ? await branchComparison(tx, ctx) : null,
       crm: has("crm.view") ? await crmSummary(tx, ctx) : null,
@@ -84,7 +98,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // Background work (reminders to customers) also runs when someone opens the
   // dashboard, after the page is sent, in case the scheduled job is not set up.
   after(() => runOrgJobs(org.id, fetch, { onlyIfDue: true }).catch((e) => logError("background jobs failed", e)));
-  const { summary, plan, alerts, branches, crm, stock, ops, store, site, market, month, till } = data;
+  const { summary, plan, alerts, branches, crm, stock, ops, store, site, market, month, till, guide } = data;
 
   // Words instead of a lone Arabic zero (٠), which reads like a dot and says nothing.
   const n = (x: number, one: string, none: string) => (x > 0 ? `${count(x)} ${one}` : none);
@@ -113,6 +127,27 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           {summary ? <>النهاردة، {scopeName}. آخر تحديث {clock(summary.asOf, summary.timezone)}.</> : data.branch ? <>شغلك النهاردة في {data.branch.name}.</> : "شغلك النهاردة."}
         </p>
       </header>
+
+      {guide && (
+        <section aria-labelledby="guide" className="guide card">
+          <div className="guide-head">
+            <h2 id="guide">أول 3 خطوات في لفتة</h2>
+            <p className="muted small">اختيارية، وتقدر تعملها بأي ترتيب. {guide.doneCount > 0 ? `خلصت ${count(guide.doneCount)} من ${count(guide.steps.length)}.` : ""}</p>
+          </div>
+          <ol className="guide-steps">
+            {guide.steps.map((s) => (
+              <li key={s.key} className={s.done ? "done" : ""}>
+                <h3>{s.titleAr}{s.done && <span className="state posted">تم</span>}</h3>
+                <p className="small">{s.textAr}</p>
+                <Link className={`button${s.done ? " secondary" : ""}`} href={s.href}>{s.done ? "افتحها" : s.buttonAr}</Link>
+              </li>
+            ))}
+          </ol>
+          <form action={dismissOnboarding} className="guide-close">
+            <button type="submit" className="secondary">مش محتاج الخطوات دي، اقفلها</button>
+          </form>
+        </section>
+      )}
 
       {till && (
         <section aria-labelledby="till" className="till card">
@@ -193,7 +228,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </section>
       )}
 
-      {plan.nextStep && (
+      {plan.nextStep && !guide && (
         <div className="card next-step">
           <p><strong>{plan.nextStep.textAr}</strong></p>
           <Link className="button" href={plan.nextStep.href}>{plan.nextStep.buttonAr}</Link>

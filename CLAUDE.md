@@ -4,7 +4,7 @@
 
 ## Where the decisions live
 
-- `docs/product/LAFTA_DECISIONS_LOG_FULL_V1.md` and `LAFTA_DECISIONS_LOG.md`: every confirmed decision (D-ORG-001 to D-ORG-053, D-COST-001, D-COST-002, D-COST-003, D-UX-ADAPT-001, D-REPORT-SCOPE-001, and the founder direction of 2026-11-11: D-FIX-P1-001, D-BOOK-GUARD-001, D-PLATFORM-CONSOLE-001). D-ORG-054 is still OPEN. G-01 to G-04 and every paid service are DEFERRED by the founder.
+- `docs/product/LAFTA_DECISIONS_LOG_FULL_V1.md` and `LAFTA_DECISIONS_LOG.md`: every confirmed decision (D-ORG-001 to D-ORG-053, D-COST-001, D-COST-002, D-COST-003, D-UX-ADAPT-001, D-REPORT-SCOPE-001, and the founder direction of 2026-11-11: D-FIX-P1-001, D-BOOK-GUARD-001, D-PLATFORM-CONSOLE-001; and D-SITE-ENTRY-001, D-SITE-SHOWCASE-001, D-SITE-MOTION-001). D-ORG-054 is still OPEN. G-01 to G-04 and every paid service are DEFERRED by the founder.
 - `docs/product/LAFTA_OPEN_QUESTIONS.md`: what is not decided. Do not turn an open question into code as if it were decided; keep it configurable and say so.
 - `docs/product/LAFTA_ZERO_ADDITIONAL_COST_POLICY.md` and `docs/architecture/LAFTA_ARCHITECTURE_COST_GUARDRAILS.md`: the cost rule in detail.
 - `docs/product/LAFTA_PROJECT_CONTEXT*.md` and `LAFTA_FEATURE_REGISTRY_PROPOSED.md`: context; proposed items there are not approved.
@@ -25,6 +25,7 @@
 - The acceptance demo (`npm run acceptance:setup | start | check | passwords`) uses only `lafta_acceptance_demo`. Its passwords live in the git-ignored `.lafta-demo/`; never commit them. Current state and next steps: `docs/LAFTA_CURRENT_HANDOFF.md`.
 - Who receives or reads something (a notification, a task) is decided from effective access (`accessForMembership`), never from the role tables alone.
 - An operation that moves money or stock takes an idempotency key (`once()` in `src/server/kernel/idempotency.ts`, or the document's own key) and its form sends a hidden `formKey`. Requests without a key are never guessed to be duplicates.
+- The first-run guide and the sign-up hints (`src/modules/dashboard/onboarding.ts`, `docs/architecture/LAFTA_ARCHITECTURE_SITE_ENTRY_ONBOARDING.md`) are links and soft order only: they never add a permission, never switch a product, and are shown to the company's owner only. Their design is PROPOSED (Q-ONB-01). The LAFTA Studio site (separate repository) only links to `/signup` and `/login`; it must never link to `/platform/login`, and the platform must not call the site.
 - The platform operator console (`/platform`, `src/modules/platform/`, migration 0027) is read-only and has its own authorization: `platform_operators` is written only by the database owner (`scripts/platform-operator.ts`). It must never return a company's customers, amounts, documents or staff, and must never gain actions on a company without a recorded decision (Q-UX-02).
 - CI: the repository is private. Do not start new GitHub Actions runs unless the founder asks (Q-CI-01); end the head commit message with `[skip ci]` and run `npm test`, `npm run typecheck` and `npm run build` locally.
 - Money is integer piasters; tax in basis points. Posted journal entries are never edited, only reversed.

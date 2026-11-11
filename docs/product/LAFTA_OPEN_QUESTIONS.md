@@ -130,3 +130,16 @@ Status changes (nothing removed): **Q-UX-02** is PARTLY CLOSED: a read-only plat
 | Q-PLAT-01 | OPEN | Who may be a platform operator in production, how are they named and reviewed, and is a second factor required? | Named only by the database owner with `scripts/platform-operator.ts`; ordinary password sign-in; revoking ends their sessions. |
 | Q-CI-01 | OPEN | The repository is private, so GitHub Actions minutes count against the account's plan. Is CI on every pull request acceptable, or should it run only on request? | PRs #35 to #37 were pushed with `[skip ci]`; tests were run locally. The workflow file is unchanged. |
 | Q-IDEM-01 | OPEN | Should the API require an idempotency key for money and stock operations (refusing requests without one)? | Optional. The app's own forms always send one; a client that sends none can still repeat itself. |
+
+## Questions after the site and first-run work of 2026-11-11
+
+Nothing above was removed or closed by this work.
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-ONB-01 | OPEN | The first-run guide: are these the right three steps and words, should invited employees get a short welcome of their own, and should "closed" be remembered on the account instead of in the browser? | Owner only; three optional links; closing is remembered by a cookie per company in that browser; it leaves by itself when the first item/service and a second member exist. No employee welcome. |
+| Q-SITE-01 | OPEN | Final visual design of the platform showcase on the site: the section's place on the front page, the look of the numbered points, the motion, the copy. | A first proposal in the site PR, awaiting the founder's review. Not merged. |
+| Q-SITE-02 | OPEN | The Studio site today sells website building (works, process, two places, WhatsApp booking) in a Gulf voice; the platform speaks Egyptian Arabic and targets Egyptian businesses. Is the front page a studio page with the platform as a section (what was built), or should the platform lead? Which voice does the platform's copy on the site use? | The studio's hero and scenes were left exactly as they were; the platform showcase was added after the hero in the platform's own (Egyptian) voice. |
+| Q-SITE-03 | OPEN | English: only the platform pages exist in English (`/en`). Should the studio's own pages be translated, and should the platform's screens get an English interface? | Studio pages are Arabic only; English pages show the Arabic screens and say so. |
+| Q-SITE-04 | DEFERRED (needs hosting, D-COST-001) | The public address of the platform that the site's buttons point to. | No default. Without `NEXT_PUBLIC_PLATFORM_URL` the site shows no sign-up link and says sign-up is not open. |
+| Q-CI-02 | OPEN | Merging the stacked PRs #31 to #37: squash in order conflicts from #34 on (each branch repeats the earlier commits), and no GitHub tool or token was available to the agent. Merge commits in order, or one squash of #37, both give exactly the tested tree. Which does the founder want, and may the CI run that a push to `main` starts be spent? | Nothing merged. `main` is still `a4d253c`. The combined tree (`48eb43e`) was tested locally. |
