@@ -36,7 +36,7 @@ export interface OnboardingInput {
   /** The person closed the guide for this company. */
   dismissed: boolean;
   /** Facts read under row-level security; a missing fact means "unknown" and the step is left out. */
-  facts: { hasItems?: boolean; bookingReady?: boolean; members?: number; branches?: number };
+  facts: { hasItems?: boolean; bookingReady?: boolean; members?: number; branches?: number; systemsChosen?: boolean };
 }
 
 export interface OnboardingPlan { steps: OnboardingStep[]; doneCount: number }
@@ -65,8 +65,8 @@ export function planOnboarding(input: OnboardingInput): OnboardingPlan | null {
   if (g.has("org.manage")) {
     steps.push({
       key: "systems", titleAr: "اختار الأنظمة اللي هتشتغل بيها",
-      textAr: "كل أنظمة لفتة مفتوحة لشركتك، واللي يناسب نشاطك ظاهر الأول. اقفل اللي مش محتاجه دلوقتي، وبياناته بتفضل محفوظة.",
-      buttonAr: "راجع الأنظمة", href: "/app/settings/systems", done: null,
+      textAr: "شوف كل أنظمة لفتة وحالة كل واحد، واختار اللي هتشتغل بيه دلوقتي. اللي تقفله بياناته بتفضل محفوظة، وترجّعه وقت ما تحب.",
+      buttonAr: "راجع الأنظمة", href: "/app/settings/systems", done: input.facts.systemsChosen ?? null,
     });
   }
 
@@ -91,7 +91,9 @@ export function planOnboarding(input: OnboardingInput): OnboardingPlan | null {
 
   if (steps.length === 0) return null;
   // Nothing left that the data can show as missing: the company is past its first day.
-  const detectable = steps.filter((s) => s.done !== null);
+  // Choosing systems does not keep the guide open: a company that existed before the catalog
+  // has no recorded choice, and must not start seeing the guide because of it.
+  const detectable = steps.filter((s) => s.done !== null && s.key !== "systems");
   if (detectable.length > 0 && detectable.every((s) => s.done)) return null;
   return { steps, doneCount: steps.filter((s) => s.done).length };
 }

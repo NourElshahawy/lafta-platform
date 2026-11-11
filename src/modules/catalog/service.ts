@@ -69,8 +69,15 @@ export const customerSchema = z.object({
   email: z.email().nullable().default(null),
 });
 
+/**
+ * Who may record a customer (a name and, if given, a phone): the people who deal with one
+ * at the counter. A customer is a company record shared by every product; recording one
+ * creates no CRM lead and needs neither the CRM nor the booking product (D-POS-NOCRM-001).
+ */
+export const CUSTOMER_WRITERS: readonly Permission[] = ["booking.manage", "crm.manage", "pos.sell", "sales.manage"];
+
 export async function createCustomer(tx: Tx, ctx: Ctx, input: z.input<typeof customerSchema>): Promise<string> {
-  requireInAnyBranch(ctx.access, "booking.manage");
+  requireAnyOf(ctx.access, CUSTOMER_WRITERS);
   const d = customerSchema.parse(input);
   const r = await tx.query<{ id: string }>(
     "INSERT INTO customers (org_id, name, phone, email) VALUES ($1, $2, $3, $4) RETURNING id",

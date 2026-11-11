@@ -2,12 +2,14 @@
 
 // Form actions for the company settings screens (integrations).
 import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { withNewOrg, withOrg } from "@/server/kernel/db";
 import { inviteMember, resendInvitation, revokeInvitation } from "@/modules/identity/accounts";
 import { createBranch, createOrganization, newOrgId, setActivities, setMemberStatus, type Activity } from "@/modules/orgs/service";
 import { addException, removeException } from "@/modules/orgs/exceptions";
 import { setProductEnabled } from "@/modules/products/activation";
+import { saveSystemsSelection } from "@/modules/products/catalog";
 import { activateBranch, assignBranch, deactivateBranch, isBranchProduct, unassignBranch } from "@/modules/products/branches";
 import { invalid } from "@/server/kernel/errors";
 import { removeIntegration, saveWhatsApp, savePaymob, verifyIntegration, type Provider } from "@/modules/integrations/service";
@@ -187,6 +189,23 @@ export async function productBranchAction(f: FormData) {
 }
 
 /** Switches one product on or off for the company (org.manage; data is kept). */
+/** The owner's choice of systems, saved in one go (D-SYSTEMS-CATALOG-001). */
+export async function saveSystemsAction(f: FormData) {
+  const { user, org } = await requireSession();
+  const welcome = text(f, "welcome") === "1";
+  let target: string;
+  try {
+    const r = await withOrg(user.id, org.id, (tx, ctx) => saveSystemsSelection(tx, ctx, { products: f.getAll("product").map(String) as never }));
+    const msg = `اتحفظ اختيارك: ${r.on} نظام مفعّل. تقدر تغيّره في أي وقت من الإعدادات.`;
+    // The side menu lists the company's systems: draw it again now, not on the next full load.
+    revalidatePath("/app", "layout");
+    target = `${welcome ? "/app" : "/app/settings/systems"}?ok=${encodeURIComponent(msg)}`;
+  } catch (e) {
+    target = `/app/settings/systems?${welcome ? "welcome=1&" : ""}error=${encodeURIComponent(errorMessage(e))}`;
+  }
+  redirect(target);
+}
+
 export async function productSwitchAction(f: FormData) {
   const { user, org } = await requireSession();
   const enabled = text(f, "enabled") === "1";
@@ -194,6 +213,7 @@ export async function productSwitchAction(f: FormData) {
   let target = go("ok", enabled ? "المنتج اتفعّل." : "المنتج اتقفل. بياناته محفوظة.");
   try {
     await withOrg(user.id, org.id, (tx, ctx) => setProductEnabled(tx, ctx, { product: text(f, "product") as never, enabled }));
+    revalidatePath("/app", "layout");
   } catch (e) {
     target = go("error", errorMessage(e));
   }

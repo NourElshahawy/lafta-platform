@@ -86,17 +86,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {open.map(({ system: s, entry }) => (
             <NavLink key={s.key} href={entry} match={s.href} className="rail-link">{s.nameAr}</NavLink>
           ))}
-          {d.manageOrg && off.length > 0 && (
-            <details className="rail-off">
-              <summary className="rail-group">غير مفعّلة للشركة ({count(off.length)})</summary>
-              {off.map(({ system: s }) => (
-                <NavLink key={s.key} href={s.href} match={s.href} className="rail-link muted-link">{s.nameAr}</NavLink>
-              ))}
-            </details>
-          )}
-
           <p className="rail-group">الإعدادات</p>
-          <NavLink href="/app/settings" match="/app/settings" className="rail-link">الشركة والفريق</NavLink>
+          {d.manageOrg && (
+            <NavLink href="/app/settings/systems" className="rail-link">
+              استكشف الأنظمة{off.length > 0 && <span className="count" aria-label={`${off.length} مش مفعّلة`}>{count(off.length)}</span>}
+            </NavLink>
+          )}
+          <NavLink href="/app/settings" match="/app/settings" except={d.manageOrg ? "/app/settings/systems" : undefined} className="rail-link">الشركة والفريق</NavLink>
         </nav>
 
         <div className="rail-foot">

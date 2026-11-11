@@ -14,6 +14,7 @@ import { todaySummary } from "@/modules/dashboard/service";
 import { attentionItems, branchComparison } from "@/modules/dashboard/overview";
 import { planDashboard } from "@/modules/dashboard/adaptive";
 import { onboardingCookie, planOnboarding } from "@/modules/dashboard/onboarding";
+import { systemsChosen } from "@/modules/products/catalog";
 import { crmSummary } from "@/modules/crm/service";
 import { inventoryValue, reorderAlerts } from "@/modules/inventory/service";
 import { opsSummary } from "@/modules/operations/service";
@@ -81,6 +82,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       owner: has("org.manage"), dismissed: guideClosed,
       facts: {
         hasItems: setup.erp, bookingReady: setup.booking, branches: vb.branches.length,
+        systemsChosen: has("org.manage") && !guideClosed ? await systemsChosen(tx) : undefined,
         members: has("org.manage") && has("members.manage") && !guideClosed ? (await listMembers(tx, ctx)).length : undefined,
       },
     });

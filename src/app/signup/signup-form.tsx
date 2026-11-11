@@ -16,7 +16,8 @@ export function SignupForm({ activity, siteUrl }: { activity: Activity | null; s
       <p className="muted">هنعمل حسابك وشركتك في خطوة واحدة، من غير دفع ولا بيانات كارت. الفروع اختيارية: لو شغلك أونلاين بس سيب اسم الفرع فاضي، وتقدر تضيف فروع بعدين.</p>
       <AuthForm
         endpoint="/api/auth/signup"
-        submitLabel="اعمل الحساب وافتح لوحة الشركة"
+        submitLabel="اعمل الحساب واختار أنظمتك"
+        successHref="/app/settings/systems?welcome=1"
         toBody={(f) => ({
           name: f.get("name"),
           email: f.get("email"),

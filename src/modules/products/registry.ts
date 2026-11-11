@@ -24,8 +24,8 @@ export interface SystemInfo {
   gapsAr: string[];
   /** Permission needed to open it. */
   permission: Permission | null;
-  /** Workspace links: label, href, permission. */
-  links: { labelAr: string; href: string; permission: Permission | readonly Permission[] | null }[];
+  /** Workspace links: label, href, permission, and the heading it sits under when the workspace is grouped. */
+  links: { labelAr: string; href: string; permission: Permission | readonly Permission[] | null; groupAr?: string }[];
 }
 
 export const MATURITY_AR: Record<Maturity, string> = { working: "شغال", partial: "نسخة أولى، فيها أجزاء ناقصة" };
@@ -60,18 +60,20 @@ export const SYSTEMS: readonly SystemInfo[] = [
     href: "/app/erp", maturity: "working", permission: "inventory.view",
     gapsAr: ["ترحيل المرتجعات متوقف لحد اعتماد السياسة", "الفاتورة الإلكترونية (ETA) مش متاحة", "تسوية البنك الكاملة مش متاحة"],
     links: [
+      // The order is the order a person meets them in: sell, stock, buy, money, reports.
+      // The headings only group the same pages and permissions (D-UX-BACKOFFICE-001); they add nothing.
       { labelAr: "نظرة عامة", href: "/app/erp", permission: "inventory.view" },
-      { labelAr: "الكاشير", href: "/app/erp/pos", permission: "pos.sell" },
-      { labelAr: "الأصناف", href: "/app/erp/items", permission: "inventory.view" },
-      { labelAr: "المخزون", href: "/app/erp/stock", permission: "inventory.view" },
-      { labelAr: "المشتريات", href: "/app/erp/purchases", permission: "purchase.manage" },
-      { labelAr: "المبيعات", href: "/app/erp/sales", permission: "sales.manage" },
-      { labelAr: "المرتجعات", href: "/app/erp/returns", permission: ["pos.sell", "sales.manage", "purchase.manage", "return.approve"] },
-      { labelAr: "الخزنة والبنك", href: "/app/erp/treasury", permission: "journal.view" },
-      { labelAr: "التقارير المالية", href: "/app/erp/reports", permission: "reports.view" },
-      { labelAr: "التصنيع", href: "/app/erp/manufacturing", permission: "manufacturing.manage" },
-      { labelAr: "المرتبات", href: "/app/erp/payroll", permission: "payroll.manage" },
-      { labelAr: "الأصول", href: "/app/erp/assets", permission: "assets.manage" },
+      { labelAr: "الكاشير", href: "/app/erp/pos", permission: "pos.sell", groupAr: "البيع والكاشير" },
+      { labelAr: "المبيعات", href: "/app/erp/sales", permission: "sales.manage", groupAr: "البيع والكاشير" },
+      { labelAr: "المرتجعات", href: "/app/erp/returns", permission: ["pos.sell", "sales.manage", "purchase.manage", "return.approve"], groupAr: "البيع والكاشير" },
+      { labelAr: "الأصناف", href: "/app/erp/items", permission: "inventory.view", groupAr: "الأصناف والمخزون" },
+      { labelAr: "المخزون", href: "/app/erp/stock", permission: "inventory.view", groupAr: "الأصناف والمخزون" },
+      { labelAr: "التصنيع", href: "/app/erp/manufacturing", permission: "manufacturing.manage", groupAr: "الأصناف والمخزون" },
+      { labelAr: "المشتريات", href: "/app/erp/purchases", permission: "purchase.manage", groupAr: "المشتريات والموردون" },
+      { labelAr: "الخزنة والبنك", href: "/app/erp/treasury", permission: "journal.view", groupAr: "الحسابات والخزنة" },
+      { labelAr: "المرتبات", href: "/app/erp/payroll", permission: "payroll.manage", groupAr: "الحسابات والخزنة" },
+      { labelAr: "الأصول", href: "/app/erp/assets", permission: "assets.manage", groupAr: "الحسابات والخزنة" },
+      { labelAr: "التقارير المالية", href: "/app/erp/reports", permission: "reports.view", groupAr: "التقارير" },
     ],
   },
   {
