@@ -1,5 +1,6 @@
 import { withOrg } from "@/server/kernel/db";
 import { BRANCH_PRODUCTS, productBranchMatrix, type BranchProduct } from "@/modules/products/branches";
+import { isOffered } from "@/modules/products/activation";
 import { Flash } from "../../flash";
 import { requireSession } from "../../lib";
 import { SettingsNav } from "../settings-nav";
@@ -24,7 +25,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       <Flash {...flash} />
       <h2>الفروع في كل منتج</h2>
       <p className="muted">الفرع الجديد مش بيتضاف لوحده لأي منتج. اربطه الأول عشان فريقك يجهّزه، وبعدين اعرضه للعملاء لما الشروط الأساسية تكتمل. لو حاجة أساسية نقصت بعد كده، الطلبات الجديدة في الفرع ده بس هي اللي بتقف، واللي اتعمل قبل كده بيفضل زي ما هو.</p>
-      {rows.length === 0 ? <p className="muted">مفيش فروع. المنتجات بتشتغل على مستوى الشركة.</p> : (Object.keys(BRANCH_PRODUCTS) as BranchProduct[]).map((p) => (
+      {rows.length === 0 ? <p className="muted">مفيش فروع. المنتجات بتشتغل على مستوى الشركة.</p> : (Object.keys(BRANCH_PRODUCTS) as BranchProduct[]).filter((p) => isOffered(p)).map((p) => (
         <section key={p}>
           <h2>{BRANCH_PRODUCTS[p]}</h2>
           <table className="table">

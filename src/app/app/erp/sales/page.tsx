@@ -90,7 +90,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
           <button type="submit">اعمل عرض السعر</button>
         </form>
       ) : (
-        <p className="muted">علشان تعمل عرض سعر محتاج عميل وصنف واحد على الأقل.</p>
+        <p className="muted">علشان تعمل عرض سعر محتاج عميل وصنف واحد على الأقل. <Link href="/app/customers">ضيف عميل</Link> · <Link href="/app/erp/items">ضيف صنف</Link></p>
       )}
     </>
   );

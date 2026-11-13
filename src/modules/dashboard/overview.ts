@@ -113,7 +113,7 @@ export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
   if (ctx.access.grants.has("expense.record")) {
     const d = await documentSummary(tx, ctx);
     const n = d.toReview + d.failed;
-    if (n > 0) alerts.push({ key: "documents", textAr: "فواتير مرفوعة مستنية مراجعتك قبل ما تتسجّل", count: n, href: "/app/analytics/documents", tone: "info" });
+    if (n > 0) alerts.push({ key: "documents", textAr: "فواتير مرفوعة مستنية مراجعتك قبل ما تتسجّل", count: n, href: "/app/erp/expenses", tone: "info" });
   }
   if (ctx.access.grants.has("market.manage")) {
     const m = await marketSummary(tx, ctx);

@@ -2,6 +2,8 @@
 // listed. Visitors search by category, city and name, see how to reach each
 // business (call, WhatsApp, its website and online store when published), and
 // can send an inquiry that lands in that business's CRM as a lead.
+import { isOffered } from "@/modules/products/activation";
+import { notFound as notFoundOffer } from "@/server/kernel/errors";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { requireInAnyBranch } from "@/server/kernel/access";
@@ -119,6 +121,7 @@ export const searchSchema = z.object({
 
 /** Public search. Runs without an organization: only listed businesses are visible. */
 export async function searchListings(tx: Tx, input: z.input<typeof searchSchema>): Promise<PublicListing[]> {
+  if (!isOffered("marketplace")) return []; // deferred on the platform
   const d = searchSchema.parse(input);
   const like = d.q ? `%${d.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
   const r = await tx.query<PublicRow>(
@@ -133,6 +136,7 @@ export async function searchListings(tx: Tx, input: z.input<typeof searchSchema>
 }
 
 export async function publicListing(tx: Tx, slug: string): Promise<PublicListing | null> {
+  if (!isOffered("marketplace")) return null;
   if (!/^[a-z0-9-]{3,40}$/.test(slug)) return null;
   const r = await tx.query<PublicRow>(`${PUBLIC_SELECT} AND m.slug = $1`, [slug]);
   return r.rows[0] ? toPublic(r.rows[0]) : null;
@@ -140,6 +144,7 @@ export async function publicListing(tx: Tx, slug: string): Promise<PublicListing
 
 /** Cities that have at least one listed business, for the search filter. */
 export async function listedCities(tx: Tx): Promise<string[]> {
+  if (!isOffered("marketplace")) return [];
   const r = await tx.query<{ city: string }>("SELECT DISTINCT city FROM marketplace_listings WHERE is_listed AND app_product_enabled(org_id, 'marketplace') ORDER BY city");
   return r.rows.map((x) => x.city);
 }
@@ -158,6 +163,7 @@ export const inquirySchema = z.object({
 export async function sendInquiry(
   tx: Tx, enterOrg: (orgId: string) => Promise<void>, slug: string, input: z.input<typeof inquirySchema>,
 ): Promise<{ sent: boolean; duplicate: boolean }> {
+  if (!isOffered("marketplace")) throw notFoundOffer("listing");
   const d = inquirySchema.parse(input);
   const r = await tx.query<{ org_id: string }>(
     "SELECT org_id FROM marketplace_listings WHERE slug = $1 AND is_listed AND app_product_enabled(org_id, 'marketplace')", [slug]);

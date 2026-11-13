@@ -4,6 +4,7 @@
 // actions and notifications. Everything shown comes from the member's
 // permissions; pages and actions check again on the server.
 import Link from "next/link";
+import { CUSTOMER_READERS } from "@/modules/catalog/service";
 import { LogoutButton } from "./logout-button";
 import { withOrg } from "@/server/kernel/db";
 import { unreadCount } from "@/modules/notifications/service";
@@ -38,6 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       branches: vb,
       branch: await chosenBranch(vb.branches),
       manageOrg: ctx.access.grants.has("org.manage"),
+      customers: CUSTOMER_READERS.some((p) => ctx.access.grants.has(p)),
       dashboard: ctx.access.grants.has("dashboard.view"),
     };
   });
@@ -78,6 +80,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
         <nav className="rail-nav">
           <NavLink href="/app" className="rail-link">{d.dashboard ? "لوحة الشركة" : "الرئيسية"}</NavLink>
+          {d.customers && <NavLink href="/app/customers" className="rail-link">العملاء</NavLink>}
           <NavLink href="/app/notifications" className="rail-link">
             الإشعارات{d.unread > 0 && <span className="count" aria-label={`${d.unread} جديدة`}>{count(Math.min(d.unread, 99))}</span>}
           </NavLink>
@@ -86,17 +89,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {open.map(({ system: s, entry }) => (
             <NavLink key={s.key} href={entry} match={s.href} className="rail-link">{s.nameAr}</NavLink>
           ))}
-          {d.manageOrg && off.length > 0 && (
-            <details className="rail-off">
-              <summary className="rail-group">غير مفعّلة للشركة ({count(off.length)})</summary>
-              {off.map(({ system: s }) => (
-                <NavLink key={s.key} href={s.href} match={s.href} className="rail-link muted-link">{s.nameAr}</NavLink>
-              ))}
-            </details>
-          )}
-
           <p className="rail-group">الإعدادات</p>
-          <NavLink href="/app/settings" match="/app/settings" className="rail-link">الشركة والفريق</NavLink>
+          {d.manageOrg && (
+            <NavLink href="/app/settings/systems" className="rail-link">
+              استكشف الأنظمة{off.length > 0 && <span className="count" aria-label={`${off.length} مش مفعّلة`}>{count(off.length)}</span>}
+            </NavLink>
+          )}
+          <NavLink href="/app/settings" match="/app/settings" except={d.manageOrg ? "/app/settings/systems" : undefined} className="rail-link">الشركة والفريق</NavLink>
         </nav>
 
         <div className="rail-foot">

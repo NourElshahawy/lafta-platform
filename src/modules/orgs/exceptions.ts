@@ -14,7 +14,7 @@
 //   that would leave none is refused.
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { accessForMembership, can, requirePermission } from "@/server/kernel/access";
+import { accessForMembership, can, requirePermission, requireToGive } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { PERMISSIONS, type Permission } from "@/server/kernel/permissions";
@@ -64,7 +64,7 @@ export async function addException(tx: Tx, ctx: Ctx, input: z.input<typeof excep
   if (data.membershipId === ctx.access.membershipId) throw new AppError(403, "self_change", "you cannot change your own permissions");
   if (SENSITIVE.includes(data.permission)) requirePermission(ctx.access, "org.manage");
   // The grantor must hold the permission in that place.
-  requirePermission(ctx.access, data.permission, data.branchId ?? undefined);
+  requireToGive(ctx.access, data.permission, data.branchId ?? undefined);
   if (data.expiresAt && Date.parse(data.expiresAt) <= Date.now()) throw invalid("the end date must be in the future");
   const m = await tx.query("SELECT 1 FROM memberships WHERE id = $1", [data.membershipId]);
   if (!m.rowCount) throw notFound("membership");
@@ -99,7 +99,7 @@ export async function removeException(tx: Tx, ctx: Ctx, id: string): Promise<voi
   if (x.membership_id === ctx.access.membershipId) throw new AppError(403, "self_change", "you cannot change your own permissions");
   if (SENSITIVE.includes(x.permission)) requirePermission(ctx.access, "org.manage");
   await guardSenior(tx, ctx, x.membership_id);
-  requirePermission(ctx.access, x.permission, x.branch_id ?? undefined);
+  requireToGive(ctx.access, x.permission, x.branch_id ?? undefined);
   await tx.query("DELETE FROM permission_exceptions WHERE id = $1", [id]);
   if (x.effect === "allow" && (await effectiveAdmins(tx)) === 0) {
     throw new AppError(409, "last_admin", "the company must keep at least one person who manages access");

@@ -10,6 +10,7 @@ import type { Permission } from "@/server/kernel/permissions";
 import { INVOICE_READ_PERMISSIONS } from "@/modules/billing/service";
 import { invalid } from "@/server/kernel/errors";
 import { canSeeStoreOrders } from "@/modules/store/service";
+import { CUSTOMER_READERS } from "@/modules/catalog/service";
 
 export type SearchKind = "customer" | "lead" | "item" | "invoice" | "sales_order" | "purchase_order" | "supplier" | "task" | "store_order";
 
@@ -45,11 +46,20 @@ export async function search(tx: Tx, ctx: Ctx, input: z.input<typeof searchSchem
     hits.push(...r.rows.map(map));
   };
 
-  if (has(ctx, "crm.view")) {
+  // Customers are company records shared by Booking, the ERP and CRM: whoever may read the list
+  // (CUSTOMER_READERS, the same rule as listCustomers) finds them. The customer's page is in CRM when
+  // CRM is open for this member, otherwise the shared customers page (CRM can be off or deferred).
+  if (CUSTOMER_READERS.some((p) => has(ctx, p))) {
+    const crm = has(ctx, "crm.view");
     await run<{ id: string; name: string; phone: string | null }>(
       `SELECT id, name, phone FROM customers WHERE name ILIKE $1 OR phone ILIKE $1 OR email ILIKE $1 ORDER BY name LIMIT ${PER_KIND}`,
-      [like], (r) => ({ kind: "customer", id: r.id, title: r.name, detail: r.phone ?? "", href: `/app/crm/customers/${r.id}` }),
+      [like], (r) => ({
+        kind: "customer", id: r.id, title: r.name, detail: r.phone ?? "",
+        href: crm ? `/app/crm/customers/${r.id}` : `/app/customers?q=${encodeURIComponent(r.phone ?? r.name)}`,
+      }),
     );
+  }
+  if (has(ctx, "crm.view")) {
     await run<{ id: string; name: string; status: string }>(
       `SELECT id, name, status FROM crm_leads WHERE name ILIKE $1 OR phone ILIKE $1 OR email ILIKE $1 ORDER BY created_at DESC LIMIT ${PER_KIND}`,
       [like], (r) => ({ kind: "lead", id: r.id, title: r.name, detail: r.status, href: "/app/crm" }),

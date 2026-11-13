@@ -18,6 +18,7 @@ import { toMinor } from "@/server/kernel/money";
 import { localDate } from "@/server/kernel/time";
 import type { AiProvider } from "@/modules/ai/claude";
 import { localSummary, LOCAL_SUMMARY } from "./summary";
+import { requireOffered } from "@/modules/products/activation";
 
 /** newCustomers is null when the viewer is limited to branches: customers are company records with no branch. */
 export interface MonthRow { month: string; revenue: number; expenses: number; net: number; bookings: number; noShows: number; newCustomers: number | null }
@@ -258,6 +259,7 @@ export interface Note { id: string; body: string; periodFrom: string; periodTo: 
  * scope is the same.
  */
 export async function writeNote(userId: string, orgId: string, ai: AiProvider | null = null): Promise<Note> {
+  requireOffered("analytics"); // the analytics workspace is deferred on the platform (products/activation.ts)
   const { report, orgName } = await withOrg(userId, orgId, async (tx, ctx) => ({
     report: await analyticsReport(tx, ctx),
     orgName: (await tx.query<{ name: string }>("SELECT name FROM organizations WHERE id = app_current_org()")).rows[0]!.name,

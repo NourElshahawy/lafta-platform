@@ -130,3 +130,67 @@ Status changes (nothing removed): **Q-UX-02** is PARTLY CLOSED: a read-only plat
 | Q-PLAT-01 | OPEN | Who may be a platform operator in production, how are they named and reviewed, and is a second factor required? | Named only by the database owner with `scripts/platform-operator.ts`; ordinary password sign-in; revoking ends their sessions. |
 | Q-CI-01 | OPEN | The repository is private, so GitHub Actions minutes count against the account's plan. Is CI on every pull request acceptable, or should it run only on request? | PRs #35 to #37 were pushed with `[skip ci]`; tests were run locally. The workflow file is unchanged. |
 | Q-IDEM-01 | OPEN | Should the API require an idempotency key for money and stock operations (refusing requests without one)? | Optional. The app's own forms always send one; a client that sends none can still repeat itself. |
+
+## Questions after the site and first-run work of 2026-11-11
+
+Nothing above was removed or closed by this work.
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-ONB-01 | OPEN | The first-run guide: are these the right three steps and words, should invited employees get a short welcome of their own, and should "closed" be remembered on the account instead of in the browser? | Owner only; three optional links; closing is remembered by a cookie per company in that browser; it leaves by itself when the first item/service and a second member exist. No employee welcome. |
+| Q-SITE-01 | OPEN | Final visual design of the real-screenshot showcase on the site: its place on the front page (it replaced the drawn dashboard), the look of the numbered points, and the one added motion (a screenshot put down like a sheet), which goes beyond the site's "pen and dot only" rule. | A first proposal on the site branch, awaiting the founder's review. Not merged. |
+| Q-SITE-02 | OPEN | Marketing claims on the site that the platform does not do were changed: card and wallet payment, an invoice issued "by itself", the "free" plan, and the 14-day trial were removed or reworded, and the plans section now says prices and plans are not decided. Is the new wording right, and should the plans section stay at all before G-01 to G-04 are decided? | Reworded as described; the plan names and their one-line differences were kept and marked as an early idea. No price, trial or limit is stated. |
+| Q-SITE-03 | OPEN | The system pages still describe each system as planned (for example offline selling, deposits, WhatsApp reminders, FIFO, a drag-and-drop editor, a custom domain). They are now headed "the full plan" under a "working today" section taken from the platform's registry. Should the planned copy be cut down to what exists, and who keeps `content/showcase/today.js` true as the platform changes? | Planned copy kept and labelled as the plan; "working today" and "not available yet" added for all ten systems; drawn previews labelled as illustrations. The product's screens are Arabic only, and the English pages say so. |
+| Q-SITE-04 | DEFERRED (needs hosting, D-COST-001) | The public address of the platform that the site's buttons point to. | No default. Without `NEXT_PUBLIC_PLATFORM_URL` the site shows no sign-up link and says sign-up is not open. |
+| Q-CI-02 | OPEN | Merging the stacked PRs #31 to #37: squash in order conflicts from #34 on (each branch repeats the earlier commits), and no GitHub tool or token was available to the agent. Merge commits in order, or one squash of #37, both give exactly the tested tree. Which does the founder want, and may the CI run that a push to `main` starts be spent? | Nothing merged. `main` is still `a4d253c`. The combined tree (`48eb43e`) was tested locally. |
+
+## Questions after the solo-owner and catalog work of 2026-11-12
+
+Nothing above was removed or closed by this work.
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-POS-01 | OPEN | A company with no branch needs a stock place to sell from. Should a warehouse be allowed without a branch, or is "the place you sell from is your first branch" the right model? | The owner names the place once; it is recorded as the first branch with its warehouse and register. Online-only companies that never use the cashier stay without branches. |
+| Q-POS-02 | OPEN | May a cashier record a new customer at the counter, or only choose an existing one? | Whoever may sell may record one (name, optional phone). No CRM lead is made. |
+| Q-POS-03 | OPEN | Opening stock is entered through the stock count, which posts the difference to "stock count differences". Should opening balances have their own entry and account? (Needs the accountant.) | Unchanged behaviour; the screen now names it «رصيد أول المدة والجرد» and explains it. |
+| Q-SYS-01 | OPEN | A new company is created with every system on (the rule since D-UX-001). The catalog asks the owner to choose, but "skip" keeps everything on. Should a new company start with nothing on until the owner chooses, and should partial systems need an explicit tick? | Everything on at creation, as before; the suggestion ticks only what fits the activity; skipping is an explicit "keep all on". |
+| Q-SYS-02 | OPEN | Which locked and planned entries should the catalog show, and with which words? | Four paid services from the cost policy, and three planned items (custom roles, e-invoicing, offline cashier). |
+| Q-TEST-01 | NOTE | `tests/operations.test.ts` took "today" from the UTC date while the service uses the company's time zone, so it failed every night between midnight in Cairo and midnight UTC. | Fixed in the test (it now asks the company's own day). No product code changed. |
+
+## Questions after the two-systems direction of 2026-11-13
+
+Nothing above was removed. The Q-SALE, Q-CUST, Q-SEC-04, Q-ERP-08, Q-STORE-03 and Q-ACC-01 questions were first proposed by the repository audit of 2026-11-13 (`docs/reports/2026-11-13/audit/OPEN_QUESTIONS_DRAFT.md`), and their IDs were checked unused. Q-SALE-01 is recorded here, not decided.
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-SCOPE-01 | OPEN | Which deferred system comes back first, and on what evidence? | None comes back without a recorded decision (D-SCOPE-003). |
+| Q-SCOPE-02 | OPEN | Data already saved in deferred products: open online orders that hold stock, CRM leads and tickets, operations tasks, published sites and portal links. Close them, hand them over, or keep them as they are? | Kept as they are and closed for everyone. Stock held by open online orders stays held. Only demo data exists today. |
+| Q-SCOPE-03 | OPEN | When a deferred product comes back, should it open for every company that never switched it off (today's rule), or start off for companies created while it was deferred? | It opens for every company without an "off" row. |
+| Q-SCOPE-04 | CLOSED 2026-11-13 | The text of D-REORG-001, D-REORG-002 and D-REORG-003, named in the 2026-11-13 checkpoint. | Received from the founder and recorded in the Decisions Log. |
+| Q-DESIGN-01 | CLOSED 2026-11-13 | The two reference images (dashboard and site) for the new visual identity (D-DESIGN-001). | Received with D-REORG-003. |
+| Q-ACC-01 | OPEN | Second-person rules and a solo owner: the manual journal entry (O-015, kept by D-SCOPE-004), the review of a payment above the book balance, and refund approval. | Unchanged: an owner with no staff cannot complete a manual journal entry. |
+| Q-SALE-01 | OPEN | In the first release, is the main sale the instant cashier receipt, the credit invoice to a named customer, or both? | Both are built and tested; no priority is set. |
+| Q-SALE-02 | OPEN | Mixed payment (cash and card) in one cashier sale: needed? How is it posted and closed in the shift? | One method per sale. |
+| Q-SALE-03 | OPEN | "Amount received and change": shown only, or recorded? | Not shown. |
+| Q-SALE-04 | OPEN | Voiding a wrong cashier sale in the same shift: allowed? Approved by whom? Posted how? | No void. A correction goes through a return, whose posting is off. |
+| Q-SALE-05 | OPEN | Sales orders: partial delivery, editing a quote, an invoice before delivery or a deposit? | Full delivery only, no editing, the invoice after delivery. |
+| Q-SALE-06 | OPEN | A discount on the whole invoice or order, not only on a line. | Line discounts at the cashier only; none on sales orders. Related to Q-ERP-06. |
+| Q-SALE-07 | OPEN | Card fees and bank settlement for sales recorded as "card". | The full amount is posted to the bank. |
+| Q-CUST-01 | OPEN | Who may add a customer, and from where? | Whoever holds one of `CUSTOMER_WRITERS` (`booking.manage`, `crm.manage`, `pos.sell`, `sales.manage`), from the customers page, the cashier and the bookings setup. |
+| Q-CUST-02 | OPEN | Customer identity (the phone?) and duplicates: block, warn or merge? Who may edit or merge? | No duplicate check on the customers page. No editing or merging. |
+| Q-CUST-03 | OPEN | A credit limit for a customer on credit sales. | None. |
+| Q-CUST-04 | OPEN | A customer's history and balance outside CRM. | The shared page shows name and phone. Receivables are in the ERP's reports. The timeline stays in CRM (deferred). |
+| Q-SEC-04 | OPEN | Password recovery without a mail service (mail is off by default in production). | No manual link, unlike invitations. |
+| Q-ERP-08 | OPEN | When a trial ends, adding a branch, a member or a reading is refused. Is that intended? | `plans/service.ts` refuses. |
+| Q-STORE-03 | CLOSED 2026-11-13 (fix) | Publishing or withdrawing a store product: any branch, or the shipping branch? | The shipping branch, like the rest of the store. Test: `tests/two-systems.test.ts`. |
+
+## Questions from the reorganization checkpoint (D-REORG-001..003, 2026-11-13)
+
+The checkpoint's own questions, with what the work since then has shown. Nothing is decided here.
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-REORG-01 | OPEN | How does the earlier direction "the whole platform in V1" (`LAFTA_PROJECT_CONTEXT_FULL_V1.md`) relate to the two-system priority (D-REORG-002, D-SCOPE-001)? And does D-REORG-002's "do not disable shared code before review" allow closing the deferred products, as D-SCOPE-003 asked later that day? | Both texts are kept. The deferred products are closed reversibly after the dependency review; nothing is deleted or moved. |
+| Q-REORG-02 | OPEN | Which Booking and ERP parts are reused, refactored or replaced? | Evidence: `docs/reports/2026-11-13/LAFTA_PHASE1_BOOKING_ERP_REVIEW.md`. Everything there was kept; only confirmed bugs were fixed. |
+| Q-DESIGN-02 | OPEN | Exact design tokens (colours, typefaces, geometry), RTL and LTR behaviour, accessibility targets, and screen-by-screen approval (D-REORG-003). | The design system is built as PROPOSED tokens from the pictures and is reviewed on its own PR. |
+| Q-CI-03 | UNKNOWN | Are GitHub CI and branch protection on `main` active and green? | Not readable from the working machine: there is no GitHub CLI, and the tool's permission check refused reading the stored GitHub login for the API. The founder opens the PRs and reads CI on GitHub. |

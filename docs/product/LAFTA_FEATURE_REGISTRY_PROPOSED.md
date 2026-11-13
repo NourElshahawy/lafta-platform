@@ -1,3 +1,15 @@
+> **Platform scope — 2026-11-13 (D-REORG-001 to D-REORG-003, D-SCOPE-001 to D-SCOPE-005).** Work priority: Booking and the ERP are ACTIVE; the shared core is ACTIVE as needed; everything else is DRAFT / DEFERRED for active work and stays in the long-term vision unless the founder retires it. The platform offers two systems, Booking and the ERP, with the shared core. Everything else is DEFERRED: kept in code, tables and tests, closed on the server for every company (`docs/drafts/DEFERRED_PRODUCTS.md`). "Working" below means evidence from the code and tests on the local machine. It does not mean release-ready, and merging into `main` is not that evidence (D-SCOPE-005).
+
+| Feature ID | Feature / outcome | Product decision status | Implementation status | Evidence |
+|---|---|---|---|---|
+| F-SCOPE-001 | Booking: services, providers, bookings without conflicts, completion, invoice and payment | CONFIRMED in scope (D-SCOPE-001) | WORKING, first version (`partial`: resource booking, group booking and WhatsApp reminders are not built or are gated) | `tests/slice.test.ts`, `module-journeys`, `p1-integrity`, `two-systems`; acceptance 777/0 |
+| F-SCOPE-002 | ERP: items and stock, purchases and suppliers, sales and the cashier, accounts and treasury, reports, payroll, manufacturing, assets | CONFIRMED in scope (D-SCOPE-001, D-ERP-SCOPE-001) | WORKING for the core paths; returns posting is off until the policy is approved; no e-invoicing (ETA); no full bank reconciliation | `tests/erp*.test.ts`, `solo-owner`, `returns`, `funds-protection`, `ledger`; browser `solo-owner.mjs` 40/40 |
+| F-SCOPE-003 | Expenses and invoice reading inside the ERP (`/app/erp/expenses`), read locally with no paid service | CONFIRMED (D-SCOPE-002, D-COST-001..003) | WORKING; reading Arabic digits is weak, so a person always reviews | `tests/zero-cost-reading`, `ocr-quota-*`; browser `two-systems.mjs` |
+| F-SCOPE-004 | A shared customers page for Booking and the ERP (list, search, add) | CONFIRMED (D-SCOPE-002) | WORKING, first version: no edit, merge, duplicate check or history (Q-CUST-02, Q-CUST-04) | `tests/two-systems.test.ts`; browser `two-systems.mjs` |
+| F-SCOPE-005 | One list of offered systems; deferred systems closed on the server and shown as deferred | CONFIRMED (D-SCOPE-003) | WORKING | `tests/two-systems.test.ts` (11 tests); browser `two-systems.mjs` 40/40 |
+| F-SCOPE-006 | CRM, operations, online store, website and portal, LAFTA directory, analytics workspace | DEFERRED (D-SCOPE-002) | Built earlier as first versions; closed now; their tests keep running with `LAFTA_ACTIVE_PRODUCTS=all` | `docs/drafts/DEFERRED_PRODUCTS.md` |
+| F-SCOPE-007 | New visual identity for the site and the dashboard | CONFIRMED direction (D-DESIGN-001, D-REORG-003); exact tokens OPEN (Q-DESIGN-02) | Unblocked on 2026-11-13; built on its own branch and PR | — |
+
 > **Current checkpoint — 2026-11-09:** The registry below remains a **PROPOSED candidate feature registry**. One cross-cutting policy was separately **CONFIRMED** by the founder as **D-COST-001**. It governs all domains, not an approval of any proposed feature. For its exact text see `LAFTA_ZERO_ADDITIONAL_COST_POLICY.md`. Older introductory wording below refers to the prior snapshot.
 
 **Confirmed cross-cutting requirement:** `F-POL-COST-001` | No added paid API/SaaS during initial development; local AI/OCR, company-level quotas/duplicate prevention, manual fallback, paid integrations disabled until approval | **CONFIRMED (D-COST-001)** | All V1 domains | Specific technology, quota values, and production cost treatment remain OPEN.
@@ -163,3 +175,33 @@ Decision status and implementation status are separate columns. IDs were checked
 | invoiced-booking-cancel-guard | An invoiced booking is not cancelled directly | CONFIRMED (D-BOOK-GUARD-001); settlement policy OPEN (Q-BOOK-01) | WORKING as a refusal; settlement NOT IMPLEMENTED | Service, API and database trigger; nothing is reversed |
 | multi-branch-store-fulfillment-scope | Every stock effect of the online store belongs to one authorized branch | PROPOSED (careful default); allocation and split orders OPEN (Q-STORE-01) | PARTIAL: one store, one shipping warehouse; guarded | No automatic cross-branch sourcing exists |
 | payroll-branch-privacy | Pay is visible only to explicit payroll authority | PROPOSED (careful default); allocation OPEN (Q-PAY-01) | WORKING for company-wide runs; per-branch payroll NOT IMPLEMENTED | Branch managers have no payroll permission |
+
+## Added after the site and first-run work of 2026-11-11
+
+Decision status and implementation status are separate columns. IDs were checked against this file and were not in use.
+
+| Feature ID | Capability | Decision status | Implementation status | Notes |
+|---|---|---|---|---|
+| site-platform-entry | The LAFTA Studio site leads to the platform's sign-up and sign-in | CONFIRMED (D-SITE-ENTRY-001); public address DEFERRED (Q-SITE-04) | WORKING locally (laftastudio branch `feat/real-screens-showcase-20261111`, `NEXT_PUBLIC_PLATFORM_URL`) | Links only; the site never calls the platform. Without the address the site keeps its early-access button. `/platform/login` is not linked from the site |
+| site-product-showcase | Real demo screenshots with numbered points, by kind of business | CONFIRMED as a requirement (D-SITE-SHOWCASE-001); the design PROPOSED (Q-SITE-01) | WORKING on the site branch | 50 screenshots, each labelled "from a demo" with its date and source; a real screenshot and a "working today" list on each of the ten system pages |
+| site-task-journeys | Step-by-step examples: shop, salon, company owner | CONFIRMED as a requirement (D-SITE-SHOWCASE-001); the copy PROPOSED | WORKING on the site branch (`/industries/retail`, `/industries/clinics-salons`, `/start`) | Every step was really done in the demo; card payment, WhatsApp and tax invoices are stated as not available |
+| site-claims-corrected | The site no longer claims card or wallet payment, an invoice issued by itself, a free plan or a 14-day trial | PROPOSED (Q-SITE-02); follows D-COST-001 and the deferral of pricing | WORKING on the site branch (`content/home.js`) | The planned copy on system pages is kept and headed as the plan (Q-SITE-03) |
+| signup-activity-preselect | A link can preselect the main activity on sign-up; the page names the systems that come first | PROPOSED (follows D-ORG-002, D-UX-ADAPT-001) | WORKING (`/signup?activity=retail`) | A preselection and a hint only; unknown values are ignored |
+| first-run-guide | Three optional first steps for a new company's owner | PROPOSED (Q-ONB-01) | WORKING (`src/modules/dashboard/onboarding.ts`, `tests/onboarding.test.tsx`) | Links only; no new permission; never shown to invited members |
+| employee-first-run | A welcome or guide for an invited employee | NOT DECIDED (Q-ONB-01) | NOT IMPLEMENTED | An invited employee lands on the dashboard their role already gives |
+
+## Added after the solo-owner and catalog work of 2026-11-12
+
+Decision status and implementation status are separate columns. IDs were checked against this file and were not in use.
+
+| Feature ID | Capability | Decision status | Implementation status | Notes |
+|---|---|---|---|---|
+| pos-owner-operated | The owner sells at the point of sale with their own account | CONFIRMED (D-POS-OWNER-001) | WORKING (`setupPointOfSale`, `tests/solo-owner.test.ts`, `scripts/browser/solo-owner.mjs`) | A register is a till, not a person; the actor is audited |
+| pos-one-step-setup | One step makes the point of sale ready, creating the company's one place only when it has none | PROPOSED (Q-POS-01) | WORKING | No member, stock, price, cash or entry is created |
+| pos-without-crm | Walk-in sales and an optional named customer with CRM and bookings off | CONFIRMED (D-POS-NOCRM-001); who may record a customer PROPOSED (Q-POS-02) | WORKING | No lead; one customer record shared by every product |
+| pos-first-run-steps | The cashier and the ERP overview always name the next step: point of sale, first item, opening stock, start selling | CONFIRMED as a requirement (D-UX-BACKOFFICE-001); wording PROPOSED | WORKING | Honest empty states; no invented figures |
+| erp-grouped-workspace | ERP sections under headings instead of a sideways tab row | CONFIRMED as a requirement (D-ERP-SCOPE-001, D-UX-BACKOFFICE-001); the grouping PROPOSED | WORKING (registry `groupAr`, `shell/workspace.tsx`) | Same routes and permissions |
+| systems-catalog | The owner's full catalog with truthful states, first screen after sign-up | CONFIRMED (D-SYSTEMS-CATALOG-001); defaults PROPOSED (Q-SYS-01) | WORKING (`products/catalog.ts`, `/app/settings/systems`) | Employees do not get the catalog |
+| systems-selection-record | The owner's choice recorded per product and audited | CONFIRMED (D-SYSTEMS-CATALOG-001) | WORKING (`saveSystemsSelection`) | Reuses `product_directory`; no migration |
+| backoffice-look | A neutral working look for the company app | CONFIRMED as a direction (D-UX-BACKOFFICE-001); final design OPEN (Q-UX-03) | WORKING as a prototype | Public pages unchanged |
+| pos-offline, e-invoicing, custom-roles | Shown in the catalog as planned | DEFERRED / not built | NOT IMPLEMENTED | Listed so the owner is not misled |

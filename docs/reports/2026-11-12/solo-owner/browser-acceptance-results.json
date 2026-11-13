@@ -1,0 +1,208 @@
+{
+  "ranAt": "2026-11-11T22:14:57.904Z",
+  "platform": "http://localhost:3110",
+  "passed": 40,
+  "failed": 0,
+  "results": [
+    {
+      "name": "C: right after sign-up the owner sees the whole catalog: 7 systems to choose, what every company has, and what is locked or planned",
+      "pass": true,
+      "detail": "[\"booking\",\"crm*\",\"erp*\",\"operations\",\"store*\",\"website\",\"marketplace\"]"
+    },
+    {
+      "name": "C: only what fits the activity is ticked as a suggestion (a shop: ERP, store, CRM); nothing else is pre-chosen",
+      "pass": true,
+      "detail": "booking crm* erp* operations store* website marketplace"
+    },
+    {
+      "name": "C: states are truthful: working, first version, always there, locked (paid), planned",
+      "pass": true,
+      "detail": "نسخة أولى، فيها أجزاء ناقصة | شغّال | مناسب لنشاطك | دايمًا متاح | مقفول: خدمة مدفوعة | مخطط، لسه ماتبناش"
+    },
+    {
+      "name": "C: paid and planned entries cannot be ticked (the online payment, WhatsApp, real email, AI reading, …)",
+      "pass": true,
+      "detail": "الدفع الإلكتروني، رسايل واتساب، البريد الحقيقي، قراءة الفواتير بالذكاء الاصطناعي، أدوار مخصصة، الفاتورة الإلكترونية، الكاشير من غير إنترنت"
+    },
+    {
+      "name": "C: after choosing ERP + store the daily menu shows only those (and what every company has), with a way back to the catalog",
+      "pass": true,
+      "detail": "لوحة الشركة | الإشعارات | المخازن والحسابات (ERP) | المتجر الإلكتروني | التحليلات وقراءة الفواتير | استكشف الأنظمة ٥ | الشركة والفريق"
+    },
+    {
+      "name": "A: the ERP overview answers «أبيع إزاي؟» with the next real step: set the point of sale up",
+      "pass": true,
+      "detail": "أبيع إزاي؟ / لسه مفيش نقطة بيع. جهّزها في خطوة واحدة، وهتبيع منها بحسابك من غير ما تضيف أي موظف. / جهّز نقطة البيع"
+    },
+    {
+      "name": "E: the ERP has no sideways tab bar; its sections sit under headings",
+      "pass": true,
+      "detail": "البيع والكاشير | الأصناف والمخزون | المشتريات والموردون | الحسابات والخزنة | التقارير"
+    },
+    {
+      "name": "A: the cashier page explains that a point of sale is a till, not an employee, and offers one step (the old dead end is gone)",
+      "pass": true,
+      "detail": "المخازن والحسابات (ERP) شغال نظرة عامة  البيع والكاشير  الكاشير المبيعات المرتجعات  الأصناف والمخزون  الأصناف المخزون التصنيع  المشتريات والموردون  المشتريات  ا"
+    },
+    {
+      "name": "D: the setup form does not submit without the name of the place",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A: one step makes the point of sale ready and says what is next (the first item)",
+      "pass": true,
+      "detail": "نقطة البيع جاهزة، واتسجّل مكان البيع ومخزنه. الخطوة الجاية: الأصناف."
+    },
+    {
+      "name": "A: with an item and no stock the cashier says so and points to «أدخل رصيد المخزون»",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A: the opening quantity is entered by the owner (20 pieces at a cost they typed)",
+      "pass": true,
+      "detail": "اتسجّل الجرد، والفرق اتقيّد في الحسابات."
+    },
+    {
+      "name": "A: «ابدأ البيع» opens the shift in the owner’s own name",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A: the sale form shows the price and how many are available",
+      "pass": true,
+      "detail": "اختار صنف | لمبة LED 9 وات · ٤٥ جنيه · متاح ٢٠"
+    },
+    {
+      "name": "A: a sale needs no customer: «من غير عميل» is the default, with CRM off",
+      "pass": true,
+      "detail": "من غير عميل (بيع عادي)"
+    },
+    {
+      "name": "D: selling more than the stock is refused with a clear reason, and nothing is recorded",
+      "pass": true,
+      "detail": "الكمية المتاحة في المخزن مش كفاية. راجع الموجود في «المخزون»، أو أدخل رصيد المخزون لو لسه ماتدخلش."
+    },
+    {
+      "name": "A: the cash sale goes straight to its internal receipt: number, items, total, the owner as cashier, «كاش»",
+      "pass": true,
+      "detail": "المخازن والحسابات (ERP) / شغال / نظرة عامة / البيع والكاشير / الكاشير / المبيعات / المرتجعات / الأصناف والمخزون / الأصناف / المخزون / التصنيع / المشتريات والموردون / المشتريات / الحسابات والخزنة / الخزنة والبنك / المرتبات / الأصول / التقارير / التقارير المالية"
+    },
+    {
+      "name": "A: the receipt says it is an internal document, not an electronic tax invoice",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A: the stock went from 20 to 18 by itself",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "D: pressing «بيع» twice records one sale, and the stock drops once (18 → 17)",
+      "pass": true,
+      "detail": "2 sales"
+    },
+    {
+      "name": "A: a named customer can be recorded at the counter with CRM off, and is chosen in the sale",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A: the receipt carries the customer’s name",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A: all of this was done by one member: the owner. No cashier account, no invited employee",
+      "pass": true,
+      "detail": "1 member"
+    },
+    {
+      "name": "A: CRM stayed off the whole time (its page says it is not active)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A: after signing in again the overview offers «بيع جديد» on the open shift",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A: the owner sells again after signing out and in (receipt 4)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A: closing the shift with a wrong count reports the shortage instead of hiding it",
+      "pass": true,
+      "detail": "اتقفلت الوردية وفيه عجز ٣٠٧٫٨٠ جنيه."
+    },
+    {
+      "name": "C: the owner can come back to the catalog from the menu; it shows what is on and off now",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "C: after switching CRM on, the counter customer is there once, and no lead was made for them",
+      "pass": true,
+      "detail": "1 row / العملاء (CRM)\nمفعّل\nمفيش عملاء محتملين مفتوحين"
+    },
+    {
+      "name": "E: at 360px no page scrolls sideways (dashboard, ERP overview, cashier, items, stock, catalog)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "E: on a phone the ERP sections are one menu that names where you are and opens with the keyboard",
+      "pass": true,
+      "detail": "أقسام المخازن والحسابات (ERP): الكاشير / 12 links"
+    },
+    {
+      "name": "B: a cashier’s home has no company figures and no catalog entry",
+      "pass": true,
+      "detail": "الرئيسية|الإشعارات|المخازن والحسابات (ERP)|العملاء (CRM)|الحجوزات|التشغيل|الشركة والفريق"
+    },
+    {
+      "name": "B: the cashier’s ERP menu has selling only (no stock values, treasury, payroll or reports), and only their branch’s point of sale",
+      "pass": true,
+      "detail": "الكاشير|المرتجعات / كاشير 1 - التجمع"
+    },
+    {
+      "name": "B: a cashier opening /app/erp/reports gets an explanation, not figures and not an error screen",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "B: a cashier opening /app/erp/treasury gets an explanation, not figures and not an error screen",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "B: a cashier opening /app/erp gets an explanation, not figures and not an error screen",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "B: an employee does not get the systems catalog, only the systems open to them",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "B: a branch manager sees only their own branch’s points of sale and sales",
+      "pass": true,
+      "detail": " // "
+    },
+    {
+      "name": "B: a branch manager does not get payroll",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "B: the owner switches to one branch: the page says which branch it shows, and the figures are that branch’s",
+      "pass": true,
+      "detail": "بتشوف فرع مدينة نصر بس. (غيّره من القائمة) / all: الإيراد قبل الضريبة مفيش لسه مفيش مبيعات متقيّدة النهاردة ال / one: الإيراد قبل الضريبة مفيش لسه مفيش مبيعات متقيّدة النهاردة ال"
+    }
+  ]
+}

@@ -67,7 +67,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
           <tbody>
             {d.docs.map((x) => (
               <tr key={x.id}>
-                <td><Link href={`/app/analytics/documents/${x.id}`}>{x.fileName}</Link><div className="muted small">{x.branchName} · {x.createdBy}</div></td>
+                <td><Link href={`/app/erp/expenses/${x.id}`}>{x.fileName}</Link><div className="muted small">{x.branchName} · {x.createdBy}</div></td>
                 <td>{x.reading?.supplierName || "—"}</td>
                 <td>{x.reading?.total ? money(x.reading.total) : "—"}</td>
                 <td><span className={`badge ${x.status === "posted" ? "completed" : ""}`}>{STATUS_AR[x.status]}</span></td>

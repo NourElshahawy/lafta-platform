@@ -23,7 +23,11 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
       <ErpNav />
       <Flash {...flash} />
       <h2>المخزون في كل مخزن</h2>
-      {d.levels.length === 0 ? <p className="muted">المخازن فاضية. البضاعة بتدخل لما تستلم أمر شراء.</p> : (
+      {d.warehouses.length === 0 ? (
+        <div className="card next-step"><p><strong>الشركة لسه مالهاش مخزن.</strong> أول مخزن بيتعمل مع أول مكان بيع.</p><a className="button" href="/app/erp/pos">جهّز نقطة البيع</a></div>
+      ) : d.levels.length === 0 ? (
+        <p className="muted">المخزن فاضي. {d.items.length === 0 ? "ضيف الأصناف الأول، وبعدها" : "البضاعة بتدخل لما تستلم أمر شراء، أو"} اكتب الكمية اللي عندك فعلًا في «رصيد أول المدة والجرد» تحت.</p>
+      ) : (
         <table className="table">
           <thead><tr><th>الصنف</th><th>المخزن</th><th>الموجود</th><th>محجوز</th><th>متاح</th><th>متوسط التكلفة</th><th>القيمة</th></tr></thead>
           <tbody>
@@ -53,13 +57,13 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
 
       {d.items.length > 0 && (
         <>
-          <h3>جرد</h3>
-          <p className="muted small">اكتب العدد اللي لقيته فعلًا. لو أقل أو أكتر من المسجّل، الفرق بيتقيّد في حساب «فروقات الجرد».</p>
+          <h3 id="opening">رصيد أول المدة والجرد</h3>
+          <p className="muted small">عندك بضاعة قبل ما تبدأ على لفتة؟ اختار الصنف واكتب العدد اللي عندك فعلًا وتكلفة الوحدة، والسبب «رصيد أول المدة». ونفس النموذج للجرد بعد كده: لو العدد أقل أو أكتر من المسجّل، الفرق بيتقيّد في حساب «فروقات الجرد».</p>
           <form action={countAction} className="card inline-form">
             <label>المخزن<select name="warehouseId" required>{whOptions}</select></label>
             <label>الصنف<select name="itemId" required>{itemOptions}</select></label>
             <label>العدد الفعلي<input name="counted" type="number" min={0} step="any" required /></label>
-            <label>السبب<input name="reason" required placeholder="جرد آخر الشهر" /></label>
+            <label>السبب<input name="reason" required placeholder="رصيد أول المدة" /></label>
             <label>تكلفة الوحدة (لو المخزن كان فاضي)<input name="unitCost" type="number" min={0} step="0.01" /></label>
             <button type="submit">سجّل الجرد</button>
           </form>
