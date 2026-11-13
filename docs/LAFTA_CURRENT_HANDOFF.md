@@ -54,8 +54,21 @@
 - **التقرير:** `docs/reports/2026-11-13/LAFTA_PHASE3_VISUAL_IDENTITY_REPORT.md`.
 - **صور قبل وبعد:** `PLATFORM_URL=… node scripts/browser/identity-shots.mjs`.
 
-**الخطوة الجاية:**
-- **المؤسس:** يفتح ويدمج الـPRات بالترتيب: النظامين، ثم الكاشير، ثم التصميم.
+**بعد كده (13 نوفمبر، آخر اليوم):**
+- **PRs #39 و#40 و#41 اتدمجوا في الفرع الافتراضي** `claude/project-thread-uoolzj` (`c1df95c`)، **مش في `main`**. `main` لسه `a70c3d9`.
+- **محتوى الفرع الافتراضي** هو بالظبط اللي اتختبر (نفس الـtree بتاع `ab2d592`).
+- **الموقع:** PR #2 اتدمج في `main` بتاع `laftastudio` (`4940a84`).
+- **المراجعات:**
+  - `docs/reports/2026-11-13/LAFTA_FINAL_VISUAL_REVIEW.md`
+  - `LAFTA_SITE_REMAINING_CONTENT.md`
+  - `LAFTA_PR_DEPENDENCIES_AND_DEFAULT_BRANCH.md`
+
+**الخطوة الجاية (المؤسس):**
+1. PR من `claude/project-thread-uoolzj` لـ`main`، بـmerge commit، بعد ما CI ينجح.
+2. تغيير الفرع الافتراضي لـ`main` من الإعدادات.
+3. قرارات محتوى الموقع.
+
+**بعدها:** التحقق من استقرار `main`.
 - **محتوى الموقع الرسمي:** مايوعدش بحاجة مش مبنية. ده في `laftastudio`، فرع منفصل، ومن غير رفع لحد الموافقة.
 - **الهوية البصرية:** أول ما الصورتين يوصلوا.
 

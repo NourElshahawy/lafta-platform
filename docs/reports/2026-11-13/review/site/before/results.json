@@ -1,0 +1,72 @@
+{
+  "ranAt": "2026-11-13T15:03:39.341Z",
+  "base": "http://localhost:3201",
+  "rows": [
+    {
+      "path": "/",
+      "size": "desktop",
+      "status": 200,
+      "overflowPx": 0
+    },
+    {
+      "path": "/",
+      "size": "phone",
+      "status": 200,
+      "overflowPx": 0
+    },
+    {
+      "path": "/features/booking",
+      "size": "desktop",
+      "status": 200,
+      "overflowPx": 0
+    },
+    {
+      "path": "/features/booking",
+      "size": "phone",
+      "status": 200,
+      "overflowPx": 0
+    },
+    {
+      "path": "/features/pos",
+      "size": "desktop",
+      "status": 200,
+      "overflowPx": 0
+    },
+    {
+      "path": "/features/pos",
+      "size": "phone",
+      "status": 200,
+      "overflowPx": 0
+    },
+    {
+      "path": "/features/accounting",
+      "size": "desktop",
+      "status": 200,
+      "overflowPx": 0
+    },
+    {
+      "path": "/features/accounting",
+      "size": "phone",
+      "status": 200,
+      "overflowPx": 0
+    },
+    {
+      "path": "/en",
+      "size": "desktop",
+      "status": 200,
+      "overflowPx": 0
+    },
+    {
+      "path": "/features/store",
+      "size": "desktop",
+      "status": 200,
+      "overflowPx": 0
+    },
+    {
+      "path": "/features/store",
+      "size": "phone",
+      "status": 200,
+      "overflowPx": 0
+    }
+  ]
+}
