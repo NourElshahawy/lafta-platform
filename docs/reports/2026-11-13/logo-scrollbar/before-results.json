@@ -1,0 +1,78 @@
+{
+  "ranAt": "2026-11-13T17:09:41.299Z",
+  "platform": "http://localhost:3160",
+  "rows": [
+    {
+      "name": "light-login-logo",
+      "logo": []
+    },
+    {
+      "name": "light-login-logo-phone",
+      "logo": []
+    },
+    {
+      "name": "light-sidebar-top-expanded",
+      "logo": []
+    },
+    {
+      "name": "light-page-scrollbar-desktop",
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "light-sidebar-top-collapsed",
+      "logo": []
+    },
+    {
+      "name": "light-collapsed-desktop",
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "light-phone-menu-logo",
+      "logo": []
+    },
+    {
+      "name": "light-page-scrollbar-phone",
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "light-icons",
+      "icons": []
+    },
+    {
+      "name": "dark-login-logo",
+      "logo": []
+    },
+    {
+      "name": "dark-login-logo-phone",
+      "logo": []
+    },
+    {
+      "name": "dark-sidebar-top-expanded",
+      "logo": []
+    },
+    {
+      "name": "dark-page-scrollbar-desktop",
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "dark-sidebar-top-collapsed",
+      "logo": []
+    },
+    {
+      "name": "dark-collapsed-desktop",
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "dark-phone-menu-logo",
+      "logo": []
+    },
+    {
+      "name": "dark-page-scrollbar-phone",
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "dark-icons",
+      "icons": []
+    }
+  ]
+}

@@ -78,6 +78,13 @@
 - **لسه:** اللوجو المعتمد ماوصلش الجهاز (Q-DESIGN-04).
 - **التقارير:** `LAFTA_THEME_SIDEBAR_REPORT.md` و`LAFTA_GITHUB_VERCEL_STATUS.md`.
 - **صور الوضعين:** `PLATFORM_URL=… node scripts/browser/theme-shots.mjs`.
+
+**آخر الليل** (فرع `design/logo-scrollbar-20261113` فوق فرع الوضع الداكن):
+- **اللوجو المعتمد (Pack V2):** PNG، والـfavicon، وأيقونة التطبيق.
+- **شريط تمرير عام للصفحة** في الوضعين.
+- **تنظيف الـWorkspace:** الأرشيف في `D:\Projects\_archive\lafta-2026-11-13\`، وفيه README.
+- **التقرير:** `LAFTA_LOGO_SCROLLBAR_CLEANUP_REPORT.md`.
+- **صور اللوجو والشريط:** `PLATFORM_URL=… node scripts/browser/brand-shots.mjs`.
 - **محتوى الموقع الرسمي:** مايوعدش بحاجة مش مبنية. ده في `laftastudio`، فرع منفصل، ومن غير رفع لحد الموافقة.
 - **الهوية البصرية:** أول ما الصورتين يوصلوا.
 

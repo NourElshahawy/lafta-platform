@@ -51,6 +51,11 @@
   --scroll-thumb: #d9d4c7;
   --scroll-thumb-hover: #b9b3a3;
   --focus-glow: rgba(212, 240, 74, 0.55);
+  /* The page's scrollbar and boxes that scroll on their own. */
+  --gs-track: #eeebe3;
+  --gs-thumb: #8a877f;
+  --gs-thumb-hover: #5c5b55;
+  --gs-thumb-active: #3f3e3a;
   /* The old names, pointed at the new values, so every screen follows. */
   --paper: var(--page);
   --ink-soft: var(--ink-2);
@@ -156,8 +161,6 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .rail { background: var(--rail-bg); border-inline-end: 1px solid var(--line); padding: 22px 16px 16px; gap: 18px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); padding: 2px 6px; }
-.brand-name { font-weight: 700; font-size: 22px; letter-spacing: 0.01em; line-height: 1; }
-.brand-name small { font-size: 15px; font-weight: 700; margin-inline-start: 6px; letter-spacing: 0.06em; }
 .org-card { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-card); }
 .org-card > .icon { color: var(--ink-2); }
 /* With several companies the whole card opens the company list: the real select lies over it, invisible but focusable and labelled. */
@@ -386,6 +389,10 @@ main.auth form.card button[type="submit"] { width: 100%; min-height: 50px; }
   --scroll-thumb: #3c3f38;
   --scroll-thumb-hover: #565a50;
   --focus-glow: rgba(212, 240, 74, 0.35);
+  --gs-track: #171816;
+  --gs-thumb: #686c62;
+  --gs-thumb-hover: #8a8e83;
+  --gs-thumb-active: #a9ada1;
   --paper: var(--page);
   --card: var(--surface);
   --rail: var(--rail-bg);
@@ -444,13 +451,50 @@ main.auth form.card button[type="submit"] { width: 100%; min-height: 50px; }
 .rail-toggle:hover { background: var(--surface-2); border-color: var(--line-strong); color: var(--ink); }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); }
 
-/* Thin, quiet scrollbars: the side menu, menus that open, and any box that scrolls on its own. */
-.rail-nav, .pop-panel, .table-wrap, .doc-lines { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
-.rail-nav::-webkit-scrollbar, .pop-panel::-webkit-scrollbar, .table-wrap::-webkit-scrollbar { width: 8px; height: 8px; }
-.rail-nav::-webkit-scrollbar-track, .pop-panel::-webkit-scrollbar-track, .table-wrap::-webkit-scrollbar-track { background: transparent; }
-.rail-nav::-webkit-scrollbar-thumb, .pop-panel::-webkit-scrollbar-thumb, .table-wrap::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
-.rail-nav::-webkit-scrollbar-thumb:hover, .pop-panel::-webkit-scrollbar-thumb:hover, .table-wrap::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); background-clip: content-box; }
-html { scrollbar-color: var(--scroll-thumb) var(--page); }
+/* ------------------------------------------------------------------
+   Scrollbars (2026-11-13). Three kinds, one family, both appearances:
+   - the page's own scrollbar (the window): 12px, a charcoal-grey thumb on a track one step darker
+     than the page, darker on hover and while dragged; never hidden;
+   - boxes that scroll on their own (wide tables, menus that open): the same colours, 10px;
+   - the side menu: lighter and thinner (8px) on a clear track, so it never competes with the page.
+   Chromium, Edge and Safari use ::-webkit-scrollbar (with hover). Firefox has no such pseudo-
+   elements: it gets the standard thin scrollbar in the same colours (no hover there). The standard
+   properties are set only for Firefox, because in Chromium 121+ they switch the ::-webkit styles off.
+   Scrolling itself (wheel, keys, touch) and the page's direction are untouched.
+   ------------------------------------------------------------------ */
+html::-webkit-scrollbar { width: 12px; height: 12px; }
+html::-webkit-scrollbar-track { background: var(--gs-track); }
+html::-webkit-scrollbar-thumb { background: var(--gs-thumb); border-radius: 999px; border: 3px solid var(--gs-track); }
+html::-webkit-scrollbar-thumb:hover { background: var(--gs-thumb-hover); }
+html::-webkit-scrollbar-thumb:active { background: var(--gs-thumb-active); }
+html::-webkit-scrollbar-corner { background: var(--gs-track); }
+
+.table-wrap::-webkit-scrollbar, .pop-panel::-webkit-scrollbar, .doc-lines::-webkit-scrollbar { width: 10px; height: 10px; }
+.table-wrap::-webkit-scrollbar-track, .pop-panel::-webkit-scrollbar-track, .doc-lines::-webkit-scrollbar-track { background: var(--gs-track); border-radius: 999px; }
+.table-wrap::-webkit-scrollbar-thumb, .pop-panel::-webkit-scrollbar-thumb, .doc-lines::-webkit-scrollbar-thumb { background: var(--gs-thumb); border-radius: 999px; border: 2px solid var(--gs-track); }
+.table-wrap::-webkit-scrollbar-thumb:hover, .pop-panel::-webkit-scrollbar-thumb:hover, .doc-lines::-webkit-scrollbar-thumb:hover { background: var(--gs-thumb-hover); }
+
+.rail-nav::-webkit-scrollbar { width: 8px; }
+.rail-nav::-webkit-scrollbar-track { background: transparent; }
+.rail-nav::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+.rail-nav::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); background-clip: content-box; }
+
+@supports not selector(::-webkit-scrollbar) {
+  html { scrollbar-width: thin; scrollbar-color: var(--gs-thumb) var(--gs-track); }
+  .table-wrap, .pop-panel, .doc-lines { scrollbar-width: thin; scrollbar-color: var(--gs-thumb) var(--gs-track); }
+  .rail-nav { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+}
+
+/* ------------------------------------------------------------------
+   Logo (founder's pack V2, src/app/app/shell/brand.tsx): the light file on light surfaces, the dark
+   file on dark ones, the mark alone in the collapsed menu. Proportions come from the files; no effects.
+   ------------------------------------------------------------------ */
+.brand-logo { display: inline-flex; align-items: center; line-height: 0; }
+.brand-logo img { display: block; max-width: 100%; height: auto; }
+.brand-logo .logo-on-dark, .brand-logo .logo-mark { display: none; }
+:root[data-theme="dark"] .brand-logo .logo-full.logo-on-light { display: none; }
+:root[data-theme="dark"] .brand-logo .logo-full.logo-on-dark { display: block; }
+.auth-brand .brand { padding: 0; }
 
 /* Collapsed (wide screens only): icons, the mark, tooltips; the words stay for screen readers. */
 @media (min-width: 761px) {
@@ -458,7 +502,10 @@ html { scrollbar-color: var(--scroll-thumb) var(--page); }
   :root[data-rail="collapsed"] .rail { padding-inline: 12px; align-items: stretch; }
   :root[data-rail="collapsed"] .rail-top { flex-direction: column; gap: 10px; }
   :root[data-rail="collapsed"] .rail-top .brand { justify-content: center; padding: 0; }
-  :root[data-rail="collapsed"] .brand-name,
+  :root[data-rail="collapsed"] .rail .brand-logo .logo-full { display: none; }
+  :root[data-rail="collapsed"] .rail .brand-logo .logo-mark.logo-on-light { display: block; }
+  :root[data-rail="collapsed"][data-theme="dark"] .rail .brand-logo .logo-mark.logo-on-light { display: none; }
+  :root[data-rail="collapsed"][data-theme="dark"] .rail .brand-logo .logo-mark.logo-on-dark { display: block; }
   :root[data-rail="collapsed"] .rail-link .label,
   :root[data-rail="collapsed"] .org-card-text,
   :root[data-rail="collapsed"] .org-chev,

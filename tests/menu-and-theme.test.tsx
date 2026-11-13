@@ -47,6 +47,10 @@ describe("the side menu", () => {
     const links = owner.match(/<a [^>]*class="rail-link[^"]*"[^>]*>/g) ?? [];
     expect(links.length).toBeGreaterThan(8);
     for (const a of links) expect(a).toMatch(/title="[^"]+"/);
+    // The approved logo (pack V2): the light and dark horizontal files and the mark for the collapsed menu,
+    // from public/brand, never a drawn approximation.
+    for (const f of ["lafta-horizontal-light.png", "lafta-horizontal-dark.png", "lafta-mark-light.png", "lafta-mark-dark.png"]) expect(owner).toContain(`src="/brand/${f}"`);
+    expect(owner).not.toContain("brand-name");
     expect(owner).toContain('class="rail-toggle"');
     expect(owner).toContain("theme-toggle");
 

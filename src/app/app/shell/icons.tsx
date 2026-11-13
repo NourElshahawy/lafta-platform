@@ -48,17 +48,6 @@ export function Icon({ name, size = 20, className }: { name: IconName; size?: nu
   );
 }
 
-/** LAFTA's mark: a lime rounded square with a charcoal tag. Drawn for LAFTA. */
-export function LogoMark({ size = 34 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 34 34" aria-hidden="true" focusable="false">
-      <rect width="34" height="34" rx="10" fill="#D4F04A" />
-      <path d="M10.5 9.5h13a2.5 2.5 0 0 1 2.5 2.5v8.5a2.5 2.5 0 0 1-2.5 2.5H17l-4.5 3.5V23h-2a2.5 2.5 0 0 1-2.5-2.5V12a2.5 2.5 0 0 1 2.5-2.5z" fill="#1C1C1A" />
-      <rect x="13.5" y="13.5" width="7" height="5" rx="1.6" fill="#D4F04A" />
-    </svg>
-  );
-}
-
 /** Which icon a page or a quick action gets, by its address. */
 export function iconFor(href: string): IconName {
   if (href === "/app") return "home";

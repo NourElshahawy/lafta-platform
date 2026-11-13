@@ -1227,3 +1227,13 @@ Built on `design/sidebar-darkmode-20261113` after the founder's request of the s
 | Side menu | Identity, a list that scrolls on its own, and a foot with the catalog, settings and the account. Collapses to icons on wide screens; a drawer on phones. Same links and permissions. | Q-DESIGN-03 |
 | Sideways scroll | Two causes fixed. The hidden checkbox that opens the phone menu sat past the window's edge in RTL (+17px at 768px). A file field's natural width pushed the expenses page sideways at 320px (+43px). Checked on 16 pages at 1440, 768, 390 and 320px (about 400% zoom), in both appearances. | — |
 | Logo | The approved logo pack has not reached the working machine; the drawn mark stays in one place until it does. | Q-DESIGN-04 |
+
+## Implementation checkpoint — 2026-11-13, late evening (approved logo, page scrollbar, workspace)
+
+Built on `design/logo-scrollbar-20261113` on top of the dark-appearance branch. No permission, rule, figure, API or migration changed.
+
+| Area | What the code does | Stays open |
+|---|---|---|
+| Logo | The founder's pack V2, from its transparent PNGs (the traced SVGs are not used): light and dark horizontal logos, the mark in the collapsed menu, the pack's favicons and app icon. One component (`shell/brand.tsx`); the drawn mark and the Aref Ruqaa font are removed. | — (Q-DESIGN-04 closed) |
+| Page scrollbar | The window's own scrollbar styled in both appearances (12px, charcoal-grey thumb, hover and dragged states), boxes that scroll on their own in the same colours, the side menu kept lighter. Firefox gets the standard thin scrollbar in the same colours. Never hidden. | Q-DESIGN-02 (values) |
+| Workspace | Old archives and handoffs moved to `D:\Projects\_archive\lafta-2026-11-13\` (outside every repository), with exact duplicates and generated files deleted. The list and reasons are in the archive's README and in this branch's report. | `platform-verify` worktree kept (only copy of a demo-accounts file) |

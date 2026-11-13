@@ -142,4 +142,32 @@ A script in `<head>` (`src/app/theme.tsx`) applies the theme before the page pai
 
 ## Logo
 
-The founder chose an approved logo pack on 2026-11-13. It has **not reached this machine**, so the app still shows the drawn mark from one place (`src/app/app/shell/brand.tsx`). That one file switches to the approved files: the light version on light surfaces, the dark version on dark surfaces, and the mark when the menu is collapsed and for the icon (Q-DESIGN-04). No logo was redrawn.
+Applied on 2026-11-13 from the founder's approved pack V2 (`D:\Projects\LAFTA_LOGO_PACK_V2`: «LAFTA | لفتة» with the two overlapping squares).
+
+**Which files are used:**
+- The pack's **transparent PNGs**, cropped of empty margin and resized only. Nothing redrawn, recoloured or re-lettered, and no effects.
+- **Not the SVGs:** they are auto-traced from a generated image, and their edges and some letter shapes are less exact than the PNGs.
+
+| File | Where |
+|---|---|
+| `public/brand/lafta-horizontal-light.png` (693×144) | Light appearance: the open side menu (34px high), the phone drawer, the signed-out pages (44px) |
+| `public/brand/lafta-horizontal-dark.png` | The same places in the dark appearance |
+| `public/brand/lafta-mark-light.png` / `-dark.png` (221×192) | The collapsed side menu |
+| `src/app/favicon.ico` (16/32/48), `src/app/icon.png` (64), `src/app/apple-icon.png` (180) | Browser tab, bookmarks, home-screen icon (the pack's own favicon files) |
+
+**One component:** `src/app/app/shell/brand.tsx`. CSS picks the file for the appearance and the menu state (design-system.css, «Logo»), so the theme set before paint never shows the wrong one. The old drawn mark and its font (Aref Ruqaa) were removed.
+
+## Scrollbars
+
+| Kind | Size | Light | Dark | Where |
+|---|---|---|---|---|
+| The page's own (the window) | 12px, thumb inset 3px | track `#EEEBE3`, thumb `#8A877F`, hover `#5C5B55`, dragged `#3F3E3A` | track `#171816`, thumb `#686C62`, hover `#8A8E83`, dragged `#A9ADA1` | every page |
+| Boxes that scroll on their own | 10px | same tokens | same tokens | wide tables, menus that open |
+| The side menu | 8px, clear track | `--scroll-thumb` `#D9D4C7`, hover `#B9B3A3` | `#3C3F38`, hover `#565A50` | the menu's list |
+
+**Browser support:**
+- **Chromium, Edge and Safari:** `::-webkit-scrollbar`, with hover.
+- **Firefox:** `scrollbar-width: thin` and `scrollbar-color` in the same colours (no hover there). The standard properties are given only to Firefox (`@supports not selector(::-webkit-scrollbar)`), because in Chromium 121+ they switch the `::-webkit` styles off.
+- **Phones and touch screens:** the system's own overlay scrollbar, shown while scrolling.
+
+**Never hidden.** Scrolling (wheel, keys, touch) and direction are untouched.

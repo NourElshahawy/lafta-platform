@@ -279,7 +279,6 @@ textarea { font: inherit; padding: 10px 12px; border: 1px solid var(--line); bor
 .nav-toggle { position: fixed; top: 0; inset-inline-start: 0; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; overflow: hidden; }
 
 .rail { background: var(--rail); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; gap: 16px; padding: 20px 14px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
-.wordmark { font-family: "Aref Ruqaa", "Readex Pro", serif; font-weight: 700; font-size: 34px; line-height: 1; color: var(--ink); text-decoration: none; display: inline-block; padding: 0 4px 6px; }
 .rail-head { display: grid; gap: 10px; }
 .rail-org { margin: 0; font-weight: 600; font-size: 15px; padding: 0 4px; }
 .rail-form { display: grid; gap: 4px; margin: 0; }

@@ -18,7 +18,7 @@
 
 **الصور:**
 - `review/app/` (لوحة الشركة) و`review/site/` (الموقع).
-- الصور الـPNG الكاملة برّه المستودع: `D:\Projects\_lafta-worktrees\identity-before` و`identity-after`.
+- الصور الـPNG الكاملة برّه المستودع: `D:\Projects\_archive\lafta-2026-11-13\screenshots\identity-before` و`D:\Projects\_archive\lafta-2026-11-13\screenshots\identity-after`.
 
 ## 1. لوحة الشركة: قبل وبعد
 
