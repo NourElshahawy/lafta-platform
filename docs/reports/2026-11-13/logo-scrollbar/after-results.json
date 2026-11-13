@@ -1,0 +1,156 @@
+{
+  "ranAt": "2026-11-13T17:06:44.920Z",
+  "platform": "http://localhost:3150",
+  "rows": [
+    {
+      "name": "light-login-logo",
+      "logo": [
+        {
+          "src": "lafta-horizontal-light.png",
+          "w": 212,
+          "h": 44,
+          "alt": "لفتة LAFTA"
+        }
+      ]
+    },
+    {
+      "name": "light-login-logo-phone",
+      "logo": [
+        {
+          "src": "lafta-horizontal-light.png",
+          "w": 212,
+          "h": 44,
+          "alt": "لفتة LAFTA"
+        }
+      ]
+    },
+    {
+      "name": "light-sidebar-top-expanded",
+      "logo": [
+        {
+          "src": "lafta-horizontal-light.png",
+          "w": 164,
+          "h": 34,
+          "alt": "لفتة LAFTA"
+        }
+      ]
+    },
+    {
+      "name": "light-page-scrollbar-desktop",
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "light-sidebar-top-collapsed",
+      "logo": [
+        {
+          "src": "lafta-mark-light.png",
+          "w": 41,
+          "h": 36,
+          "alt": "لفتة LAFTA"
+        }
+      ]
+    },
+    {
+      "name": "light-collapsed-desktop",
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "light-phone-menu-logo",
+      "logo": [
+        {
+          "src": "lafta-horizontal-light.png",
+          "w": 164,
+          "h": 34,
+          "alt": "لفتة LAFTA"
+        }
+      ]
+    },
+    {
+      "name": "light-page-scrollbar-phone",
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "light-icons",
+      "icons": [
+        "icon /favicon.ico?favicon.4071u6srungyc.ico 48x48",
+        "icon /icon.png?icon.04qidgpda913g.png 64x64",
+        "apple-touch-icon /apple-icon.png?apple-icon.447c7ylf91d52.png 180x180"
+      ]
+    },
+    {
+      "name": "dark-login-logo",
+      "logo": [
+        {
+          "src": "lafta-horizontal-dark.png",
+          "w": 212,
+          "h": 44,
+          "alt": "لفتة LAFTA"
+        }
+      ]
+    },
+    {
+      "name": "dark-login-logo-phone",
+      "logo": [
+        {
+          "src": "lafta-horizontal-dark.png",
+          "w": 212,
+          "h": 44,
+          "alt": "لفتة LAFTA"
+        }
+      ]
+    },
+    {
+      "name": "dark-sidebar-top-expanded",
+      "logo": [
+        {
+          "src": "lafta-horizontal-dark.png",
+          "w": 164,
+          "h": 34,
+          "alt": "لفتة LAFTA"
+        }
+      ]
+    },
+    {
+      "name": "dark-page-scrollbar-desktop",
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "dark-sidebar-top-collapsed",
+      "logo": [
+        {
+          "src": "lafta-mark-dark.png",
+          "w": 41,
+          "h": 36,
+          "alt": "لفتة LAFTA"
+        }
+      ]
+    },
+    {
+      "name": "dark-collapsed-desktop",
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "dark-phone-menu-logo",
+      "logo": [
+        {
+          "src": "lafta-horizontal-dark.png",
+          "w": 164,
+          "h": 34,
+          "alt": "لفتة LAFTA"
+        }
+      ]
+    },
+    {
+      "name": "dark-page-scrollbar-phone",
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "dark-icons",
+      "icons": [
+        "icon /favicon.ico?favicon.4071u6srungyc.ico 48x48",
+        "icon /icon.png?icon.04qidgpda913g.png 64x64",
+        "apple-touch-icon /apple-icon.png?apple-icon.447c7ylf91d52.png 180x180"
+      ]
+    }
+  ]
+}

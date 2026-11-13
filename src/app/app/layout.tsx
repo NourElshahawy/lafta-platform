@@ -17,7 +17,10 @@ import { chosenBranch, navSystems, quickActions, roleHint, visibleBranches } fro
 import { NavLink } from "./shell/nav-link";
 import { AutoSubmitSelect } from "./shell/auto-submit-select";
 import { CurrentPath } from "./shell/current-path";
-import { Icon, LogoMark, iconFor } from "./shell/icons";
+import { Icon, iconFor } from "./shell/icons";
+import { Brand } from "./shell/brand";
+import { RailToggle } from "./shell/rail-toggle";
+import { ThemeFollowDevice, ThemeToggle } from "./shell/theme-toggle";
 
 export const dynamic = "force-dynamic";
 
@@ -69,13 +72,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <aside className="rail" aria-label="التنقل">
         <div className="rail-head">
           <div className="rail-top">
-            <Link href="/app" className="brand" aria-label="لفتة، لوحة الشركة">
-              <LogoMark />
-              <span className="brand-name">لفتة<small>LAFTA</small></span>
-            </Link>
+            <Link href="/app" className="brand" aria-label="لفتة، لوحة الشركة"><Brand /></Link>
+            <RailToggle />
             <label htmlFor="nav-toggle" className="menu-close" role="button" tabIndex={0} aria-label="اقفل القائمة"><Icon name="close" /></label>
           </div>
-          <div className="org-card">
+          <div className="org-card" title={org.name}>
             <span className="tile-icon"><Icon name="store" /></span>
             <div className="org-card-text">
               <span className="org-card-name">{org.name}</span>
@@ -83,7 +84,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </div>
             {orgs.length > 1 && (
               <>
-                <Icon name="chevron" />
+                <Icon name="chevron" className="org-chev" />
                 <form action={switchOrganization} className="org-switch">
                   <label className="sr-only" htmlFor="org-switch">غيّر الشركة</label>
                   <AutoSubmitSelect id="org-switch" name="orgId" defaultValue={org.id}>
@@ -108,32 +109,39 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
 
         <nav className="rail-nav">
-          <NavLink href="/app" className="rail-link"><Icon name="home" />{d.dashboard ? "لوحة الشركة" : "الرئيسية"}</NavLink>
+          <NavLink href="/app" className="rail-link" title={d.dashboard ? "لوحة الشركة" : "الرئيسية"}><Icon name="home" /><span className="label">{d.dashboard ? "لوحة الشركة" : "الرئيسية"}</span></NavLink>
           {open.map(({ system: s, entry, links }) => (
             <div key={s.key} className="rail-system">
               {/* A system with sections (the ERP): its overview (when the member may open it), then each
                   section, in the menu itself. Without sections: one link to the system. */}
               {!d.sections[s.key] ? (
-                <NavLink href={entry} match={s.href} className="rail-link"><Icon name={iconFor(s.href)} />{s.nameAr}</NavLink>
+                <NavLink href={entry} match={s.href} className="rail-link" title={s.nameAr}><Icon name={iconFor(s.href)} /><span className="label">{s.nameAr}</span></NavLink>
               ) : links.some((l) => l.href === s.href) ? (
-                <NavLink href={s.href} className="rail-link"><Icon name="layers" />{s.nameAr}</NavLink>
+                <NavLink href={s.href} className="rail-link" title={s.nameAr}><Icon name="layers" /><span className="label">{s.nameAr}</span></NavLink>
               ) : (
                 <p className="rail-group">{s.nameAr}</p>
               )}
               {d.sections[s.key]?.map((g) => (
-                <NavLink key={g.title} href={g.href} paths={g.paths} className="rail-link sub"><Icon name={iconFor(g.href)} />{g.title}</NavLink>
+                <NavLink key={g.title} href={g.href} paths={g.paths} className="rail-link sub" title={g.title}><Icon name={iconFor(g.href)} /><span className="label">{g.title}</span></NavLink>
               ))}
             </div>
           ))}
-          {d.customers && <NavLink href="/app/customers" className="rail-link"><Icon name="users" />العملاء</NavLink>}
-          <hr className="rail-sep" />
+          {d.customers && <NavLink href="/app/customers" className="rail-link" title="العملاء"><Icon name="users" /><span className="label">العملاء</span></NavLink>}
+        </nav>
+
+        {/* Settings and the account stay at the foot; only the list above scrolls when it is long. */}
+        <div className="rail-foot">
           {d.manageOrg && (
-            <NavLink href="/app/settings/systems" className="rail-link">
-              <Icon name="grid" />استكشف الأنظمة{off.length > 0 && <span className="count" aria-label={`${off.length} مش مفعّلة`}>{count(off.length)}</span>}
+            <NavLink href="/app/settings/systems" className="rail-link" title="استكشف الأنظمة">
+              <Icon name="grid" /><span className="label">استكشف الأنظمة</span>{off.length > 0 && <span className="count" aria-label={`${off.length} مش مفعّلة`}>{count(off.length)}</span>}
             </NavLink>
           )}
-          <NavLink href="/app/settings" match="/app/settings" except={d.manageOrg ? "/app/settings/systems" : undefined} className="rail-link"><Icon name="settings" />الشركة والفريق</NavLink>
-        </nav>
+          <NavLink href="/app/settings" match="/app/settings" except={d.manageOrg ? "/app/settings/systems" : "/app/settings/account"} className="rail-link" title="الشركة والفريق"><Icon name="settings" /><span className="label">الشركة والفريق</span></NavLink>
+          <NavLink href="/app/settings/account" className="rail-link rail-account" title={user.name}>
+            <span className="avatar"><Icon name="user" size={18} /></span>
+            <span className="label"><strong>{user.name}</strong><small>{d.role}</small></span>
+          </NavLink>
+        </div>
       </aside>
       <label htmlFor="nav-toggle" className="scrim" aria-hidden="true" />
 
@@ -146,6 +154,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <input id="q" name="q" type="search" placeholder="دوّر: عميل، صنف، فاتورة، طلب…" minLength={2} maxLength={80} />
           </form>
           <div className="bar-actions">
+            <ThemeToggle />
             <Link href="/app/notifications" className="icon-btn bell" aria-label={d.unread ? `الإشعارات، ${d.unread} جديدة` : "الإشعارات"}>
               <Icon name="bell" />{d.unread > 0 && <span className="dot">{count(Math.min(d.unread, 99))}</span>}
             </Link>
@@ -170,6 +179,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 <p className="pop-head"><strong>{user.name}</strong>{d.role}</p>
                 <Link href="/app/settings/account"><Icon name="user" />حسابك وكلمة السر</Link>
                 <Link href="/app/notifications"><Icon name="bell" />الإشعارات{d.unread > 0 && <span className="count">{count(Math.min(d.unread, 99))}</span>}</Link>
+                <ThemeFollowDevice />
                 <LogoutButton />
               </div>
             </details>

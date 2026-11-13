@@ -95,7 +95,7 @@
 | لوحة الكاشير (صلاحيات أقل) | `cashier-dashboard-desktop.png` |
 | الدخول | `login-desktop.png` |
 
-**الـ36 صورة كاملين** (قبل وبعد) برّه المستودع، في `D:\Projects\_lafta-worktrees\identity-before` و`identity-after`. نتايج المقاسات: `identity/after-results.json`.
+**الـ36 صورة كاملين** (قبل وبعد) برّه المستودع، في `D:\Projects\_archive\lafta-2026-11-13\screenshots\identity-before` و`D:\Projects\_archive\lafta-2026-11-13\screenshots\identity-after`. نتايج المقاسات: `identity/after-results.json`.
 
 ## 6. اللي لسه
 

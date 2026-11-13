@@ -69,7 +69,7 @@ await attempt('A: solo owner', async () => {
   // choose ERP + store only (CRM off)
   await p.eval(`(() => { document.querySelectorAll('input[name=product]').forEach((i) => { i.checked = i.value === 'erp' || i.value === 'store'; }); document.querySelector('form button[type=submit]').click(); })()`);
   await p.waitFor(`location.pathname === '/app'`, 25000); await sleep(1200); await p.eval(HELP);
-  const nav = await p.eval(`[...document.querySelectorAll('.rail-nav a')].map((a) => a.innerText.replace(/\\s+/g, ' ').trim())`);
+  const nav = await p.eval(`[...document.querySelectorAll('.rail a')].map((a) => a.innerText.replace(/\\s+/g, ' ').trim())`);
   check('C: after choosing ERP + store the daily menu shows only those (and what every company has), with a way back to the catalog', nav.some((x) => x.includes('ERP')) && nav.some((x) => x.includes('المتجر')) && !nav.some((x) => x.includes('CRM') || x.includes('الحجوزات') || x.includes('التشغيل')) && nav.some((x) => x.startsWith('استكشف الأنظمة')), nav.join(' | '));
   await shot(p, 'c2-dashboard-after-choice');
 
@@ -212,7 +212,7 @@ await attempt('B: branches and roles', async () => {
   const p = await b.newPage({ width: 1280, height: 860 });
   const cashier = accs.find((a) => a.company.includes('كهربائية') && a.name.includes('كاشير فرع التجمع'));
   await signIn(p, cashier);
-  const home = await p.eval(`({ figures: !!document.querySelector('.figures'), nav: [...document.querySelectorAll('.rail-nav a')].map((a) => a.innerText.trim()).join('|') })`);
+  const home = await p.eval(`({ figures: !!document.querySelector('.figures'), nav: [...document.querySelectorAll('.rail a')].map((a) => a.innerText.trim()).join('|') })`);
   check('B: a cashier’s home has no company figures and no catalog entry', !home.figures && !home.nav.includes('استكشف الأنظمة'), home.nav);
   await go(p, '/app/erp/pos');
   const c = await p.eval(`({ groups: [...document.querySelectorAll('.rail-nav a.rail-link.sub')].map((x) => x.innerText.trim()).join('|'), links: [...document.querySelectorAll('.rail-nav a, .ws-pills a')].map((x) => x.innerText.trim()).join('|'), regs: [...document.querySelectorAll('main.page section.card .booking-head strong')].map((x) => x.innerText).join('|') })`);

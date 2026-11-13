@@ -91,7 +91,83 @@ The same tokens are used by the company app (`src/app/design-system.css`) and by
 ## Not decided (Q-DESIGN-02)
 
 - Exact colour values and the final typeface.
-- A dark mode.
 - An English (left-to-right) version of the company app.
 - Illustrations and photos.
 - Screen-by-screen approval.
+
+## Dark appearance (2026-11-13 evening)
+
+The dark appearance is its own set of values, not an inversion. It's chosen from the switch in the top bar (and on the signed-out pages). The first visit follows the device. «المظهر زي الجهاز» in the person's menu goes back to following it.
+
+The choice is kept in this browser only (`localStorage['lafta-theme']`) and is never sent to the server.
+
+A script in `<head>` (`src/app/theme.tsx`) applies the theme before the page paints, so the wrong theme never flashes.
+
+**Pages that stay light:**
+- Companies' own public pages (store, website, portal, directory listing): they carry the company's look.
+- Printing.
+- Receipts and invoices: they are documents.
+
+| Token | Light | Dark |
+|---|---|---|
+| `--page` | `#F7F5EF` | `#121311` |
+| `--surface` | `#FFFFFF` | `#1B1C19` |
+| `--surface-2` | `#FBFAF6` | `#222420` |
+| `--line` / `--line-strong` | `#ECE8DF` / `#D9D4C7` | `#2E302B` / `#3D403A` |
+| `--ink` / `--ink-2` / `--ink-3` | `#1C1C1A` / `#5C5B55` / `#8A8880` | `#F1F0EA` / `#BAB8AF` / `#8F8D85` |
+| `--lime` (behind `--on-lime` `#1C1C1A`) | `#D4F04A` | `#D4F04A` |
+| `--lime-tint` / `--lime-ink` | `#F1F8D3` / `#4B6407` | `#283010` / `#D4F04A` |
+| `--danger` on `--danger-tint` | `#B42318` on `#FDECEA` | `#FF9289` on `#3A1D1A` |
+| `--warn` on `--warn-tint` | `#8A5A00` on `#FFF4D6` | `#F2C35B` on `#382D13` |
+| `--info` on `--info-tint` | `#1F57B0` on `#E8F0FC` | `#93B9FF` on `#17253B` |
+| `--on-ink` (text on the charcoal/light button) | `#FFFFFF` | `#141513` |
+| `--rail-bg` | `#FFFFFF` | `#161715` |
+| `--scroll-thumb` / hover | `#D9D4C7` / `#B9B3A3` | `#3C3F38` / `#565A50` |
+
+**Contrast (dark):** text on surface about 15:1; secondary text about 8:1; tertiary about 5:1; lime icons on the lime tint about 11:1; state colours on their tints at least 7:1. The main button is lime with dark text in both appearances.
+
+## Side menu (2026-11-13 evening)
+
+**Three parts:**
+1. The identity: the logo, the collapse button, the company card and the branch.
+2. The list: the dashboard, then each system with its sections, then customers. It scrolls vertically inside the menu when it is longer than the window.
+3. The foot: the systems catalog, settings, and the person's account. It always stays visible.
+
+**Rules:**
+- The menu never scrolls sideways; long names are cut with an ellipsis and keep a tooltip.
+- **Collapse (wide screens):** icons only, the logo's mark only, and a tooltip on every item. The words stay for screen readers (visually hidden, not removed). The choice is kept in this browser (`localStorage['lafta-rail']`) and applied before paint.
+- **Phones:** the menu is a drawer opened from «القائمة» and closed with ✕ or by tapping outside.
+- **States:** the current item has a lime tint (dark: a deep lime tint with lime icons); hover is a quiet surface; focus is a 2px outline.
+- **Scrollbar:** thin (8px, or `scrollbar-width: thin`), a neutral thumb that changes with the appearance, no track. The same on menus that open and on tables that scroll on their own.
+
+## Logo
+
+Applied on 2026-11-13 from the founder's approved pack V2 (`D:\Projects\LAFTA_LOGO_PACK_V2`: «LAFTA | لفتة» with the two overlapping squares).
+
+**Which files are used:**
+- The pack's **transparent PNGs**, cropped of empty margin and resized only. Nothing redrawn, recoloured or re-lettered, and no effects.
+- **Not the SVGs:** they are auto-traced from a generated image, and their edges and some letter shapes are less exact than the PNGs.
+
+| File | Where |
+|---|---|
+| `public/brand/lafta-horizontal-light.png` (693×144) | Light appearance: the open side menu (34px high), the phone drawer, the signed-out pages (44px) |
+| `public/brand/lafta-horizontal-dark.png` | The same places in the dark appearance |
+| `public/brand/lafta-mark-light.png` / `-dark.png` (221×192) | The collapsed side menu |
+| `src/app/favicon.ico` (16/32/48), `src/app/icon.png` (64), `src/app/apple-icon.png` (180) | Browser tab, bookmarks, home-screen icon (the pack's own favicon files) |
+
+**One component:** `src/app/app/shell/brand.tsx`. CSS picks the file for the appearance and the menu state (design-system.css, «Logo»), so the theme set before paint never shows the wrong one. The old drawn mark and its font (Aref Ruqaa) were removed.
+
+## Scrollbars
+
+| Kind | Size | Light | Dark | Where |
+|---|---|---|---|---|
+| The page's own (the window) | 12px, thumb inset 3px | track `#EEEBE3`, thumb `#8A877F`, hover `#5C5B55`, dragged `#3F3E3A` | track `#171816`, thumb `#686C62`, hover `#8A8E83`, dragged `#A9ADA1` | every page |
+| Boxes that scroll on their own | 10px | same tokens | same tokens | wide tables, menus that open |
+| The side menu | 8px, clear track | `--scroll-thumb` `#D9D4C7`, hover `#B9B3A3` | `#3C3F38`, hover `#565A50` | the menu's list |
+
+**Browser support:**
+- **Chromium, Edge and Safari:** `::-webkit-scrollbar`, with hover.
+- **Firefox:** `scrollbar-width: thin` and `scrollbar-color` in the same colours (no hover there). The standard properties are given only to Firefox (`@supports not selector(::-webkit-scrollbar)`), because in Chromium 121+ they switch the `::-webkit` styles off.
+- **Phones and touch screens:** the system's own overlay scrollbar, shown while scrolling.
+
+**Never hidden.** Scrolling (wheel, keys, touch) and direction are untouched.

@@ -1,0 +1,136 @@
+{
+  "ranAt": "2026-11-13T15:41:19.833Z",
+  "platform": "http://localhost:3150",
+  "shots": [
+    {
+      "name": "light-login",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/login",
+      "theme": null
+    },
+    {
+      "name": "light-login",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/login",
+      "theme": null
+    },
+    {
+      "name": "light-dashboard",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": null
+    },
+    {
+      "name": "light-dashboard",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": null
+    },
+    {
+      "name": "light-dashboard-menu-open",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": null
+    },
+    {
+      "name": "light-sidebar-long",
+      "size": "short",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": null
+    },
+    {
+      "name": "light-erp-overview",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp",
+      "theme": null
+    },
+    {
+      "name": "light-erp-pos",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/pos",
+      "theme": null
+    },
+    {
+      "name": "light-erp-pos",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/erp/pos",
+      "theme": null
+    },
+    {
+      "name": "light-erp-reports",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/reports",
+      "theme": null
+    },
+    {
+      "name": "light-empty-customers",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/customers",
+      "theme": null
+    },
+    {
+      "name": "light-deferred-crm",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/crm",
+      "theme": null
+    },
+    {
+      "name": "light-dashboard-collapsed",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": null
+    },
+    {
+      "name": "light-erp-pos-collapsed",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/pos",
+      "theme": null
+    },
+    {
+      "name": "light-bookings",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/bookings",
+      "theme": null
+    },
+    {
+      "name": "light-bookings",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/bookings",
+      "theme": null
+    },
+    {
+      "name": "light-denied-treasury",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/treasury",
+      "theme": null
+    },
+    {
+      "name": "light-denied-treasury",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/erp/treasury",
+      "theme": null
+    }
+  ],
+  "sideways": [
+    "light /app/erp/stock tablet +17px",
+    "light /app/erp/expenses tiny +43px"
+  ]
+}

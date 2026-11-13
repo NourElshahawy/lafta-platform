@@ -8,11 +8,12 @@ import path from 'node:path';
 const EDGE = process.env.EDGE_PATH || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function launch({ port = 9333 } = {}) {
+/** `scrollbars: true` keeps the page's scrollbars in screenshots (they are hidden by default so pages compare cleanly). */
+export async function launch({ port = 9333, scrollbars = false } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'lafta-edge-'));
   const child = spawn(EDGE, [
     '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`,
-    '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars',
+    '--no-first-run', '--no-default-browser-check', '--disable-extensions', ...(scrollbars ? [] : ['--hide-scrollbars']),
     '--disable-background-networking', '--disable-sync', '--disable-component-update', '--lang=ar',
     'about:blank',
   ], { stdio: 'ignore' });
@@ -45,6 +46,7 @@ export async function launch({ port = 9333 } = {}) {
     const s = (m, p) => send(m, p, sessionId);
     await s('Page.enable'); await s('Runtime.enable'); await s('Network.enable'); await s('Log.enable');
     await s('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile });
+    if (scrollbars) await s('Emulation.setScrollbarsHidden', { hidden: false }).catch(() => {});
     if (mobile) await s('Emulation.setTouchEmulationEnabled', { enabled: true });
     if (reducedMotion) await s('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     const errors = []; const responses = [];
@@ -96,6 +98,7 @@ export async function launch({ port = 9333 } = {}) {
       },
       async size(w, h, { mobile: m = mobile, scale: sc = scale } = {}) {
         await s('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: sc, mobile: m });
+        if (scrollbars) await s('Emulation.setScrollbarsHidden', { hidden: false }).catch(() => {});
       },
       async shot(file, { full = false, selector = null, pad = 0, format = 'png', quality = 82 } = {}) {
         mkdirSync(path.dirname(file), { recursive: true });
