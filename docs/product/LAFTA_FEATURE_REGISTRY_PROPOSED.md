@@ -1,4 +1,4 @@
-> **Platform scope — 2026-11-13 (D-SCOPE-001 to D-SCOPE-005).** The platform offers two systems, Booking and the ERP, with the shared core. Everything else is DEFERRED: kept in code, tables and tests, closed on the server for every company (`docs/drafts/DEFERRED_PRODUCTS.md`). "Working" below means evidence from the code and tests on the local machine. It does not mean release-ready, and merging into `main` is not that evidence (D-SCOPE-005).
+> **Platform scope — 2026-11-13 (D-REORG-001 to D-REORG-003, D-SCOPE-001 to D-SCOPE-005).** Work priority: Booking and the ERP are ACTIVE; the shared core is ACTIVE as needed; everything else is DRAFT / DEFERRED for active work and stays in the long-term vision unless the founder retires it. The platform offers two systems, Booking and the ERP, with the shared core. Everything else is DEFERRED: kept in code, tables and tests, closed on the server for every company (`docs/drafts/DEFERRED_PRODUCTS.md`). "Working" below means evidence from the code and tests on the local machine. It does not mean release-ready, and merging into `main` is not that evidence (D-SCOPE-005).
 
 | Feature ID | Feature / outcome | Product decision status | Implementation status | Evidence |
 |---|---|---|---|---|
@@ -8,7 +8,7 @@
 | F-SCOPE-004 | A shared customers page for Booking and the ERP (list, search, add) | CONFIRMED (D-SCOPE-002) | WORKING, first version: no edit, merge, duplicate check or history (Q-CUST-02, Q-CUST-04) | `tests/two-systems.test.ts`; browser `two-systems.mjs` |
 | F-SCOPE-005 | One list of offered systems; deferred systems closed on the server and shown as deferred | CONFIRMED (D-SCOPE-003) | WORKING | `tests/two-systems.test.ts` (11 tests); browser `two-systems.mjs` 40/40 |
 | F-SCOPE-006 | CRM, operations, online store, website and portal, LAFTA directory, analytics workspace | DEFERRED (D-SCOPE-002) | Built earlier as first versions; closed now; their tests keep running with `LAFTA_ACTIVE_PRODUCTS=all` | `docs/drafts/DEFERRED_PRODUCTS.md` |
-| F-SCOPE-007 | New visual identity for the site and the dashboard | CONFIRMED direction (D-DESIGN-001) | BLOCKED: reference images not received (Q-DESIGN-01) | — |
+| F-SCOPE-007 | New visual identity for the site and the dashboard | CONFIRMED direction (D-DESIGN-001, D-REORG-003); exact tokens OPEN (Q-DESIGN-02) | Unblocked on 2026-11-13; built on its own branch and PR | — |
 
 > **Current checkpoint — 2026-11-09:** The registry below remains a **PROPOSED candidate feature registry**. One cross-cutting policy was separately **CONFIRMED** by the founder as **D-COST-001**. It governs all domains, not an approval of any proposed feature. For its exact text see `LAFTA_ZERO_ADDITIONAL_COST_POLICY.md`. Older introductory wording below refers to the prior snapshot.
 

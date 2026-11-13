@@ -166,8 +166,8 @@ Nothing above was removed. The Q-SALE, Q-CUST, Q-SEC-04, Q-ERP-08, Q-STORE-03 an
 | Q-SCOPE-01 | OPEN | Which deferred system comes back first, and on what evidence? | None comes back without a recorded decision (D-SCOPE-003). |
 | Q-SCOPE-02 | OPEN | Data already saved in deferred products: open online orders that hold stock, CRM leads and tickets, operations tasks, published sites and portal links. Close them, hand them over, or keep them as they are? | Kept as they are and closed for everyone. Stock held by open online orders stays held. Only demo data exists today. |
 | Q-SCOPE-03 | OPEN | When a deferred product comes back, should it open for every company that never switched it off (today's rule), or start off for companies created while it was deferred? | It opens for every company without an "off" row. |
-| Q-SCOPE-04 | UNKNOWN | The text of D-REORG-001, D-REORG-002 and D-REORG-003, named in the 2026-11-13 checkpoint. | Not in the repository or on the working machine. Nothing was built from them. |
-| Q-DESIGN-01 | BLOCKED | The two reference images (dashboard and site) for the new visual identity (D-DESIGN-001). | Not received. The current look is unchanged. |
+| Q-SCOPE-04 | CLOSED 2026-11-13 | The text of D-REORG-001, D-REORG-002 and D-REORG-003, named in the 2026-11-13 checkpoint. | Received from the founder and recorded in the Decisions Log. |
+| Q-DESIGN-01 | CLOSED 2026-11-13 | The two reference images (dashboard and site) for the new visual identity (D-DESIGN-001). | Received with D-REORG-003. |
 | Q-ACC-01 | OPEN | Second-person rules and a solo owner: the manual journal entry (O-015, kept by D-SCOPE-004), the review of a payment above the book balance, and refund approval. | Unchanged: an owner with no staff cannot complete a manual journal entry. |
 | Q-SALE-01 | OPEN | In the first release, is the main sale the instant cashier receipt, the credit invoice to a named customer, or both? | Both are built and tested; no priority is set. |
 | Q-SALE-02 | OPEN | Mixed payment (cash and card) in one cashier sale: needed? How is it posted and closed in the shift? | One method per sale. |
@@ -183,3 +183,14 @@ Nothing above was removed. The Q-SALE, Q-CUST, Q-SEC-04, Q-ERP-08, Q-STORE-03 an
 | Q-SEC-04 | OPEN | Password recovery without a mail service (mail is off by default in production). | No manual link, unlike invitations. |
 | Q-ERP-08 | OPEN | When a trial ends, adding a branch, a member or a reading is refused. Is that intended? | `plans/service.ts` refuses. |
 | Q-STORE-03 | CLOSED 2026-11-13 (fix) | Publishing or withdrawing a store product: any branch, or the shipping branch? | The shipping branch, like the rest of the store. Test: `tests/two-systems.test.ts`. |
+
+## Questions from the reorganization checkpoint (D-REORG-001..003, 2026-11-13)
+
+The checkpoint's own questions, with what the work since then has shown. Nothing is decided here.
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-REORG-01 | OPEN | How does the earlier direction "the whole platform in V1" (`LAFTA_PROJECT_CONTEXT_FULL_V1.md`) relate to the two-system priority (D-REORG-002, D-SCOPE-001)? And does D-REORG-002's "do not disable shared code before review" allow closing the deferred products, as D-SCOPE-003 asked later that day? | Both texts are kept. The deferred products are closed reversibly after the dependency review; nothing is deleted or moved. |
+| Q-REORG-02 | OPEN | Which Booking and ERP parts are reused, refactored or replaced? | Evidence: `docs/reports/2026-11-13/LAFTA_PHASE1_BOOKING_ERP_REVIEW.md`. Everything there was kept; only confirmed bugs were fixed. |
+| Q-DESIGN-02 | OPEN | Exact design tokens (colours, typefaces, geometry), RTL and LTR behaviour, accessibility targets, and screen-by-screen approval (D-REORG-003). | The design system is built as PROPOSED tokens from the pictures and is reviewed on its own PR. |
+| Q-CI-03 | UNKNOWN | Are GitHub CI and branch protection on `main` active and green? | Not readable from the working machine: there is no GitHub CLI, and the tool's permission check refused reading the stored GitHub login for the API. The founder opens the PRs and reads CI on GitHub. |
