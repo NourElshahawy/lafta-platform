@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { orgToday } from "@/server/kernel/numbers";
 import { addTeamMember, as, newOrg, type TestOrg } from "./helpers";
 import { createBranch } from "@/modules/orgs/service";
 import { createItem, listWarehouses, stockIn, stockLevels } from "@/modules/inventory/service";
@@ -47,9 +48,12 @@ describe("operations: tasks", () => {
 
   it("recurring tasks are created once per date, skip dates are respected, and cancelled tasks are not counted as done", async () => {
     const org = await newOrg();
-    const today = new Date().toISOString().slice(0, 10);
-    const start = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
-    const skip = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
+    // "Today" is the company's own day (its time zone), as the service counts it. Taking the UTC
+    // date instead made this test fail every night between midnight in Cairo and midnight UTC.
+    const today = await as(org.owner, org.orgId, (tx) => orgToday(tx));
+    const back = (days: number) => new Date(Date.parse(`${today}T00:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
+    const start = back(6);
+    const skip = back(2);
     await as(org.owner, org.orgId, (tx, ctx) =>
       createRecurringRule(tx, ctx, { branchId: org.branchId, title: "فتح الفرع", frequency: "daily", startsOn: start, skipDates: [skip] }));
     const first = await as(org.owner, org.orgId, (tx, ctx) => generateRecurringTasks(tx, ctx, today));
