@@ -3,6 +3,7 @@ import { withOrg } from "@/server/kernel/db";
 import { ACTIVITIES, getActivities, listBranches } from "@/modules/orgs/service";
 import { Flash } from "../../flash";
 import { requireSession } from "../../lib";
+import { Icon } from "../../shell/icons";
 import { SettingsNav } from "../settings-nav";
 import { addBranchAction, createCompanyAction, saveActivitiesAction } from "../actions";
 
@@ -17,11 +18,13 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
   }));
   return (
     <>
-      <SettingsNav />
+      <SettingsNav title="بيانات الشركة" lead="اسم الشركة وفروعها ونشاطها، وشركاتك التانية في لفتة." />
       <Flash {...flash} />
-      <h2>بيانات الشركة</h2>
-      <div className="card">
-        <p><strong>{org.name}</strong></p>
+      <section className="card settings-card">
+        <div className="settings-card-head">
+          <span className="tile-icon small"><Icon name="store" size={18} /></span>
+          <h2>{org.name}</h2>
+        </div>
         <p className="muted">
           {d.branches.length === 0
             ? "الشركة مالهاش فروع. ده عادي لو شغلك أونلاين؛ لو عندك مكان تقدر تضيف فرع."
@@ -35,36 +38,44 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
           </form>
         )}
         <p className="muted small">الفرع الجديد مش بيتربط لوحده بالمتجر أو الموقع أو الحجز؛ ده بيحصل باختيارك من <Link href="/app/settings/products">الفروع في المنتجات</Link>.</p>
-      </div>
+      </section>
 
-      <h2>النشاط</h2>
-      <form action={saveActivitiesAction} className="card" style={{ maxWidth: 620 }}>
-        <fieldset disabled={!d.canEdit}>
-          <label>النشاط الأساسي
-            <select name="primary" defaultValue={d.activities.primary}>
-              {Object.entries(ACTIVITIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </label>
-          <p>أنشطة تانية</p>
-          {Object.entries(ACTIVITIES).filter(([k]) => k !== "other").map(([k, v]) => (
-            <label key={k} className="check">
-              <input type="checkbox" name="secondary" value={k} defaultChecked={(d.activities.secondary as string[]).includes(k)} /> {v}
+      <div className="settings-grid">
+        <form action={saveActivitiesAction} className="card settings-card">
+          <div className="settings-card-head">
+            <span className="tile-icon small"><Icon name="layers" size={18} /></span>
+            <h2>النشاط</h2>
+          </div>
+          <fieldset disabled={!d.canEdit}>
+            <label>النشاط الأساسي
+              <select name="primary" defaultValue={d.activities.primary}>
+                {Object.entries(ACTIVITIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
             </label>
-          ))}
-        </fieldset>
-        {d.canEdit ? <button type="submit">احفظ</button> : <p className="muted small">مالكش صلاحية تعدّل بيانات الشركة.</p>}
-      </form>
+            <p>أنشطة تانية</p>
+            {Object.entries(ACTIVITIES).filter(([k]) => k !== "other").map(([k, v]) => (
+              <label key={k} className="check">
+                <input type="checkbox" name="secondary" value={k} defaultChecked={(d.activities.secondary as string[]).includes(k)} /> {v}
+              </label>
+            ))}
+          </fieldset>
+          {d.canEdit ? <button type="submit">احفظ</button> : <p className="muted small">مالكش صلاحية تعدّل بيانات الشركة.</p>}
+        </form>
 
-      <h2>شركاتك</h2>
-      <ul>{orgs.map((o) => <li key={o.id}>{o.name}{o.id === org.id ? " (مفتوحة دلوقتي)" : ""}</li>)}</ul>
-      <form action={createCompanyAction} className="card stack" style={{ maxWidth: 560 }}>
-        <label>اسم الشركة الجديدة<input name="name" required minLength={2} maxLength={120} /></label>
-        <label>نشاطها الأساسي
-          <select name="businessType" defaultValue="other">{Object.entries(ACTIVITIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-        </label>
-        <label>اسم أول فرع (اختياري)<input name="branchName" maxLength={120} /></label>
-        <button type="submit" className="secondary">اعمل شركة جديدة</button>
-      </form>
+        <form action={createCompanyAction} className="card stack settings-card">
+          <div className="settings-card-head">
+            <span className="tile-icon small"><Icon name="grid" size={18} /></span>
+            <h2>شركاتك</h2>
+          </div>
+          <ul className="list">{orgs.map((o) => <li key={o.id}>{o.name}{o.id === org.id ? " (مفتوحة دلوقتي)" : ""}</li>)}</ul>
+          <label>اسم الشركة الجديدة<input name="name" required minLength={2} maxLength={120} /></label>
+          <label>نشاطها الأساسي
+            <select name="businessType" defaultValue="other">{Object.entries(ACTIVITIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          </label>
+          <label>اسم أول فرع (اختياري)<input name="branchName" maxLength={120} /></label>
+          <button type="submit" className="secondary">اعمل شركة جديدة</button>
+        </form>
+      </div>
     </>
   );
 }

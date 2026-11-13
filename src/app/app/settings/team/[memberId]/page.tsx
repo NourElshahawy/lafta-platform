@@ -29,15 +29,14 @@ export default async function MemberPage({ params, searchParams }: P) {
   const interesting = d.rows.filter((r) => r.fromRoles || r.allows.length || r.denies.length);
   return (
     <>
-      <SettingsNav />
-      <p><Link href="/app/settings/team">← الفريق</Link></p>
+      <SettingsNav title={d.member.name} lead={d.member.roles.map((r) => `${ROLE_AR[r.key] ?? r.key} (${place(r.branchId)})`).join("، ") || "من غير دور"}>
+        <Link href="/app/settings/team" className="button secondary">الفريق</Link>
+      </SettingsNav>
       <Flash {...flash} />
-      <h2>{d.member.name}</h2>
-      <p className="muted">{d.member.roles.map((r) => `${ROLE_AR[r.key] ?? r.key} (${place(r.branchId)})`).join("، ") || "من غير دور"}</p>
       {d.me && <p className="flash error">دي صفحتك. محدش يقدر يغيّر صلاحياته بنفسه.</p>}
 
       <h2>الصلاحيات الفعلية</h2>
-      <div style={{ overflowX: "auto" }}>
+      <div className="table-wrap">
         <table className="table">
           <thead><tr><th>الصلاحية</th><th>من الدور</th><th>استثناء سماح</th><th>منع صريح</th><th>النتيجة</th></tr></thead>
           <tbody>

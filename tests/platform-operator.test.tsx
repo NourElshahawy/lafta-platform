@@ -153,6 +153,19 @@ describe("platform operator console", () => {
     expect(html).toContain("data-platform-console");
     expect(html).toContain("شركة مقفولة على المشغّل");
     expect(html).toContain('data-service="payments" data-state="off"');
+    // The frame of 2026-11-13: the LAFTA menu with the console's parts, the logo, light/dark and
+    // collapse, cards for the counts and the companies' table in its own frame. Still read-only:
+    // no form on the page, nothing that acts on a company.
+    for (const id of ["overview", "companies", "services", "queues", "policies", "audit"]) {
+      expect(html).toContain(`href="#${id}"`);
+      expect(html).toContain(`id="${id}"`);
+    }
+    expect(html).toContain('src="/brand/lafta-horizontal-light.png"');
+    expect(html).toContain("theme-toggle");
+    expect(html).toContain('class="rail-toggle"');
+    expect(html).toContain('class="figure"');
+    expect(html).toContain('class="table companies-table"');
+    expect(html).not.toContain("<form");
     session.current = org.owner;
     await expect(PlatformPage()).rejects.toMatchObject({ digest: expect.stringContaining("404") });
     session.current = null;

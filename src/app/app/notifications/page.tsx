@@ -9,14 +9,11 @@ export default async function NotificationsPage() {
   const list = await withOrg(user.id, org.id, (tx, ctx) => listNotifications(tx, ctx, 100));
   const unread = list.filter((n) => !n.read).length;
   return (
-    <>
-      <SettingsNav />
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <h2>الإشعارات</h2>
+    <div className="settings-shell">
+      <SettingsNav title="الإشعارات" lead="بيوصلك إشعار لما يجي طلب أونلاين، أو رسالة من موقعك أو من دليل لفتة، أو طلب من بوابة العملاء، أو حادثة خطيرة في فرعك، حسب صلاحياتك.">
         {unread > 0 && <form action={markAllReadAction}><button className="secondary">علّم الكل اتقرا</button></form>}
-      </div>
-      <p className="muted small">بيوصلك إشعار لما يجي طلب أونلاين، أو رسالة من موقعك أو من دليل لفتة، أو طلب من بوابة العملاء، أو حادثة خطيرة في فرعك، حسب صلاحياتك.</p>
-      {list.length === 0 ? <p className="muted">مفيش إشعارات لسه.</p> : (
+      </SettingsNav>
+      {list.length === 0 ? <p className="empty">مفيش إشعارات لسه.</p> : (
         <ul className="notes">
           {list.map((n) => (
             <li key={n.id} className={`card${n.read ? "" : " unread"}`}>
@@ -33,6 +30,6 @@ export default async function NotificationsPage() {
           ))}
         </ul>
       )}
-    </>
+    </div>
   );
 }

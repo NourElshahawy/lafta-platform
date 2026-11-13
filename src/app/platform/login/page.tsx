@@ -1,11 +1,13 @@
 "use client";
 
+import { AuthBrand } from "../../auth-brand";
 import { AuthForm } from "../../auth-form";
 
 /** Sign-in for the LAFTA platform operator. The same accounts and limits as everyone; what opens after it is decided on the server. */
 export default function PlatformLoginPage() {
   return (
-    <main>
+    <main className="auth">
+      <AuthBrand />
       <h1>لوحة مالك منصة لفتة</h1>
       <p className="muted">الدخول هنا لمن يدير منصة لفتة نفسها، مش لأصحاب الشركات. صاحب شركة؟ ادخل من <a href="/login">صفحة الدخول العادية</a>.</p>
       <AuthForm

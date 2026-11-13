@@ -37,9 +37,7 @@ export default async function SystemsPage({ searchParams }: { searchParams: Prom
   if (!d.manage) {
     return (
       <>
-        <SettingsNav />
-        <h2>أنظمة الشركة</h2>
-        <p className="muted">صاحب الشركة هو اللي بيختار الأنظمة اللي الشركة بتشتغل بيها. دي الأنظمة المفتوحة ليك:</p>
+        <SettingsNav title="أنظمة الشركة" lead="صاحب الشركة هو اللي بيختار الأنظمة اللي الشركة بتشتغل بيها. دي الأنظمة المفتوحة ليك:" />
         {d.mine.length === 0 ? <p className="empty">مفيش نظام مفتوح ليك. اطلب من مدير الشركة يديك دور.</p> : (
           <ul className="list">{d.mine.map((s) => <li key={s.href}><Link href={s.href}>{s.name}</Link></li>)}</ul>
         )}
@@ -58,19 +56,15 @@ export default async function SystemsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      {!welcome && <SettingsNav />}
-      <Flash ok={flash.ok} error={flash.error} />
       {welcome ? (
         <header className="dash-head">
           <h1>أهلًا بيك في لفتة. دي كل الأنظمة.</h1>
           <p className="muted">اختار اللي هتشتغل بيه دلوقتي. اللي يناسب نشاطك متعلّم عليه كاقتراح، والاختيار ليك. تقدر ترجع للصفحة دي في أي وقت من «الإعدادات».</p>
         </header>
       ) : (
-        <>
-          <h2>أنظمة الشركة</h2>
-          <p className="muted">دي كل أنظمة لفتة وحالة كل واحد. اللي تقفله بياناته بتفضل محفوظة، بس بيتقفل على الكل (الشاشات والـAPI والصفحات العامة) لحد ما تفتحه تاني.</p>
-        </>
+        <SettingsNav title="أنظمة الشركة" lead="دي كل أنظمة لفتة وحالة كل واحد. اللي تقفله بياناته بتفضل محفوظة، بس بيتقفل على الكل (الشاشات والـAPI والصفحات العامة) لحد ما تفتحه تاني." />
       )}
+      <Flash ok={flash.ok} error={flash.error} />
       {!d.chosen && !welcome && <p className="flash ok" role="status">لسه ماخترتش أنظمة الشركة. كل الأنظمة مفتوحة دلوقتي؛ اختار اللي محتاجه واحفظ.</p>}
 
       <form action={saveSystemsAction}>

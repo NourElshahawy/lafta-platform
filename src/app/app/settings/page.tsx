@@ -14,8 +14,7 @@ export default async function SettingsPage() {
   }));
   return (
     <>
-      <SettingsNav />
-      <h2>الإعدادات</h2>
+      <SettingsNav title="الإعدادات" lead="كل حاجة تخص الشركة والفريق وحسابك في مكان واحد." />
       <div className="systems">
         <Link href="/app/settings/company" className="card system">
           <strong>بيانات الشركة</strong>

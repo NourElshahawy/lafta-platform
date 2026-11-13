@@ -65,6 +65,8 @@ The same tokens are used by the company app (`src/app/design-system.css`) and by
 | Table | `.table` inside `.table-wrap` | Rounded container, quiet head row, comfortable rows |
 | States | `.state.*`, `.badge` | Pills. Posted and done: lime tint. Pending: warn. Approved: info. Disabled or below level: danger |
 | Side menu | `.rail` | White, logo, company card, icon rows; the current row is a lime-tint pill. The ERP's sections are listed in the menu itself; the pages of one section are pills at the top of the page |
+| Tabs | `.tab-row` with `.tab`; `.ws-pill`, `.ws-tab` | One family (2026-11-13, night): white pills with a quiet border; the current one has the lime tint, a lime edge (`--lime-line`) and bold dark words, like the side menu. Wide screens: they wrap. Phones: the settings tabs stay on one line and scroll inside their row, the current one brought into view (`TabStrip`) |
+| Page head | `.page-head` (`h1`, `.page-lead`, `.page-head-actions`) | The page's title, one line of explanation, actions at the end. Settings pages: tabs first, then the head, then cards in `.settings-shell` (1120px) and `.settings-grid` |
 | Top bar | `.bar` | Search with an icon, the bell, the main action (dark button), the person's menu |
 | Messages | `.flash.ok`, `.flash.error` | Lime tint or danger tint, with an icon |
 | Empty | `.empty`, `.empty-state` | Dashed card with a short sentence and, when there is one, the next action |
@@ -171,3 +173,7 @@ Applied on 2026-11-13 from the founder's approved pack V2 (`D:\Projects\LAFTA_LO
 - **Phones and touch screens:** the system's own overlay scrollbar, shown while scrolling.
 
 **Never hidden.** Scrolling (wheel, keys, touch) and direction are untouched.
+
+## Platform operator's console (2026-11-13, night)
+
+`/platform` uses the company app's frame: the side menu (logo, «منصة لفتة · عرض فقط», the parts of its one page, marked as you scroll), the top bar (title, «عرض فقط», light/dark, the person's menu), `.figure` cards for the counts, and the companies in `.table-wrap` (headings, numbers and dates never break inside a word). Display only: the same data and checks as before, no form, nothing that acts on a company (Q-UX-02). Its sign-in page has the same logo and switch as the company sign-in.

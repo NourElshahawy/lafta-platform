@@ -13,7 +13,7 @@ const STATUS: Record<string, string> = { trialing: "فترة تجريبية", ac
 export default async function PlanPage() {
   const { user, org } = await requireSession();
   const overview = await ifAllowed(withOrg(user.id, org.id, (tx, ctx) => planOverview(tx, ctx)));
-  if (!overview) return (<><SettingsNav /><p className="muted" data-denied="plan">مالكش صلاحية تشوف باقة الشركة. الصفحة دي لمن يدير الفريق.</p></>);
+  if (!overview) return (<><SettingsNav title="باقة لفتة" /><p className="empty" data-denied="plan">مالكش صلاحية تشوف باقة الشركة. الصفحة دي لمن يدير الفريق.</p></>);
   const { subscription: s, usage: u } = overview;
   const meters = [
     { label: "الفروع", used: u.branches, max: s.plan.branches },
@@ -24,8 +24,7 @@ export default async function PlanPage() {
   const left = Math.max(0, s.plan.aiDocsPerMonth - u.aiDocsThisMonth);
   return (
     <>
-      <SettingsNav />
-      <h2>باقة لفتة</h2>
+      <SettingsNav title="باقة لفتة" lead="باقة الشركة، واللي اتستخدم منها." />
       {s.expired && <p className="flash error" role="alert">اشتراكك خلص. تقدر تشوف بياناتك، بس مش هتقدر تضيف فروع أو ناس أو تقرا فواتير جديدة لحد ما تجدد.</p>}
       <div className="stats">
         <div className="card stat main"><div className="label">باقتك</div><div className="value">{s.plan.nameAr}</div></div>

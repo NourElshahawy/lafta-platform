@@ -36,7 +36,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
     requireInAnyBranch(ctx.access, "integrations.manage");
     return { list: await listIntegrations(tx, ctx), outbox: await listOutbox(tx, 20) };
   }));
-  if (!d) return (<><SettingsNav /><p className="muted" data-denied="integrations">مالكش صلاحية تدير الربط مع الخدمات التانية.</p></>);
+  if (!d) return (<><SettingsNav title="الربط مع خدمات تانية" /><p className="empty" data-denied="integrations">مالكش صلاحية تدير الربط مع الخدمات التانية.</p></>);
   const wa = d.list.find((x) => x.provider === "whatsapp");
   const pm = d.list.find((x) => x.provider === "paymob");
   const wc = (wa?.config ?? {}) as { phoneNumberId?: string; reminderTemplate?: string; language?: string; bookingReminders?: boolean; displayNumber?: string };
@@ -44,10 +44,8 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   const keyReady = hasSecretKey();
   return (
     <>
-      <SettingsNav />
+      <SettingsNav title="الربط مع خدمات تانية" lead="اربط حساباتك عشان لفتة تبعت لعملائك وتستقبل دفع. المفاتيح السرية بتتخزن متشفّرة ومش بتظهر تاني بعد ما تحفظها." />
       <Flash {...flash} />
-      <h2>الربط مع خدمات تانية</h2>
-      <p className="muted">اربط حساباتك عشان لفتة تبعت لعملائك وتستقبل دفع. المفاتيح السرية بتتخزن متشفّرة ومش بتظهر تاني بعد ما تحفظها.</p>
       {!keyReady && <p className="flash error">تخزين المفاتيح السرية مش متفعّل على السيرفر لسه. اللي بيدير السيرفر لازم يحط LAFTA_SECRET_KEY.</p>}
 
       <h2>واتساب بيزنس (تذكير العملاء بالحجز)</h2>

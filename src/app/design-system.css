@@ -9,6 +9,7 @@
   --lime: #d4f04a;
   --lime-hover: #c7e53a;
   --lime-tint: #f1f8d3;
+  --lime-line: #c6e03e;
   --lime-ink: #4b6407;
   --ink: #1c1c1a;
   --ink-2: #5c5b55;
@@ -220,13 +221,22 @@ main.page { max-width: 1320px; padding: 8px 28px 64px; }
 .ws-eyebrow a { color: var(--ink-2); text-decoration: none; }
 .ws-eyebrow a:hover { color: var(--ink); text-decoration: underline; }
 .ws-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
-.ws-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); text-decoration: none; color: var(--ink); font-weight: 500; font-size: 14.5px; }
-.ws-pill:hover { border-color: var(--ink); }
-.ws-pill.here { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
-.ws-pill.here .icon { color: var(--lime-on-ink, var(--lime)); }
 .ws-tabs { border-bottom: 0; gap: 8px; flex-wrap: wrap; overflow: visible; }
-.ws-tab { min-height: 40px; display: inline-flex; align-items: center; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); margin: 0; }
-.ws-tab.here { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+
+/* ---- Tabs: one family for a section's pages (ERP pills, a system's tabs, the settings tabs).
+   The current one is marked like the side menu's: a light lime background, a lime edge, dark bold
+   words (design polish of 2026-11-13). Lime stays a background, never the colour of words. ---- */
+.tab-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; }
+.tab, .ws-pill, .ws-tab {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 40px; margin: 0; padding: 7px 15px;
+  border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-2);
+  font-size: 14.5px; font-weight: 500; line-height: 1.3; text-decoration: none; white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.tab .icon, .ws-pill .icon { color: var(--ink-3); }
+.tab:hover, .ws-pill:hover, .ws-tab:hover { border-color: var(--line-hover); color: var(--ink); background: var(--surface); }
+.tab.here, .ws-pill.here, .ws-tab.here { background: var(--lime-tint); border-color: var(--lime-line); color: var(--ink); font-weight: 700; }
+.tab.here .icon, .ws-pill.here .icon { color: var(--lime-ink); }
 .ws-body.grouped { display: block; margin-top: 8px; }
 .ws-side, .ws-menu { display: none !important; }
 .gaps { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-control); padding: 10px 14px; margin: 10px 0 14px; }
@@ -358,6 +368,7 @@ main.auth form.card button[type="submit"] { width: 100%; min-height: 50px; }
   --lime: #d4f04a;
   --lime-hover: #e0f76f;
   --lime-tint: #283010;
+  --lime-line: #5f7818;
   --lime-ink: #d4f04a;
   --lime-on-ink: #4b6407;
   --danger: #ff9289;
@@ -407,7 +418,6 @@ main.auth form.card button[type="submit"] { width: 100%; min-height: 50px; }
 :root[data-theme="dark"] .app { --paper: var(--page); --line: #2e302b; --rail: var(--rail-bg); --card: var(--surface); }
 :root[data-theme="dark"] input[type="date"], :root[data-theme="dark"] input[type="time"], :root[data-theme="dark"] input[type="datetime-local"] { color-scheme: dark; }
 :root[data-theme="dark"] .welcome::after { background: radial-gradient(circle, rgba(212, 240, 74, 0.16), rgba(212, 240, 74, 0) 70%); }
-:root[data-theme="dark"] .ws-pill.here .icon { color: var(--lime-on-ink); }
 :root[data-theme="dark"] img.doc-image, :root[data-theme="dark"] .doc-preview img { background: #fff; }
 
 /* Receipts and invoices keep their own paper colours in both appearances: they are documents. */
@@ -556,3 +566,81 @@ input[type="file"] { width: 100%; max-width: 100%; min-width: 0; }
 @media (prefers-reduced-motion: reduce) {
   .rail, .rail-link, .skeleton { transition: none !important; animation: none !important; }
 }
+
+/* ==================================================================
+   Final polish (2026-11-13, night): page heads, the settings pages, the old stat cards, and the
+   platform operator's console. Display only; every page keeps its permissions and data.
+   ================================================================== */
+/* A page's title and its one-line explanation, with room for actions at the end. */
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin: 22px 0 18px; }
+.page-head-text { min-width: 0; flex: 1 1 420px; }
+.page-head h1 { margin: 0; font-size: 26px; line-height: 1.35; }
+.page-lead { margin: 6px 0 0; color: var(--ink-2); font-size: 15px; max-width: 76ch; }
+.page-head-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.page-head-actions form { margin: 0; }
+
+/* Settings: one container of a comfortable width, the sections as tabs, the content in cards. */
+.settings-shell { max-width: 1120px; }
+.settings-shell > h2, .settings-shell section > h2 { margin: 30px 0 12px; }
+.settings-shell > .table-wrap, .settings-shell section > .table-wrap { margin-bottom: 8px; }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px; align-items: start; margin-top: 18px; }
+.settings-shell .settings-card { display: grid; gap: 14px; align-content: start; max-width: none; margin: 0; }
+.settings-card-head { display: flex; align-items: center; gap: 12px; }
+.settings-card-head h2 { margin: 0; font-size: 17px; }
+.settings-card p { margin: 0; }
+.settings-card form.card, .settings-card > .card { border: 0; box-shadow: none; padding: 0; background: transparent; max-width: none; }
+.settings-shell form.card.settings-form { max-width: 640px; }
+.settings-shell .systems { margin-top: 4px; }
+.settings-shell a.card.system { transition: border-color 0.15s; }
+.settings-shell a.card.system:hover { border-color: var(--ink); }
+.facts { display: grid; margin: 0; }
+.facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.facts > div:last-child { border-bottom: 0; }
+.facts dt { color: var(--ink-2); font-size: 14px; }
+.facts dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere; text-align: end; }
+
+/* The old stat cards (plan, treasury, the console's queues…) in the dashboard's card style. */
+.stats { gap: 16px; margin: 14px 0 6px; }
+.stats .stat { display: grid; gap: 4px; align-content: start; padding: 18px 20px; }
+.stat .label { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.stat .value { font-size: 26px; font-weight: 700; line-height: 1.3; }
+.stat.main .value { background: none; display: block; }
+
+/* A row of tabs scrolls inside itself when it has to (phones), with a thin scrollbar of the same family. */
+.tab-row::-webkit-scrollbar { height: 6px; }
+.tab-row::-webkit-scrollbar-track { background: transparent; }
+.tab-row::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+@supports not selector(::-webkit-scrollbar) {
+  .tab-row { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+}
+
+/* The platform operator's console: the company app's frame around one read-only page. */
+.bar-title { display: flex; align-items: center; gap: 10px; margin: 0; min-width: 0; font-size: 15px; }
+.bar-title strong { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.platform-console .rail-account { pointer-events: none; }
+.console-part { scroll-margin-top: 90px; }
+.console-part + .console-part { margin-top: 12px; }
+.console-part .section-head h2 .icon { color: var(--ink-2); }
+.console-part .section-head h2 .count { margin-inline-start: 4px; }
+.console-part ul.card.list { padding: 18px 20px 18px 20px; padding-inline-start: 36px; display: grid; gap: 6px; }
+.table-wrap > .table.companies-table { min-width: 860px; }
+.companies-table .company-cell { display: grid; gap: 2px; min-width: 190px; }
+.companies-table .plan-name { margin-inline-end: 6px; white-space: nowrap; }
+.companies-table td.num { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+  .page-head { margin: 16px 0 14px; }
+  .page-head h1 { font-size: 22px; }
+  /* Phones: the tabs stay on one line and scroll inside their row, never the page. */
+  .tab-row.settings-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; margin-inline: -14px; padding: 2px 14px 8px; }
+  .tab-row.settings-tabs .tab { flex: none; scroll-snap-align: center; min-height: 42px; }
+  .settings-grid { gap: 14px; margin-top: 14px; }
+  .bar-title .state { display: none; }
+}
+/* A form's group of choices inside a settings card: no browser frame, the ticks in columns. */
+.settings-card fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 8px 16px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.settings-card fieldset > label:not(.check), .settings-card fieldset > p { grid-column: 1 / -1; margin: 0; }
+.settings-card fieldset > p { margin-top: 6px; font-weight: 600; font-size: 14px; }
+/* The console: six count cards in two even rows; table headings, numbers and dates never break inside a word. */
+@media (min-width: 1101px) { .platform-console .figures { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.companies-table th, .companies-table td.num, .companies-table td.date { white-space: nowrap; overflow-wrap: normal; }

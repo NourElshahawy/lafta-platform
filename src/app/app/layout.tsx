@@ -136,7 +136,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <Icon name="grid" /><span className="label">استكشف الأنظمة</span>{off.length > 0 && <span className="count" aria-label={`${off.length} مش مفعّلة`}>{count(off.length)}</span>}
             </NavLink>
           )}
-          <NavLink href="/app/settings" match="/app/settings" except={d.manageOrg ? "/app/settings/systems" : "/app/settings/account"} className="rail-link" title="الشركة والفريق"><Icon name="settings" /><span className="label">الشركة والفريق</span></NavLink>
+          <NavLink href="/app/settings" match="/app/settings" except={d.manageOrg ? ["/app/settings/systems", "/app/settings/account"] : ["/app/settings/account"]} className="rail-link" title="الشركة والفريق"><Icon name="settings" /><span className="label">الشركة والفريق</span></NavLink>
           <NavLink href="/app/settings/account" className="rail-link rail-account" title={user.name}>
             <span className="avatar"><Icon name="user" size={18} /></span>
             <span className="label"><strong>{user.name}</strong><small>{d.role}</small></span>
