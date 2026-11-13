@@ -1,6 +1,6 @@
 import { withOrg } from "@/server/kernel/db";
 import { listBranches } from "@/modules/orgs/service";
-import { listCustomers, listProviders, listServices } from "@/modules/catalog/service";
+import { CUSTOMER_READERS, listCustomers, listProviders, listServices } from "@/modules/catalog/service";
 import { addCustomer, addProvider, addService } from "../actions";
 import { Flash } from "../flash";
 import { money, requireSession } from "../lib";
@@ -8,10 +8,10 @@ import { money, requireSession } from "../lib";
 export default async function SetupPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { user, org } = await requireSession();
   const flash = await searchParams;
-  const { services, providers, customers, branches } = await withOrg(user.id, org.id, async (tx) => ({
+  const { services, providers, customers, branches } = await withOrg(user.id, org.id, async (tx, ctx) => ({
     services: await listServices(tx),
     providers: await listProviders(tx),
-    customers: await listCustomers(tx),
+    customers: CUSTOMER_READERS.some((p) => ctx.access.grants.has(p)) ? await listCustomers(tx, ctx) : [],
     branches: await listBranches(tx),
   }));
   const branchName = new Map(branches.map((b) => [b.id, b.name]));

@@ -14,7 +14,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
   const showAll = sp.all === "1";
   const d = await withOrg(user.id, org.id, async (tx, ctx) => ({
     tickets: await listTickets(tx, ctx, { open: !showAll }),
-    customers: await listCustomers(tx),
+    customers: await listCustomers(tx, ctx),
   }));
 
   return (

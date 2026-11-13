@@ -24,6 +24,9 @@ export function fromPgError(e: unknown): AppError | null {
   }
   // The database's own wording names tables and constraints; keep that out of answers.
   if (err?.code === "23505") return conflict("duplicate", "this record already exists");
+  // An id that is not a UUID can never name a record; a reference to a record that is not there is a bad request.
+  if (err?.code === "22P02") return new AppError(404, "not_found", "not found");
+  if (err?.code === "23503") return new AppError(400, "invalid", "this refers to a record that does not exist or is still in use");
   if (err?.code === "23514" || err?.code === "23000") return conflict("rejected", err.message ?? "rejected");
   return null;
 }

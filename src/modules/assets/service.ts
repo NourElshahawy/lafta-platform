@@ -6,7 +6,8 @@
 // fully depreciated asset is skipped.
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { requireInAnyBranch, requirePermission } from "@/server/kernel/access";
+import { branchFilter, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
+import { once } from "@/server/kernel/idempotency";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
@@ -23,11 +24,18 @@ export const assetSchema = z.object({
   startDate: z.iso.date(),
   paidFrom: z.enum(["cash", "bank"]),
   overdrawReason,
+  /** The same key again returns the first asset instead of buying a second one. */
+  idempotencyKey: z.string().min(8).max(100).optional(),
 });
 
 export async function createAsset(tx: Tx, ctx: Ctx, input: z.input<typeof assetSchema>): Promise<string> {
   const d = assetSchema.parse(input);
   requirePermission(ctx.access, "assets.manage", d.branchId);
+  const { idempotencyKey, overdrawReason: _reason, ...what } = d;
+  return once(tx, ctx, "fixed_asset", idempotencyKey, what, () => createAssetOnce(tx, ctx, d));
+}
+
+async function createAssetOnce(tx: Tx, ctx: Ctx, d: z.output<typeof assetSchema>): Promise<string> {
   if (d.salvage >= d.cost) throw invalid("the salvage value must be less than the cost");
   const r = await tx.query<{ id: string }>(
     `INSERT INTO fixed_assets (org_id, branch_id, name, cost, salvage, life_months, start_date, created_by)
@@ -127,10 +135,12 @@ export interface AssetView {
 }
 
 export async function listAssets(tx: Tx, ctx: Ctx): Promise<AssetView[]> {
-  requireInAnyBranch(ctx.access, "assets.manage");
+  const scope = branchFilter(ctx.access, "assets.manage");
   const r = await tx.query<{ id: string; name: string; branch: string; cost: string; salvage: string; life_months: number; start_date: string; depreciated: string; status: "active" | "disposed" }>(
     `SELECT a.id, a.name, b.name AS branch, a.cost, a.salvage, a.life_months, to_char(a.start_date, 'YYYY-MM-DD') AS start_date, a.depreciated, a.status
-       FROM fixed_assets a JOIN branches b ON b.id = a.branch_id ORDER BY a.created_at DESC`,
+       FROM fixed_assets a JOIN branches b ON b.id = a.branch_id
+      WHERE $1::uuid[] IS NULL OR a.branch_id = ANY ($1) ORDER BY a.created_at DESC`,
+    [scope],
   );
   return r.rows.map((a) => {
     const v = { cost: toMinor(a.cost), salvage: toMinor(a.salvage), lifeMonths: a.life_months, depreciated: toMinor(a.depreciated) };

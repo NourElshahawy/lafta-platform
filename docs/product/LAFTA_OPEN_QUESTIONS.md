@@ -97,3 +97,36 @@ Closed by D-UX-ADAPT-001: whether the company dashboard should adapt to the comp
 | Q-UX-07 | OPEN | Which activity fits which product (for example: is a gym a booking business, a retail one, or both)? | A starting map in code (`ACTIVITY_PRODUCTS` in `src/modules/dashboard/adaptive.ts`), like the activity list itself (D-ORG-002 list still open). It only changes order and setup hints. |
 | Q-UX-08 | OPEN | Final names in the menu: "أنظمة الشركة" for LAFTA products and "الأصناف" for stock items. | The menu and dashboard say "أنظمة الشركة"; the ERP keeps "الأصناف"; the store keeps "منتجات المتجر". Proposed names only. |
 
+## Report scope questions (2026-11-10, after D-REPORT-SCOPE-001)
+
+Closed by D-REPORT-SCOPE-001: whether `reports.view` in one branch may show whole-company analytics. **CLOSED — CONFIRMED: it may not.**
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-REPORT-01 | OPEN / BLOCKED | Should customers and leads belong to a branch (for example the branch that first served them, or the lead owner's branch) so that "new customers" and "leads by source" can be shown per branch? | Not attributed. A branch-limited person gets no number for either (`null`); company-wide viewers see the company figure. No rule is invented. |
+| Q-REPORT-02 | OPEN / BLOCKED | Journal entries without a branch (manual entries may be posted without one): must every revenue or expense entry name a branch, or is there an approved way to share company-level amounts between branches? | Entries without a branch are counted only in the company total. Branch-limited totals leave them out, and the analytics screen says so. |
+| Q-REPORT-03 | OPEN | May a person with several branches read a saved summary that was written for only some of those branches? | No. A summary is shown only to a reader whose branch scope is exactly the scope it was written for, so it always matches the numbers beside it. |
+| Q-REPORT-04 | OPEN | Branch-level financial statements (trial balance, income statement, balance sheet, receivables) for branch-limited people. | Not built. Financial reports need company-wide `reports.view`; a branch-limited person gets none. |
+
+## Platform audit questions (2026-11-10)
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-PAY-01 | OPEN | Should payroll be run per branch (one run per branch, a branch manager or branch accountant preparing it), or stay one run per company? | One run per company. Reading, changing and paying it need `payroll.manage` company-wide; a branch-limited person sees only their branches' employees. |
+| Q-STORE-01 | OPEN | One online store ships from one warehouse. Should a company sell online from several branches, and who then sees which orders? | Orders belong to the shipping branch; the warehouse cannot change while orders are open. |
+| Q-CRM-01 | OPEN | Who may see the customer list (names and phones), and should customers belong to a branch (see Q-REPORT-01)? | Anyone with customer-facing work in any branch; customers are company records. |
+| Q-BOOK-01 | OPEN (needs the accountant) | What happens when a booking that already has an issued or paid invoice is cancelled or marked no-show: refuse, void the invoice, or refund? | Allowed; the invoice, payment and revenue stay as they are. |
+| Q-ROLE-01 | OPEN | Custom roles are CONFIRMED in principle (D-ORG-014/015) but not built. Which ready-made roles are needed first (for example a CRM-only employee, a cashier separate from reception, a storekeeper)? | Six fixed system roles plus individual exceptions. |
+| Q-COST-06 | OPEN | Approving a payment provider: `LAFTA_PAID_SERVICES=payments` only allows checking a saved key today. Card checkout itself is not built and needs its own decision, provider choice and accountant review. | No call to any payment provider. |
+| Q-OPS-01 | OPEN | Hosting, backups, monitoring and the support process for a pilot (all may cost money: D-COST-001 applies). | Nothing is deployed. |
+
+## Questions after the founder direction of 2026-11-11
+
+Status changes (nothing removed): **Q-UX-02** is PARTLY CLOSED: a read-only platform operator console exists (D-PLATFORM-CONSOLE-001); what LAFTA staff may see or do in a company stays OPEN. **Q-BOOK-01** stays OPEN; until it is decided an invoiced booking cannot be cancelled directly (D-BOOK-GUARD-001). **G-01 to G-04** are DEFERRED by the founder. **Q-ROLE-01** is DEFERRED.
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-STORE-02 | OPEN | Online orders: should stock be reserved when the visitor orders or when staff confirm? How long may an unconfirmed order hold stock before it lapses, and who is told? Are 5 per phone, 40 per store and 50% of stock the right ceilings? | Reserved at order time; unconfirmed orders are bounded by those ceilings and never lapse by themselves (staff confirm or cancel). |
+| Q-PLAT-01 | OPEN | Who may be a platform operator in production, how are they named and reviewed, and is a second factor required? | Named only by the database owner with `scripts/platform-operator.ts`; ordinary password sign-in; revoking ends their sessions. |
+| Q-CI-01 | OPEN | The repository is private, so GitHub Actions minutes count against the account's plan. Is CI on every pull request acceptable, or should it run only on request? | PRs #35 to #37 were pushed with `[skip ci]`; tests were run locally. The workflow file is unchanged. |
+| Q-IDEM-01 | OPEN | Should the API require an idempotency key for money and stock operations (refusing requests without one)? | Optional. The app's own forms always send one; a client that sends none can still repeat itself. |

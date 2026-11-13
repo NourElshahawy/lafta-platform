@@ -22,7 +22,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     orders: await listSalesOrders(tx, ctx),
     items: await listItems(tx, ctx),
     warehouses: await listWarehouses(tx, ctx),
-    customers: await listCustomers(tx),
+    customers: await listCustomers(tx, ctx),
   }));
 
   return (

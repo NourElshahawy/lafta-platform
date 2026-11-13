@@ -5,9 +5,15 @@
 // and Cr deductions payable. Paying posts Dr salaries payable / Cr cash or
 // bank. Income tax and social insurance are not computed yet: enter them as
 // deductions until an accountant confirms the rules.
+//
+// A payroll run covers the whole company (it has no branch and posts one
+// entry), so reading, changing and paying a run need payroll.manage for the
+// whole company. Someone who holds it in some branches only can add and see
+// the employees of those branches, and nothing of a run. Whether payroll
+// should be split per branch is an open question (Q-PAY-01).
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { requireInAnyBranch, requirePermission } from "@/server/kernel/access";
+import { branchFilter, requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
@@ -35,10 +41,12 @@ export async function createEmployee(tx: Tx, ctx: Ctx, input: z.input<typeof emp
 }
 
 export async function listEmployees(tx: Tx, ctx: Ctx) {
-  requireInAnyBranch(ctx.access, "payroll.manage");
+  const scope = branchFilter(ctx.access, "payroll.manage");
   const r = await tx.query<{ id: string; name: string; job_title: string; base_salary: string; branch: string }>(
     `SELECT e.id, e.name, e.job_title, e.base_salary, b.name AS branch
-       FROM employees e JOIN branches b ON b.id = e.branch_id WHERE e.is_active ORDER BY e.name`,
+       FROM employees e JOIN branches b ON b.id = e.branch_id
+      WHERE e.is_active AND ($1::uuid[] IS NULL OR e.branch_id = ANY ($1)) ORDER BY e.name`,
+    [scope],
   );
   return r.rows.map((e) => ({ id: e.id, name: e.name, jobTitle: e.job_title, baseSalary: toMinor(e.base_salary), branchName: e.branch }));
 }
@@ -50,7 +58,7 @@ export function lineAmounts(l: { baseSalary: number; daysWorked: number; allowan
 }
 
 export async function createPayrollRun(tx: Tx, ctx: Ctx, period: string): Promise<string> {
-  requireInAnyBranch(ctx.access, "payroll.manage");
+  requirePermission(ctx.access, "payroll.manage");
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw invalid("period must look like 2026-11");
   const exists = await tx.query("SELECT 1 FROM payroll_runs WHERE period = $1", [period]);
   if (exists.rowCount) throw new AppError(409, "payroll_exists", "this month already has a payroll");
@@ -76,7 +84,7 @@ export const lineUpdateSchema = z.object({
 });
 
 export async function updatePayrollLine(tx: Tx, ctx: Ctx, lineId: string, input: z.input<typeof lineUpdateSchema>): Promise<void> {
-  requireInAnyBranch(ctx.access, "payroll.manage");
+  requirePermission(ctx.access, "payroll.manage");
   const d = lineUpdateSchema.parse(input);
   const r = await tx.query<{ status: string }>(
     "SELECT r.status FROM payroll_lines l JOIN payroll_runs r ON r.id = l.run_id WHERE l.id = $1 FOR UPDATE OF r",
@@ -101,7 +109,7 @@ export interface PayrollRunView {
 }
 
 export async function getPayrollRun(tx: Tx, ctx: Ctx, runId: string): Promise<PayrollRunView> {
-  requireInAnyBranch(ctx.access, "payroll.manage");
+  requirePermission(ctx.access, "payroll.manage");
   const r = await tx.query<{ id: string; period: string; status: "draft" | "approved" | "paid" }>(
     "SELECT id, period, status FROM payroll_runs WHERE id = $1",
     [runId],
@@ -127,7 +135,7 @@ export async function getPayrollRun(tx: Tx, ctx: Ctx, runId: string): Promise<Pa
 }
 
 export async function listPayrollRuns(tx: Tx, ctx: Ctx): Promise<PayrollRunView[]> {
-  requireInAnyBranch(ctx.access, "payroll.manage");
+  requirePermission(ctx.access, "payroll.manage");
   const r = await tx.query<{ id: string }>("SELECT id FROM payroll_runs ORDER BY period DESC LIMIT 12");
   const out = [];
   for (const x of r.rows) out.push(await getPayrollRun(tx, ctx, x.id));
@@ -167,7 +175,7 @@ export async function approvePayrollRun(tx: Tx, ctx: Ctx, runId: string): Promis
 }
 
 export async function payPayrollRun(tx: Tx, ctx: Ctx, runId: string, method: "cash" | "transfer", opts: { overdrawReason?: string } = {}): Promise<void> {
-  requireInAnyBranch(ctx.access, "payroll.manage");
+  requirePermission(ctx.access, "payroll.manage");
   const run = await lockRun(tx, runId);
   if (run.status !== "approved") throw new AppError(409, "bad_transition", `a ${run.status} payroll cannot be paid`);
   const v = await getPayrollRun(tx, ctx, runId);

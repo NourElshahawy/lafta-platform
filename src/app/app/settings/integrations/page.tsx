@@ -1,10 +1,10 @@
 import { withOrg } from "@/server/kernel/db";
 import { requireInAnyBranch } from "@/server/kernel/access";
 import { hasSecretKey } from "@/server/kernel/secrets";
-import { listIntegrations, type IntegrationView } from "@/modules/integrations/service";
+import { listIntegrations, PROVIDER_SERVICE, type IntegrationView } from "@/modules/integrations/service";
 import { listOutbox } from "@/modules/notifications/outbox";
 import { Flash } from "../../flash";
-import { requireSession } from "../../lib";
+import { ifAllowed, requireSession } from "../../lib";
 import { SettingsNav } from "../settings-nav";
 import { INTEGRATION_STATUS, OUTBOX_KIND, OUTBOX_STATUS, providerError } from "../labels";
 import { removeIntegrationAction, savePaymobAction, saveWhatsAppAction, verifyIntegrationAction } from "../actions";
@@ -20,7 +20,9 @@ function Status({ i }: { i: IntegrationView | undefined }) {
       </p>
       {i.status === "failed" && <p className="flash error">{providerError(i.lastError)}</p>}
       <div className="row">
-        <form action={verifyIntegrationAction}><input type="hidden" name="provider" value={i.provider} /><button className="secondary">جرّب الربط</button></form>
+        {paidServiceApproved(PROVIDER_SERVICE[i.provider])
+          ? <form action={verifyIntegrationAction}><input type="hidden" name="provider" value={i.provider} /><button className="secondary">جرّب الربط</button></form>
+          : <span className="muted" data-paid-off={i.provider}>تجربة الربط مقفولة لحد ما لفتة توافق على الخدمة دي.</span>}
         <form action={removeIntegrationAction}><input type="hidden" name="provider" value={i.provider} /><button className="secondary">شيل الربط</button></form>
       </div>
     </div>
@@ -30,10 +32,11 @@ function Status({ i }: { i: IntegrationView | undefined }) {
 export default async function IntegrationsPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { user, org } = await requireSession();
   const flash = await searchParams;
-  const d = await withOrg(user.id, org.id, async (tx, ctx) => {
+  const d = await ifAllowed(withOrg(user.id, org.id, async (tx, ctx) => {
     requireInAnyBranch(ctx.access, "integrations.manage");
     return { list: await listIntegrations(tx, ctx), outbox: await listOutbox(tx, 20) };
-  });
+  }));
+  if (!d) return (<><SettingsNav /><p className="muted" data-denied="integrations">مالكش صلاحية تدير الربط مع الخدمات التانية.</p></>);
   const wa = d.list.find((x) => x.provider === "whatsapp");
   const pm = d.list.find((x) => x.provider === "paymob");
   const wc = (wa?.config ?? {}) as { phoneNumberId?: string; reminderTemplate?: string; language?: string; bookingReminders?: boolean; displayNumber?: string };
@@ -49,7 +52,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
 
       <h2>واتساب بيزنس (تذكير العملاء بالحجز)</h2>
       {!paidServiceApproved("whatsapp") && (
-        <p className="flash error" role="status">إرسال رسايل واتساب متوقف دلوقتي لأنه بيتحاسب عليه فلوس، لحد ما لفتة توافق عليه. تقدر تحفظ الربط وتجرّبه، بس مفيش رسايل هتتبعت.</p>
+        <p className="flash error" role="status">إرسال رسايل واتساب متوقف دلوقتي لأنه بيتحاسب عليه فلوس، لحد ما لفتة توافق عليه. تقدر تحفظ بيانات الربط، بس السيرفر مش هيتصل بواتساب ومفيش رسايل هتتبعت.</p>
       )}
       <div className="card" style={{ maxWidth: 620 }}>
         <Status i={wa} />
@@ -66,7 +69,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
       </div>
 
       <h2>Paymob (الدفع بالكارت)</h2>
-      <p className="muted small">الدفع بالكارت لسه مش شغال جوه لفتة. الربط هنا بيتأكد من المفاتيح بس، ومفيش أي عملية دفع بتتعمل.</p>
+      <p className="muted small">الدفع بالكارت لسه مش شغال جوه لفتة. الربط هنا بيحفظ المفاتيح متشفّرة بس، ومفيش أي عملية دفع أو تحصيل بتتعمل.{!paidServiceApproved("payments") ? " السيرفر مش بيتصل بـPaymob خالص لحد ما لفتة توافق." : ""}</p>
       <div className="card" style={{ maxWidth: 620 }}>
         <Status i={pm} />
         <form action={savePaymobAction}>
@@ -76,7 +79,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
           <label>Iframe ID (اختياري)<input name="iframeId" inputMode="numeric" pattern="\d{1,12}" defaultValue={pc.iframeId ?? ""} dir="ltr" /></label>
           <button type="submit" disabled={!keyReady}>احفظ</button>
         </form>
-        <p className="muted small">دلوقتي بنحفظ بياناتك ونتأكد إنها شغالة. صفحة الدفع بالكارت في المتجر هي الخطوة الجاية.</p>
+        <p className="muted small">دلوقتي بنحفظ بياناتك بس. الدفع بالكارت في المتجر مش مبني ومحتاج قرار وموافقة على التكلفة.</p>
       </div>
 
       <h2>آخر الرسايل للعملاء</h2>

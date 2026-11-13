@@ -12,7 +12,7 @@
 //   someone with inventory.manage issues them (Dr maintenance / Cr inventory).
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { branchesFor, can, requirePermission } from "@/server/kernel/access";
+import { accessForMembership, branchesFor, can, requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
@@ -30,36 +30,31 @@ function scope(ctx: Ctx): string[] | null {
   return s === "*" ? null : s;
 }
 
-/** True when the member is active and may work (ops.work) in this branch. */
+/**
+ * True when the member is active and may work (ops.work) in this branch by
+ * their effective access: an individual deny in the branch counts, and so
+ * does an individual allow (D-ORG-016/017).
+ */
 async function memberMayWork(tx: Tx, membershipId: string, branchId: string): Promise<boolean> {
-  const r = await tx.query(
-    `SELECT 1 FROM memberships m
-       JOIN role_assignments ra ON ra.membership_id = m.id
-       JOIN role_permissions rp ON rp.role_id = ra.role_id
-      WHERE m.id = $1 AND m.status = 'active' AND rp.permission = 'ops.work'
-        AND (ra.branch_id IS NULL OR ra.branch_id = $2)
-      LIMIT 1`,
-    [membershipId, branchId],
-  );
-  return (r.rowCount ?? 0) > 0;
+  const m = await tx.query("SELECT 1 FROM memberships WHERE id = $1 AND status = 'active'", [membershipId]);
+  if (!m.rowCount) return false;
+  return can(await accessForMembership(tx, membershipId), "ops.work", branchId);
 }
 
 export interface Worker { membershipId: string; name: string; branchIds: string[] | null }
 
-/** Members who can be given tasks, with the branches they may work in (null = all). */
+/** Members who can be given tasks, with the branches they may work in (null = all), by their effective access. */
 export async function listWorkers(tx: Tx, ctx: Ctx): Promise<Worker[]> {
   scope(ctx);
-  const r = await tx.query<{ id: string; name: string; branch_ids: (string | null)[] }>(
-    `SELECT m.id, u.name, array_agg(DISTINCT ra.branch_id) AS branch_ids
-       FROM memberships m JOIN users u ON u.id = m.user_id
-       JOIN role_assignments ra ON ra.membership_id = m.id
-       JOIN role_permissions rp ON rp.role_id = ra.role_id AND rp.permission = 'ops.work'
-      WHERE m.status = 'active'
-      GROUP BY m.id, u.name ORDER BY u.name`,
+  const r = await tx.query<{ id: string; name: string }>(
+    "SELECT m.id, u.name FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = app_current_org() AND m.status = 'active' ORDER BY u.name",
   );
-  return r.rows.map((w) => ({
-    membershipId: w.id, name: w.name, branchIds: w.branch_ids.includes(null) ? null : (w.branch_ids as string[]),
-  }));
+  const out: Worker[] = [];
+  for (const w of r.rows) {
+    const g = (await accessForMembership(tx, w.id)).grants.get("ops.work");
+    if (g) out.push({ membershipId: w.id, name: w.name, branchIds: g === "*" ? null : [...g] });
+  }
+  return out;
 }
 
 async function logEvent(tx: Tx, ctx: Ctx, taskId: string, e: { kind: "created" | "status" | "comment" | "assigned"; from?: string; to?: string; body?: string }) {
@@ -160,6 +155,8 @@ export interface TaskView {
   id: string; branchId: string; branchName: string; title: string; description: string; priority: Priority; status: TaskStatus;
   dueOn: string | null; overdue: boolean; assigneeMembershipId: string | null; assigneeName: string | null; sensitive: boolean;
   completionNote: string | null; assetName: string | null; mine: boolean;
+  /** The person it was given to can no longer work in this branch: someone who manages tasks should give it to another person. */
+  needsReassign: boolean;
 }
 
 export async function listTasks(tx: Tx, ctx: Ctx, opts: { open?: boolean; taskId?: string } = {}): Promise<TaskView[]> {
@@ -179,7 +176,16 @@ export async function listTasks(tx: Tx, ctx: Ctx, opts: { open?: boolean; taskId
       LIMIT 200`,
     [s, opts.open ?? false, opts.taskId ?? null],
   );
+  // Open tasks whose assignee lost the right to work in the branch (suspended, role removed, denied there).
+  const able = new Map<string, boolean>();
+  for (const t of r.rows) {
+    const k = `${t.assignee_membership_id}:${t.branch_id}`;
+    if (t.assignee_membership_id && (t.status === "todo" || t.status === "in_progress") && !able.has(k)) {
+      able.set(k, await memberMayWork(tx, t.assignee_membership_id, t.branch_id));
+    }
+  }
   return r.rows.map((t) => ({
+    needsReassign: able.get(`${t.assignee_membership_id}:${t.branch_id}`) === false,
     id: t.id, branchId: t.branch_id, branchName: t.branch, title: t.title, description: t.description, priority: t.priority,
     status: t.status, dueOn: t.due_on, overdue: !!t.due_on && t.due_on < today && (t.status === "todo" || t.status === "in_progress"),
     assigneeMembershipId: t.assignee_membership_id, assigneeName: t.assignee, sensitive: t.sensitive, completionNote: t.completion_note,
@@ -189,6 +195,9 @@ export async function listTasks(tx: Tx, ctx: Ctx, opts: { open?: boolean; taskId
 
 export async function taskHistory(tx: Tx, ctx: Ctx, taskId: string) {
   scope(ctx);
+  const t = await tx.query<{ branch_id: string }>("SELECT branch_id FROM ops_tasks WHERE id = $1", [taskId]);
+  if (!t.rows[0]) throw notFound("task");
+  requirePermission(ctx.access, "ops.view", t.rows[0].branch_id);
   const r = await tx.query<{ kind: string; from_status: string | null; to_status: string | null; body: string; by: string | null; created_at: Date }>(
     `SELECT e.kind, e.from_status, e.to_status, e.body, u.name AS by, e.created_at
        FROM ops_task_events e LEFT JOIN users u ON u.id = e.created_by WHERE e.task_id = $1 ORDER BY e.created_at`,

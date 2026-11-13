@@ -5,11 +5,11 @@ import type { Ctx, Tx } from "@/server/kernel/db";
 import { requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
-import { SYSTEM_ROLES } from "@/server/kernel/permissions";
+import { isPermission, SYSTEM_ROLES } from "@/server/kernel/permissions";
 import { createUser, findUserByEmail } from "@/modules/identity/service";
 import { seedChart } from "@/modules/ledger/service";
 import { assertWithinPlan, startTrial } from "@/modules/plans/service";
-import { effectiveAdmins } from "./exceptions";
+import { effectiveAdmins, effectiveOwners, guardSenior, SENSITIVE } from "./exceptions";
 
 import { ACTIVITIES, type Activity } from "./activities";
 export { ACTIVITIES, type Activity };
@@ -186,8 +186,19 @@ export async function addMember(tx: Tx, ctx: Ctx, input: z.input<typeof addMembe
   const data = addMemberSchema.parse(input);
   const roleId = await roleIdByKey(tx, data.roleKey);
   if (data.roleKey === "owner") requirePermission(ctx.access, "org.manage");
+  // A role is a bundle of permissions, so giving one follows the same rules as
+  // giving a single permission (D-ORG-021): the grantor holds each of them in
+  // that place, and sensitive ones need the company-management permission.
+  const perms = await tx.query<{ permission: string }>("SELECT permission FROM role_permissions WHERE role_id = $1", [roleId]);
+  for (const { permission } of perms.rows) {
+    if (!isPermission(permission)) continue;
+    if (SENSITIVE.includes(permission)) requirePermission(ctx.access, "org.manage");
+    requirePermission(ctx.access, permission, data.branchId ?? undefined);
+  }
 
   let user = await findUserByEmail(tx, data.email);
+  // Nobody adds a role to themselves.
+  if (user && user.id === ctx.userId) throw new AppError(403, "self_change", "you cannot change your own permissions");
   const isNew = !user;
   if (!user) user = await createUser(tx, { email: data.email, name: data.name, password: null });
   const already = await tx.query("SELECT 1 FROM memberships WHERE org_id = $1 AND user_id = $2", [ctx.orgId, user.id]);
@@ -242,11 +253,18 @@ export async function removeRole(
 export async function setMemberStatus(tx: Tx, ctx: Ctx, membershipId: string, status: "active" | "suspended"): Promise<void> {
   requirePermission(ctx.access, "members.manage");
   if (membershipId === ctx.access.membershipId) throw invalid("you cannot change your own status");
+  const exists = await tx.query("SELECT 1 FROM memberships WHERE id = $1", [membershipId]);
+  if (!exists.rowCount) throw notFound("membership");
+  // Someone who manages the company is only suspended or brought back by another such person.
+  await guardSenior(tx, ctx, membershipId);
   await tx.query("SELECT pg_advisory_xact_lock(hashtext(app_current_org()::text || 'access'))");
   const r = await tx.query("UPDATE memberships SET status = $2 WHERE id = $1", [membershipId, status]);
   if (!r.rowCount) throw notFound("membership");
   if (status === "suspended" && (await effectiveAdmins(tx)) === 0) {
     throw new AppError(409, "last_admin", "the company must keep at least one person who manages access");
+  }
+  if (status === "suspended" && (await effectiveOwners(tx)) === 0) {
+    throw new AppError(409, "last_owner", "an organization must keep at least one owner");
   }
   await audit(tx, ctx, `member.${status === "active" ? "activate" : "suspend"}`, "membership", membershipId);
 }

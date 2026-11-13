@@ -131,7 +131,7 @@ export async function addAssetAction(f: FormData) {
     createAsset(tx, ctx, {
       name: text(f, "name"), branchId: text(f, "branchId"), cost: money0(f, "cost"), salvage: money0(f, "salvage"),
       lifeMonths: int(f, "lifeMonths"), startDate: text(f, "startDate"), paidFrom: text(f, "paidFrom") === "cash" ? "cash" : "bank",
-      overdrawReason: text(f, "overdrawReason") || undefined,
+      overdrawReason: text(f, "overdrawReason") || undefined, idempotencyKey: text(f, "formKey") || undefined,
     }),
   );
 }

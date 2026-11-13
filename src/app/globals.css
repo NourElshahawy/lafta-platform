@@ -403,6 +403,9 @@ a.button.big { font-size: 18px; padding: 14px 28px; }
   .search { order: 3; flex-basis: 100%; max-width: none; }
   .bar .bell { margin-inline-start: auto; }
   main.page { padding: 16px 16px 48px; }
+  /* A wide table scrolls inside itself on a phone instead of pushing the whole page sideways. */
+  .app > *, main.page, main { min-width: 0; }
+  .table { display: block; overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
   .context-strip { padding: 6px 16px; }
   .figure.lead { flex-basis: 100%; }
   .figure-value { font-size: 20px; }

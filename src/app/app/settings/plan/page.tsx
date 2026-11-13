@@ -1,6 +1,6 @@
 import { withOrg } from "@/server/kernel/db";
 import { PLANS, planOverview } from "@/modules/plans/service";
-import { count, requireSession } from "../../lib";
+import { count, ifAllowed, requireSession } from "../../lib";
 import { SettingsNav } from "../settings-nav";
 
 const limit = (n: number | null) => (n === null ? "من غير حد" : count(n));
@@ -12,7 +12,9 @@ const STATUS: Record<string, string> = { trialing: "فترة تجريبية", ac
 
 export default async function PlanPage() {
   const { user, org } = await requireSession();
-  const { subscription: s, usage: u } = await withOrg(user.id, org.id, (tx, ctx) => planOverview(tx, ctx));
+  const overview = await ifAllowed(withOrg(user.id, org.id, (tx, ctx) => planOverview(tx, ctx)));
+  if (!overview) return (<><SettingsNav /><p className="muted" data-denied="plan">مالكش صلاحية تشوف باقة الشركة. الصفحة دي لمن يدير الفريق.</p></>);
+  const { subscription: s, usage: u } = overview;
   const meters = [
     { label: "الفروع", used: u.branches, max: s.plan.branches },
     { label: "الناس في الفريق", used: u.members, max: s.plan.members },

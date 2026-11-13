@@ -3,7 +3,8 @@
 // `customers` table, so a person is one record across booking, billing and CRM.
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { branchesFor, requireInAnyBranch } from "@/server/kernel/access";
+import { branchFilterAnyOf, branchesFor, requireInAnyBranch } from "@/server/kernel/access";
+import { INVOICE_READ_PERMISSIONS } from "@/modules/billing/service";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
@@ -394,12 +395,15 @@ export async function customerTimeline(tx: Tx, ctx: Ctx, customerId: string): Pr
   const posScope = branchesFor(ctx.access, "crm.view");
   const r = await tx.query<{ at: Date; kind: TimelineEvent["kind"]; title: string; detail: string }>(
     `SELECT b.starts_at AS at, 'booking' AS kind, s.name AS title, b.status AS detail
-       FROM bookings b JOIN services s ON s.id = b.service_id WHERE b.customer_id = $1
+       FROM bookings b JOIN services s ON s.id = b.service_id
+      WHERE b.customer_id = $1 AND ($3::uuid[] IS NULL OR b.branch_id = ANY($3))
      UNION ALL
-     SELECT i.created_at, 'invoice', i.number, i.total::text FROM invoices i WHERE i.customer_id = $1
+     SELECT i.created_at, 'invoice', i.number, i.total::text FROM invoices i
+      WHERE i.customer_id = $1 AND ($4::uuid[] IS NULL OR i.branch_id = ANY($4))
      UNION ALL
      SELECT p.received_at, 'payment', p.method, p.amount::text
-       FROM payments p JOIN invoices i ON i.id = p.invoice_id WHERE i.customer_id = $1
+       FROM payments p JOIN invoices i ON i.id = p.invoice_id
+      WHERE i.customer_id = $1 AND ($4::uuid[] IS NULL OR i.branch_id = ANY($4))
      UNION ALL
      SELECT coalesce(a.done_at, a.created_at), 'activity', a.subject, a.kind FROM crm_activities a WHERE a.customer_id = $1
      UNION ALL
@@ -411,7 +415,10 @@ export async function customerTimeline(tx: Tx, ctx: Ctx, customerId: string): Pr
        FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id JOIN pos_registers g ON g.id = s.register_id
       WHERE p.customer_id = $1 AND ($2::uuid[] IS NULL OR g.branch_id = ANY($2))
      ORDER BY at DESC LIMIT 200`,
-    [customerId, posScope === "*" ? null : posScope],
+    // Bookings, invoices and payments carry a branch: each shows only where the viewer may read that kind of record.
+    [customerId, posScope === "*" ? null : posScope,
+      branchFilterAnyOf(ctx.access, ["booking.view", "crm.view"]),
+      branchFilterAnyOf(ctx.access, [...INVOICE_READ_PERMISSIONS, "crm.view"])],
   );
   return r.rows.map((e) => ({ at: e.at.toISOString(), kind: e.kind, title: e.title, detail: e.detail }));
 }

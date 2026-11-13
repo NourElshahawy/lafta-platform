@@ -5,6 +5,7 @@
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchesFor, requirePermission, requireInAnyBranch } from "@/server/kernel/access";
+import { once } from "@/server/kernel/idempotency";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
@@ -45,11 +46,18 @@ export const expenseSchema = z.object({
   tax: z.number().int().nonnegative().default(0),
   paidFrom: z.enum(["cash", "bank"]),
   overdrawReason,
+  /** The same key again returns the first expense instead of recording a second one. */
+  idempotencyKey: z.string().min(8).max(100).optional(),
 });
 
 export async function recordExpense(tx: Tx, ctx: Ctx, input: z.input<typeof expenseSchema>): Promise<{ id: string; total: number }> {
   const d = expenseSchema.parse(input);
   requirePermission(ctx.access, "expense.record", d.branchId);
+  const { idempotencyKey, overdrawReason: _reason, ...what } = d;
+  return once(tx, ctx, "expense", idempotencyKey, what, () => recordExpenseOnce(tx, ctx, d));
+}
+
+async function recordExpenseOnce(tx: Tx, ctx: Ctx, d: z.output<typeof expenseSchema>): Promise<{ id: string; total: number }> {
   if (d.tax > d.subtotal) throw invalid("the VAT is more than the amount before VAT");
   if (d.date > (await orgToday(tx))) throw invalid("an expense cannot be dated in the future");
   const acc = await tx.query<{ id: string }>(

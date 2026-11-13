@@ -9,6 +9,7 @@ import { branchesFor } from "@/server/kernel/access";
 import type { Permission } from "@/server/kernel/permissions";
 import { INVOICE_READ_PERMISSIONS } from "@/modules/billing/service";
 import { invalid } from "@/server/kernel/errors";
+import { canSeeStoreOrders } from "@/modules/store/service";
 
 export type SearchKind = "customer" | "lead" | "item" | "invoice" | "sales_order" | "purchase_order" | "supplier" | "task" | "store_order";
 
@@ -66,7 +67,7 @@ export async function search(tx: Tx, ctx: Ctx, input: z.input<typeof searchSchem
       [like], (r) => ({ kind: "supplier", id: r.id, title: r.name, detail: r.phone ?? "", href: "/app/erp/purchases" }),
     );
   }
-  if (has(ctx, "store.view")) {
+  if (has(ctx, "store.view") && (await canSeeStoreOrders(tx, ctx))) {
     await run<{ id: string; number: string; customer_name: string; status: string }>(
       `SELECT id, number, customer_name, status FROM store_orders WHERE number ILIKE $1 OR customer_name ILIKE $1 OR phone ILIKE $1
         ORDER BY created_at DESC LIMIT ${PER_KIND}`,

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { withOrg } from "@/server/kernel/db";
 import { listItems, listWarehouses, stockLevels } from "@/modules/inventory/service";
 import { listBranches } from "@/modules/orgs/service";
@@ -40,6 +41,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
         <>
           <h3>نقل بين مخزنين</h3>
           <form action={transferAction} className="card inline-form">
+        <input type="hidden" name="formKey" value={randomUUID()} />
             <label>الصنف<select name="itemId" required>{itemOptions}</select></label>
             <label>من<select name="from" required>{whOptions}</select></label>
             <label>إلى<select name="to" required defaultValue={d.warehouses[1]!.id}>{whOptions}</select></label>
