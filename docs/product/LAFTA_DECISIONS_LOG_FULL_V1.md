@@ -1229,3 +1229,14 @@ Built on `design/visual-identity-20261113` after D-REORG-003 and D-DESIGN-001. T
 | States | A loading skeleton for every company page (`app/app/loading.tsx`), the error card, empty boxes, and success and error messages with icons. | — |
 | Icons | Drawn for LAFTA (`src/app/app/shell/icons.tsx`), no library and no third-party artwork. | — |
 | Not taken from the pictures | Their numbers, names and currency (ر.س); the barcode scanner and laptop photo; a «recent activity» list (there is no such feature, and it is not added). | — |
+
+## Implementation checkpoint — 2026-11-13 evening (dark appearance, side menu, sideways scroll)
+
+Built on `design/sidebar-darkmode-20261113` after the founder's request of the same evening. PROPOSED, like the rest of the design system (Q-DESIGN-02, Q-DESIGN-04). No permission, rule, figure, API or migration changed.
+
+| Area | What the code does | Stays open |
+|---|---|---|
+| Dark appearance | Its own token values (`src/app/design-system.css`, `docs/design/LAFTA_DESIGN_SYSTEM.md`), chosen in the top bar or on the signed-out pages. The first visit follows the device; the choice is kept in the browser only and applied before paint (`src/app/theme.tsx`). Companies' public pages, printing and receipts stay light. | Q-DESIGN-02 |
+| Side menu | Identity, a list that scrolls on its own, and a foot with the catalog, settings and the account. Collapses to icons on wide screens; a drawer on phones. Same links and permissions. | Q-DESIGN-03 |
+| Sideways scroll | Two causes fixed. The hidden checkbox that opens the phone menu sat past the window's edge in RTL (+17px at 768px). A file field's natural width pushed the expenses page sideways at 320px (+43px). Checked on 16 pages at 1440, 768, 390 and 320px (about 400% zoom), in both appearances. | — |
+| Logo | The approved logo pack has not reached the working machine; the drawn mark stays in one place until it does. | Q-DESIGN-04 |

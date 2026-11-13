@@ -1,0 +1,259 @@
+{
+  "ranAt": "2026-11-13T15:51:46.630Z",
+  "platform": "http://localhost:3150",
+  "shots": [
+    {
+      "name": "light-login",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/login",
+      "theme": "light"
+    },
+    {
+      "name": "light-login",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/login",
+      "theme": "light"
+    },
+    {
+      "name": "light-dashboard",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": "light"
+    },
+    {
+      "name": "light-dashboard",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": "light"
+    },
+    {
+      "name": "light-dashboard-menu-open",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": "light"
+    },
+    {
+      "name": "light-sidebar-long",
+      "size": "short",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": "light"
+    },
+    {
+      "name": "light-erp-overview",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp",
+      "theme": "light"
+    },
+    {
+      "name": "light-erp-pos",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/pos",
+      "theme": "light"
+    },
+    {
+      "name": "light-erp-pos",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/erp/pos",
+      "theme": "light"
+    },
+    {
+      "name": "light-erp-reports",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/reports",
+      "theme": "light"
+    },
+    {
+      "name": "light-empty-customers",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/customers",
+      "theme": "light"
+    },
+    {
+      "name": "light-deferred-crm",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/crm",
+      "theme": "light"
+    },
+    {
+      "name": "light-dashboard-collapsed",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": "light"
+    },
+    {
+      "name": "light-erp-pos-collapsed",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/pos",
+      "theme": "light"
+    },
+    {
+      "name": "light-bookings",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/bookings",
+      "theme": "light"
+    },
+    {
+      "name": "light-bookings",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/bookings",
+      "theme": "light"
+    },
+    {
+      "name": "light-denied-treasury",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/treasury",
+      "theme": "light"
+    },
+    {
+      "name": "light-denied-treasury",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/erp/treasury",
+      "theme": "light"
+    },
+    {
+      "name": "dark-login",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/login",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-login",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/login",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-dashboard",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-dashboard",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-dashboard-menu-open",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-sidebar-long",
+      "size": "short",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-erp-overview",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-erp-pos",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/pos",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-erp-pos",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/erp/pos",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-erp-reports",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/reports",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-empty-customers",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/customers",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-deferred-crm",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/crm",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-dashboard-collapsed",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-erp-pos-collapsed",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/pos",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-bookings",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/bookings",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-bookings",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/bookings",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-denied-treasury",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/treasury",
+      "theme": "dark"
+    },
+    {
+      "name": "dark-denied-treasury",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/erp/treasury",
+      "theme": "dark"
+    }
+  ],
+  "sideways": []
+}

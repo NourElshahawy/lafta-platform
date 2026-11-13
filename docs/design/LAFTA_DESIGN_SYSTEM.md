@@ -91,7 +91,55 @@ The same tokens are used by the company app (`src/app/design-system.css`) and by
 ## Not decided (Q-DESIGN-02)
 
 - Exact colour values and the final typeface.
-- A dark mode.
 - An English (left-to-right) version of the company app.
 - Illustrations and photos.
 - Screen-by-screen approval.
+
+## Dark appearance (2026-11-13 evening)
+
+The dark appearance is its own set of values, not an inversion. It's chosen from the switch in the top bar (and on the signed-out pages). The first visit follows the device. «المظهر زي الجهاز» in the person's menu goes back to following it.
+
+The choice is kept in this browser only (`localStorage['lafta-theme']`) and is never sent to the server.
+
+A script in `<head>` (`src/app/theme.tsx`) applies the theme before the page paints, so the wrong theme never flashes.
+
+**Pages that stay light:**
+- Companies' own public pages (store, website, portal, directory listing): they carry the company's look.
+- Printing.
+- Receipts and invoices: they are documents.
+
+| Token | Light | Dark |
+|---|---|---|
+| `--page` | `#F7F5EF` | `#121311` |
+| `--surface` | `#FFFFFF` | `#1B1C19` |
+| `--surface-2` | `#FBFAF6` | `#222420` |
+| `--line` / `--line-strong` | `#ECE8DF` / `#D9D4C7` | `#2E302B` / `#3D403A` |
+| `--ink` / `--ink-2` / `--ink-3` | `#1C1C1A` / `#5C5B55` / `#8A8880` | `#F1F0EA` / `#BAB8AF` / `#8F8D85` |
+| `--lime` (behind `--on-lime` `#1C1C1A`) | `#D4F04A` | `#D4F04A` |
+| `--lime-tint` / `--lime-ink` | `#F1F8D3` / `#4B6407` | `#283010` / `#D4F04A` |
+| `--danger` on `--danger-tint` | `#B42318` on `#FDECEA` | `#FF9289` on `#3A1D1A` |
+| `--warn` on `--warn-tint` | `#8A5A00` on `#FFF4D6` | `#F2C35B` on `#382D13` |
+| `--info` on `--info-tint` | `#1F57B0` on `#E8F0FC` | `#93B9FF` on `#17253B` |
+| `--on-ink` (text on the charcoal/light button) | `#FFFFFF` | `#141513` |
+| `--rail-bg` | `#FFFFFF` | `#161715` |
+| `--scroll-thumb` / hover | `#D9D4C7` / `#B9B3A3` | `#3C3F38` / `#565A50` |
+
+**Contrast (dark):** text on surface about 15:1; secondary text about 8:1; tertiary about 5:1; lime icons on the lime tint about 11:1; state colours on their tints at least 7:1. The main button is lime with dark text in both appearances.
+
+## Side menu (2026-11-13 evening)
+
+**Three parts:**
+1. The identity: the logo, the collapse button, the company card and the branch.
+2. The list: the dashboard, then each system with its sections, then customers. It scrolls vertically inside the menu when it is longer than the window.
+3. The foot: the systems catalog, settings, and the person's account. It always stays visible.
+
+**Rules:**
+- The menu never scrolls sideways; long names are cut with an ellipsis and keep a tooltip.
+- **Collapse (wide screens):** icons only, the logo's mark only, and a tooltip on every item. The words stay for screen readers (visually hidden, not removed). The choice is kept in this browser (`localStorage['lafta-rail']`) and applied before paint.
+- **Phones:** the menu is a drawer opened from «القائمة» and closed with ✕ or by tapping outside.
+- **States:** the current item has a lime tint (dark: a deep lime tint with lime icons); hover is a quiet surface; focus is a 2px outline.
+- **Scrollbar:** thin (8px, or `scrollbar-width: thin`), a neutral thumb that changes with the appearance, no track. The same on menus that open and on tables that scroll on their own.
+
+## Logo
+
+The founder chose an approved logo pack on 2026-11-13. It has **not reached this machine**, so the app still shows the drawn mark from one place (`src/app/app/shell/brand.tsx`). That one file switches to the approved files: the light version on light surfaces, the dark version on dark surfaces, and the mark when the menu is collapsed and for the icon (Q-DESIGN-04). No logo was redrawn.

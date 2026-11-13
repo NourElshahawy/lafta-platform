@@ -56,7 +56,7 @@ await attempt('two systems', async () => {
   await p.waitFor(`location.pathname === '/app'`, 25000); await sleep(1200); await p.eval(HELP);
 
   // ---- the daily menu: the two systems and the shared customers page
-  const nav = await p.eval(`[...document.querySelectorAll('.rail-nav a, nav a')].map((a) => a.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean)`);
+  const nav = await p.eval(`[...document.querySelectorAll('.rail a, nav a')].map((a) => a.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean)`);
   check('the menu shows Booking, the ERP and the shared customers page', nav.includes('الحجوزات') && nav.some((x) => x.includes('ERP')) && nav.includes('العملاء'), nav.join(' | '));
   check('the menu shows no deferred system', !nav.some((x) => /CRM|التشغيل|المتجر|الموقع وبوابة|دليل لفتة|التحليلات/.test(x)), nav.join(' | '));
   const home = await text(p);
