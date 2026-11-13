@@ -7,9 +7,10 @@ import { ACTIVITIES, type Activity } from "@/modules/orgs/activities";
 import { ACTIVITY_PRODUCTS } from "@/modules/dashboard/adaptive";
 import { SYSTEM_NAMES_AR } from "@/modules/products/names";
 
-export function SignupForm({ activity, siteUrl }: { activity: Activity | null; siteUrl: string | null }) {
+export function SignupForm({ activity, siteUrl, offered }: { activity: Activity | null; siteUrl: string | null; offered: string[] }) {
   const [primary, setPrimary] = useState<Activity | "">(activity ?? "");
-  const fits = primary ? ACTIVITY_PRODUCTS[primary].map((k) => SYSTEM_NAMES_AR[k]).filter(Boolean) : [];
+  // Only systems the platform offers now (products/activation.ts); a deferred one is never suggested.
+  const fits = primary ? ACTIVITY_PRODUCTS[primary].filter((k) => offered.includes(k)).map((k) => SYSTEM_NAMES_AR[k]).filter(Boolean) : [];
   return (
     <main>
       <h1>حساب جديد</h1>
@@ -42,7 +43,7 @@ export function SignupForm({ activity, siteUrl }: { activity: Activity | null; s
         {primary && (
           <p className="fit-hint" role="status">
             {fits.length > 0
-              ? <>هيظهرلك الأول في لوحة الشركة: <strong>{fits.join("، ")}</strong>. باقي أنظمة لفتة بتفضل متاحة، وانت اللي بتختار تفتح أو تقفل أي نظام من الإعدادات.</>
+              ? <>هيظهرلك الأول في لوحة الشركة: <strong>{fits.join("، ")}</strong>. وانت اللي بتختار تفتح أو تقفل أي نظام متاح من الإعدادات.</>
               : <>كل أنظمة لفتة هتبقى متاحة في لوحة الشركة، وانت اللي بتختار تفتح أو تقفل أي نظام من الإعدادات.</>}
           </p>
         )}

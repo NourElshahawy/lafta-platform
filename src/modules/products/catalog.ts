@@ -12,10 +12,10 @@ import type { Ctx, Tx } from "@/server/kernel/db";
 import { requirePermission } from "@/server/kernel/access";
 import { paidServiceApproved, type PaidService } from "@/server/kernel/cost-policy";
 import { fitOf } from "@/modules/dashboard/adaptive";
-import { disabledProducts, PRODUCT_KEYS, setProductEnabled, type ProductKey } from "./activation";
-import { SYSTEMS } from "./registry";
+import { disabledProducts, isOffered, PRODUCT_KEYS, setProductEnabled, type ProductKey } from "./activation";
+import { offerKeyOf, SYSTEMS } from "./registry";
 
-export type CatalogState = "working" | "partial" | "always" | "locked" | "planned";
+export type CatalogState = "working" | "partial" | "always" | "locked" | "planned" | "deferred";
 
 export interface CatalogEntry {
   key: string;
@@ -47,16 +47,30 @@ const PLANNED: { key: string; nameAr: string; summaryAr: string; noteAr: string 
 
 /** The whole catalog for one company: what is on, what fits its activities, and the truthful state of each. */
 export function buildCatalog(input: { activities: { primary: string; secondary: string[] }; off: ReadonlySet<string>; env?: NodeJS.ProcessEnv }): CatalogEntry[] {
-  const systems: CatalogEntry[] = SYSTEMS.map((s) => ({
-    key: s.key,
-    product: s.product && (PRODUCT_KEYS as readonly string[]).includes(s.product) ? s.product : null,
-    nameAr: s.nameAr,
-    summaryAr: s.summaryAr,
-    state: s.product ? s.maturity : "always",
-    notesAr: s.gapsAr,
-    enabled: !s.product || !input.off.has(s.product),
-    fits: fitOf(input.activities, s.key) > 0,
-  }));
+  const systems: CatalogEntry[] = SYSTEMS.map((s) => {
+    const k = offerKeyOf(s);
+    if (k && !isOffered(k, input.env)) {
+      // Deferred on the platform (founder direction of 2026-11-13): shown so the owner knows it exists, never selectable.
+      return {
+        key: s.key, product: null, nameAr: s.nameAr, summaryAr: s.summaryAr, state: "deferred" as const, enabled: false, fits: false,
+        notesAr: [
+          "مؤجّل على منصة لفتة دلوقتي: المنصة شغّالة بالحجوزات والمخازن والحسابات (ERP). بياناته محفوظة، ومش متاح لأي شركة لحد ما يرجع.",
+          // Only the analytics workspace is deferred; expenses and invoice reading moved into the ERP.
+          ...(s.key === "ai" ? ["المصروفات وقراءة الفواتير مش مؤجّلين: بقوا جوه المخازن والحسابات (ERP)."] : []),
+        ],
+      };
+    }
+    return {
+      key: s.key,
+      product: s.product && (PRODUCT_KEYS as readonly string[]).includes(s.product) ? s.product : null,
+      nameAr: s.nameAr,
+      summaryAr: s.summaryAr,
+      state: s.product ? s.maturity : "always",
+      notesAr: s.gapsAr,
+      enabled: !s.product || !input.off.has(s.product),
+      fits: fitOf(input.activities, s.key) > 0,
+    };
+  });
   const paid: CatalogEntry[] = PAID.map((p) => {
     const approved = paidServiceApproved(p.service, input.env);
     return {
@@ -91,7 +105,8 @@ export async function saveSystemsSelection(tx: Tx, ctx: Ctx, input: z.input<type
   const chosen = new Set(selectionSchema.parse(input).products);
   const off = await disabledProducts(tx);
   const had = await systemsChosen(tx);
-  for (const product of PRODUCT_KEYS) {
+  const offered = PRODUCT_KEYS.filter((p) => isOffered(p));
+  for (const product of offered) { // a deferred product keeps its row (if any) as it is: it is closed anyway
     const enabled = chosen.has(product);
     // Skip a product whose recorded state is already what was chosen.
     if (had && enabled === !off.has(product)) {
@@ -100,5 +115,6 @@ export async function saveSystemsSelection(tx: Tx, ctx: Ctx, input: z.input<type
     }
     await setProductEnabled(tx, ctx, { product, enabled });
   }
-  return { on: chosen.size, off: PRODUCT_KEYS.length - chosen.size };
+  const on = offered.filter((p) => chosen.has(p)).length;
+  return { on, off: offered.length - on };
 }

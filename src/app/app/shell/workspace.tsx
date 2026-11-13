@@ -50,8 +50,8 @@ export async function Workspace({ systemKey, children }: { systemKey: string; ch
     <section className="workspace" aria-labelledby="ws-title">
       <header className="ws-head">
         <h1 id="ws-title">{s.nameAr}</h1>
-        <span className={`state ${d.state === "off" ? "disabled" : s.maturity === "working" ? "posted" : "approved"}`}>
-          {d.state === "off" ? "غير مفعّل للشركة" : MATURITY_AR[s.maturity]}
+        <span className={`state ${d.state === "off" || d.state === "deferred" ? "disabled" : s.maturity === "working" ? "posted" : "approved"}`}>
+          {d.state === "deferred" ? "مؤجّل" : d.state === "off" ? "غير مفعّل للشركة" : MATURITY_AR[s.maturity]}
         </span>
       </header>
       {d.state === "open" && d.links.length > 1 && !grouped && (
@@ -68,7 +68,13 @@ export async function Workspace({ systemKey, children }: { systemKey: string; ch
           <SectionList groups={groups} label={`أقسام ${s.nameAr}`} root={s.href} />
         </details>
       )}
-      {d.state === "off" ? (
+      {d.state === "deferred" ? (
+        <div className="card empty-state">
+          <p><strong>{s.nameAr} مؤجّل على منصة لفتة دلوقتي.</strong> المنصة شغّالة حاليًا بنظامين: الحجوزات والمخازن والحسابات (ERP). بيانات {s.nameAr} محفوظة زي ما هي، ومحدش يقدر يفتحه (ولا من الروابط ولا من الـAPI) لحد ما يرجع.</p>
+          {s.key === "ai" && <p>المصروفات وقراءة الفواتير مش مؤجّلين: <Link href="/app/erp/expenses">بقوا جوه المخازن والحسابات (ERP)</Link>.</p>}
+          <Link className="button secondary" href="/app">ارجع للوحة الشركة</Link>
+        </div>
+      ) : d.state === "off" ? (
         <div className="card empty-state">
           <p><strong>{s.nameAr} مش مفعّل للشركة دي.</strong> بياناته محفوظة زي ما هي، بس محدش يقدر يفتحه أو يشتغل عليه (ولا من الروابط ولا من الـAPI) لحد ما يتفعّل تاني.</p>
           {d.manageOrg ? <Link className="button" href="/app/settings/systems">فعّله من الإعدادات</Link> : <p className="muted">اطلب من مالك الشركة يفعّله.</p>}

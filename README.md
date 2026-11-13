@@ -4,6 +4,8 @@
 
 The LAFTA product codebase. One TypeScript app (Next.js) split into modules, on PostgreSQL 16 with row level security.
 
+**What the platform offers (2026-11-13, D-SCOPE-001..003):** two systems, Booking and the ERP, with the shared core. CRM, operations, the online store, the website and portal, the directory and analytics are **deferred**. Their code and data are kept and they are closed on the server for every company. `LAFTA_ACTIVE_PRODUCTS=all` opens them again, for example for development. The sections below about the deferred products describe code that is kept, not systems that are offered. See `docs/architecture/LAFTA_ARCHITECTURE_PLATFORM_OFFER.md` and `docs/drafts/DEFERRED_PRODUCTS.md`.
+
 ## Decisions
 
 Product decisions are in `docs/product/` (decision log, open questions, context). **D-COST-001 — Zero Additional Cost for Development** is binding: no paid API or SaaS is added or turned on without the founder's approval; see `docs/product/LAFTA_ZERO_ADDITIONAL_COST_POLICY.md` and `CLAUDE.md`.

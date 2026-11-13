@@ -1168,3 +1168,33 @@ Source: the founder's checkpoint "Owner-operated ERP/POS & usable back-office UX
 ### Unchanged boundaries
 
 Invoice tax and VAT rules, returns posting, payroll, forced approvals, credit and refund policies stay as previously approved and await the accountant. No launch to real customers, paid subscriptions, production hosting, domain work or external payment gateways.
+
+## Founder direction checkpoint — 2026-11-13 (two systems; the rest deferred)
+
+Sources: the founder's task "LAFTA — Active Product Consolidation & Visual Identity" of 2026-11-13, the checkpoint document `LAFTA_TWO_SYSTEMS_DELIVERY_CHECKPOINT_2026-11-13` (not in the repository), and four answers the founder gave the same day. The checkpoint names D-REORG-001, D-REORG-002 and D-REORG-003. Their text is neither in this repository nor on the working machine, so it is recorded as UNKNOWN (Q-SCOPE-04) and nothing was built from it. The IDs below were checked against this file and the rest of the repository and were not in use.
+
+### CONFIRMED
+
+| ID | Decision | Rationale | Implementation status |
+|---|---|---|---|
+| D-SCOPE-001 | The platform's active product is two systems, **Booking** and the **ERP**, with the shared core: accounts, companies, branches, roles and permissions, tenant isolation, audit, notifications, search and customers. Everything else is Draft/Deferred. Its code, tables, data, research and history are kept; nothing is deleted. | Reach a clean, stable `main` with two working systems. | WORKING as a code default (`DEFAULT_OFFERED` in `products/activation.ts`). Tests: `tests/two-systems.test.ts`. Browser check: `scripts/browser/two-systems.mjs`. |
+| D-SCOPE-002 | Deferred: CRM, operations, the online store, the website and customer portal, the LAFTA directory and the analytics workspace. A shared «العملاء» page serves Booking and the ERP. «المصروفات وقراءة الفواتير» is part of the ERP. The customer portal is deferred with the website. | Founder answer, 2026-11-13. | WORKING. `/app/customers`; `/app/erp/expenses`; the deferred list is in `docs/drafts/DEFERRED_PRODUCTS.md`. |
+| D-SCOPE-003 | One list of offered systems in the code, which an environment variable can override (`LAFTA_ACTIVE_PRODUCTS`). A deferred system is closed on the server for every company: screens, forms, API and public pages. It is never shown as working. | Founder answer, 2026-11-13. It reuses the product switch of D-UX-001 / PR #29, which is already tested. | WORKING. `docs/architecture/LAFTA_ARCHITECTURE_PLATFORM_OFFER.md`. |
+| D-SCOPE-004 | O-015 (whoever creates a manual journal entry may not approve it) stays as it is. How a solo owner proceeds is an open question. | Founder answer, 2026-11-13. It is not changed unilaterally. | Unchanged. Q-ACC-01. |
+| D-SCOPE-005 | A feature is marked Working only with evidence from the code and the right tests. Merging into `main` is not evidence of release readiness. Public pages do not promise features that are not built (for example offline selling or mixed payments). | Founder task, 2026-11-13. | Applied in the feature registry and the reports. The public site's content is part of the visual identity work (D-DESIGN-001). |
+| D-DESIGN-001 | A new visual identity for the official site and the dashboard, from two reference images: right-to-left first; lime green, charcoal black, white and cream backgrounds; strong type; rounded cards and buttons; responsive; loading, empty, error and success states; accessibility. | Founder task, 2026-11-13. | **BLOCKED:** the two reference images were not received (Q-DESIGN-01). The current look is unchanged. |
+
+### PROPOSED implementation choices (built as the careful reading; NOT business policy)
+
+| Area | What the code does | Stays open |
+|---|---|---|
+| Giving a role while a product is closed | A grantor must hold each permission of a role in that place (D-ORG-021). A closed product takes its permissions from everyone, so an owner could not give the receptionist role, which includes `crm.*` and `ops.*`. This was already true on `main` for a company that switched CRM off. The check now counts what the grantor would hold with every product on (`Access.held`, `requireToGive`), denies included. What the person receives stays closed while the product is closed. | — (a fix that keeps D-ORG-021) |
+| Search | Whoever may read the customer list (`CUSTOMER_READERS`, the same rule as the list) finds customers. The result links to CRM when CRM is open for them, and to `/app/customers?q=` otherwise. Leads, tasks and store orders follow their own permissions as before. | Q-CRM-01, Q-CUST-02 |
+| Store products (Q-STORE-03) | Publishing or withdrawing a store product needs `store.manage` in the shipping branch, like the rest of the store. Before, any branch was enough. This is a security fix, made although the store is deferred. | — |
+| A company created while products are deferred | Its saved choice writes rows only for offered products. A deferred product that comes back opens for it, as for any company that never switched it off. | Q-SCOPE-03 |
+| Old addresses | `/app/analytics/documents` redirects to `/app/erp/expenses` (`next.config.ts`), so old links keep working. | — |
+| Tests | The suite runs with every product offered (`vitest.config.ts`), so the deferred code keeps its tests. `tests/two-systems.test.ts` checks the default. | — |
+
+### Unchanged boundaries
+
+Returns posting, invoice tax and VAT, posting rules, credit and refund policies, plans and prices, and every paid service (D-COST-001) are as before. G-01 to G-04 stay DEFERRED. No production, hosting, domain or real payment.

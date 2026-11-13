@@ -4,6 +4,7 @@
 // actions and notifications. Everything shown comes from the member's
 // permissions; pages and actions check again on the server.
 import Link from "next/link";
+import { CUSTOMER_READERS } from "@/modules/catalog/service";
 import { LogoutButton } from "./logout-button";
 import { withOrg } from "@/server/kernel/db";
 import { unreadCount } from "@/modules/notifications/service";
@@ -38,6 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       branches: vb,
       branch: await chosenBranch(vb.branches),
       manageOrg: ctx.access.grants.has("org.manage"),
+      customers: CUSTOMER_READERS.some((p) => ctx.access.grants.has(p)),
       dashboard: ctx.access.grants.has("dashboard.view"),
     };
   });
@@ -78,6 +80,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
         <nav className="rail-nav">
           <NavLink href="/app" className="rail-link">{d.dashboard ? "لوحة الشركة" : "الرئيسية"}</NavLink>
+          {d.customers && <NavLink href="/app/customers" className="rail-link">العملاء</NavLink>}
           <NavLink href="/app/notifications" className="rail-link">
             الإشعارات{d.unread > 0 && <span className="count" aria-label={`${d.unread} جديدة`}>{count(Math.min(d.unread, 99))}</span>}
           </NavLink>

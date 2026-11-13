@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { isOffered } from "@/modules/products/activation";
 import { withVisitor } from "@/server/kernel/db";
 import { CATEGORIES, listedCities, searchListings } from "@/modules/marketplace/service";
 import { MarketFooter, MarketHeader } from "./market-header";
@@ -10,6 +12,7 @@ export const metadata: Metadata = { title: "دليل لفتة", description: "د
 type Search = { q?: string; category?: string; city?: string };
 
 export default async function MarketPage({ searchParams }: { searchParams: Promise<Search> }) {
+  if (!isOffered("marketplace")) notFound(); // deferred on the platform (products/activation.ts)
   const sp = await searchParams;
   const q = String(sp.q ?? "").slice(0, 80);
   const city = String(sp.city ?? "").slice(0, 60);

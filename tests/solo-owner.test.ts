@@ -150,7 +150,7 @@ describe("a solo owner's first sale", () => {
 
 describe("the systems catalog", () => {
   it("lists every system with a state that comes from the code, and never offers a paid or planned one for choosing", () => {
-    const cat = buildCatalog({ activities: { primary: "retail", secondary: [] }, off: new Set(["crm"]), env: {} as NodeJS.ProcessEnv });
+    const cat = buildCatalog({ activities: { primary: "retail", secondary: [] }, off: new Set(["crm"]), env: { LAFTA_ACTIVE_PRODUCTS: "all" } as unknown as NodeJS.ProcessEnv }); // every product offered: tests/two-systems.test.ts covers the default
     const selectable = cat.filter((c) => c.product);
     expect(selectable.map((c) => c.product).sort()).toEqual([...PRODUCT_KEYS].sort());
     for (const s of SYSTEMS) {
@@ -217,7 +217,7 @@ describe("the ERP's sections are grouped, not changed", () => {
   it("keeps every route and permission, puts each under a heading, and sells first", () => {
     const erp = systemByKey("erp")!;
     expect(erp.links.map((l) => l.href).sort()).toEqual([
-      "/app/erp", "/app/erp/assets", "/app/erp/items", "/app/erp/manufacturing", "/app/erp/payroll", "/app/erp/pos",
+      "/app/erp", "/app/erp/assets", "/app/erp/expenses", "/app/erp/items", "/app/erp/manufacturing", "/app/erp/payroll", "/app/erp/pos",
       "/app/erp/purchases", "/app/erp/reports", "/app/erp/returns", "/app/erp/sales", "/app/erp/stock", "/app/erp/treasury",
     ]);
     expect(erp.links[0]).toMatchObject({ href: "/app/erp", permission: "inventory.view" });

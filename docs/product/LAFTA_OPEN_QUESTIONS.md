@@ -156,3 +156,30 @@ Nothing above was removed or closed by this work.
 | Q-SYS-01 | OPEN | A new company is created with every system on (the rule since D-UX-001). The catalog asks the owner to choose, but "skip" keeps everything on. Should a new company start with nothing on until the owner chooses, and should partial systems need an explicit tick? | Everything on at creation, as before; the suggestion ticks only what fits the activity; skipping is an explicit "keep all on". |
 | Q-SYS-02 | OPEN | Which locked and planned entries should the catalog show, and with which words? | Four paid services from the cost policy, and three planned items (custom roles, e-invoicing, offline cashier). |
 | Q-TEST-01 | NOTE | `tests/operations.test.ts` took "today" from the UTC date while the service uses the company's time zone, so it failed every night between midnight in Cairo and midnight UTC. | Fixed in the test (it now asks the company's own day). No product code changed. |
+
+## Questions after the two-systems direction of 2026-11-13
+
+Nothing above was removed. The Q-SALE, Q-CUST, Q-SEC-04, Q-ERP-08, Q-STORE-03 and Q-ACC-01 questions were first proposed by the repository audit of 2026-11-13 (`docs/reports/2026-11-13/audit/OPEN_QUESTIONS_DRAFT.md`), and their IDs were checked unused. Q-SALE-01 is recorded here, not decided.
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-SCOPE-01 | OPEN | Which deferred system comes back first, and on what evidence? | None comes back without a recorded decision (D-SCOPE-003). |
+| Q-SCOPE-02 | OPEN | Data already saved in deferred products: open online orders that hold stock, CRM leads and tickets, operations tasks, published sites and portal links. Close them, hand them over, or keep them as they are? | Kept as they are and closed for everyone. Stock held by open online orders stays held. Only demo data exists today. |
+| Q-SCOPE-03 | OPEN | When a deferred product comes back, should it open for every company that never switched it off (today's rule), or start off for companies created while it was deferred? | It opens for every company without an "off" row. |
+| Q-SCOPE-04 | UNKNOWN | The text of D-REORG-001, D-REORG-002 and D-REORG-003, named in the 2026-11-13 checkpoint. | Not in the repository or on the working machine. Nothing was built from them. |
+| Q-DESIGN-01 | BLOCKED | The two reference images (dashboard and site) for the new visual identity (D-DESIGN-001). | Not received. The current look is unchanged. |
+| Q-ACC-01 | OPEN | Second-person rules and a solo owner: the manual journal entry (O-015, kept by D-SCOPE-004), the review of a payment above the book balance, and refund approval. | Unchanged: an owner with no staff cannot complete a manual journal entry. |
+| Q-SALE-01 | OPEN | In the first release, is the main sale the instant cashier receipt, the credit invoice to a named customer, or both? | Both are built and tested; no priority is set. |
+| Q-SALE-02 | OPEN | Mixed payment (cash and card) in one cashier sale: needed? How is it posted and closed in the shift? | One method per sale. |
+| Q-SALE-03 | OPEN | "Amount received and change": shown only, or recorded? | Not shown. |
+| Q-SALE-04 | OPEN | Voiding a wrong cashier sale in the same shift: allowed? Approved by whom? Posted how? | No void. A correction goes through a return, whose posting is off. |
+| Q-SALE-05 | OPEN | Sales orders: partial delivery, editing a quote, an invoice before delivery or a deposit? | Full delivery only, no editing, the invoice after delivery. |
+| Q-SALE-06 | OPEN | A discount on the whole invoice or order, not only on a line. | Line discounts at the cashier only; none on sales orders. Related to Q-ERP-06. |
+| Q-SALE-07 | OPEN | Card fees and bank settlement for sales recorded as "card". | The full amount is posted to the bank. |
+| Q-CUST-01 | OPEN | Who may add a customer, and from where? | Whoever holds one of `CUSTOMER_WRITERS` (`booking.manage`, `crm.manage`, `pos.sell`, `sales.manage`), from the customers page, the cashier and the bookings setup. |
+| Q-CUST-02 | OPEN | Customer identity (the phone?) and duplicates: block, warn or merge? Who may edit or merge? | No duplicate check on the customers page. No editing or merging. |
+| Q-CUST-03 | OPEN | A credit limit for a customer on credit sales. | None. |
+| Q-CUST-04 | OPEN | A customer's history and balance outside CRM. | The shared page shows name and phone. Receivables are in the ERP's reports. The timeline stays in CRM (deferred). |
+| Q-SEC-04 | OPEN | Password recovery without a mail service (mail is off by default in production). | No manual link, unlike invitations. |
+| Q-ERP-08 | OPEN | When a trial ends, adding a branch, a member or a reading is refused. Is that intended? | `plans/service.ts` refuses. |
+| Q-STORE-03 | CLOSED 2026-11-13 (fix) | Publishing or withdrawing a store product: any branch, or the shipping branch? | The shipping branch, like the rest of the store. Test: `tests/two-systems.test.ts`. |

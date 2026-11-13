@@ -16,8 +16,9 @@ import { saveSystemsAction } from "../actions";
 
 const STATE_AR: Record<CatalogState, string> = {
   working: "شغّال", partial: "نسخة أولى، فيها أجزاء ناقصة", always: "دايمًا متاح", locked: "مقفول: خدمة مدفوعة", planned: "مخطط، لسه ماتبناش",
+  deferred: "مؤجّل على المنصة",
 };
-const STATE_CLASS: Record<CatalogState, string> = { working: "posted", partial: "approved", always: "draft", locked: "disabled", planned: "planned" };
+const STATE_CLASS: Record<CatalogState, string> = { working: "posted", partial: "approved", always: "draft", locked: "disabled", planned: "planned", deferred: "planned" };
 
 export default async function SystemsPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; welcome?: string }> }) {
   const { user, org } = await requireSession();
@@ -50,6 +51,7 @@ export default async function SystemsPage({ searchParams }: { searchParams: Prom
   const always = d.catalog.filter((c) => c.state === "always");
   const locked = d.catalog.filter((c) => c.state === "locked");
   const planned = d.catalog.filter((c) => c.state === "planned");
+  const deferred = d.catalog.filter((c) => c.state === "deferred");
   // A brand-new company that has not chosen yet: what fits its activity is ticked as a suggestion.
   // After a choice exists, the ticks are simply what is on.
   const ticked = (c: (typeof selectable)[number]) => (d.chosen ? c.enabled : c.fits);
@@ -100,8 +102,8 @@ export default async function SystemsPage({ searchParams }: { searchParams: Prom
         <p className="muted small">«مناسب لنشاطك» اقتراح بس حسب نشاط الشركة: مابيفتحش ولا بيقفل حاجة. مين يقدر يفتح ويقفل الأنظمة، وهل الباقة هي اللي بتحدد، لسه مش متقرر؛ دلوقتي مالك الشركة بس، وكل تغيير بيتسجّل.</p>
       </form>
 
-      <h3>موجود في كل شركة</h3>
-      <ul className="catalog">
+      {always.length > 0 && <h3>موجود في كل شركة</h3>}
+      {always.length > 0 && <ul className="catalog">
         {always.map((c) => (
           <li key={c.key}><div className="catalog-item">
             <span className="catalog-name">{c.nameAr}</span>
@@ -110,11 +112,11 @@ export default async function SystemsPage({ searchParams }: { searchParams: Prom
             {c.notesAr.length > 0 && <ul>{c.notesAr.map((n) => <li key={n}>{n}</li>)}</ul>}
           </div></li>
         ))}
-      </ul>
+      </ul>}
 
       <h3>مش متاح للاختيار دلوقتي</h3>
       <ul className="catalog">
-        {[...locked, ...planned].map((c) => (
+        {[...deferred, ...locked, ...planned].map((c) => (
           <li key={c.key}><div className="catalog-item locked">
             <span className="catalog-name">{c.nameAr}</span>
             <span className="catalog-tags"><span className={`state ${STATE_CLASS[c.state]}`}>{STATE_AR[c.state]}</span></span>

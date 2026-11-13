@@ -53,7 +53,7 @@ const QUICK: QuickAction[] = [
   { labelAr: "عرض سعر لعميل", href: "/app/erp/sales#new", permission: "sales.manage", system: "erp" },
   { labelAr: "مهمة جديدة", href: "/app/ops#new", permission: "ops.manage", system: "operations" },
   { labelAr: "سجّل حادثة", href: "/app/ops/incidents#new", permission: "ops.work", system: "operations" },
-  { labelAr: "ارفع فاتورة مصروف", href: "/app/analytics/documents", permission: "expense.record", system: "ai" },
+  { labelAr: "ارفع فاتورة مصروف", href: "/app/erp/expenses", permission: "expense.record", system: "erp" },
   { labelAr: "قيد يدوي", href: "/app/erp/treasury", permission: "journal.create", system: "erp" },
   { labelAr: "ضيف حد للفريق", href: "/app/settings/team#invite", permission: "members.manage", system: null },
 ];

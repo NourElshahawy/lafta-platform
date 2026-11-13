@@ -47,7 +47,7 @@ export async function addProvider(f: FormData) {
 }
 
 export async function addCustomer(f: FormData) {
-  const back = text(f, "back") === "bookings" ? "/app/bookings" : "/app/setup";
+  const back = { bookings: "/app/bookings", customers: "/app/customers" }[text(f, "back")] ?? "/app/setup";
   await run(back, "اتضاف العميل.", (tx, ctx) =>
     createCustomer(tx, ctx, { name: text(f, "name"), phone: text(f, "phone") || null }),
   );

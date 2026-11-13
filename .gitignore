@@ -10,3 +10,4 @@ next-env.d.ts
 
 # browser acceptance output (screenshots, results)
 solo-out/
+two-systems-out/
