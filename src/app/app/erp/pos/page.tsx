@@ -15,10 +15,13 @@ import { can } from "@/server/kernel/access";
 import { Flash } from "../../flash";
 import { clock, count, money, requireSession } from "../../lib";
 import { addRegisterAction, closeSessionAction, openSessionAction, posCustomerAction, sellAction, setupPosAction } from "../advanced-actions";
+import { basketFrom } from "./basket";
 
-export default async function PosPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; customer?: string }> }) {
+export default async function PosPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { user, org } = await requireSession();
   const flash = await searchParams;
+  // What the seller chose before a failed sale or a new customer (pos/basket.ts); only for that register's form.
+  const basket = basketFrom(flash);
   const d = await withOrg(user.id, org.id, async (tx, ctx) => {
     const has = (p: Parameters<typeof ctx.access.grants.has>[0]) => ctx.access.grants.has(p);
     const registers = await listRegisters(tx, ctx);
@@ -91,7 +94,10 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
         </div>
       )}
 
-      {d.registers.map((g) => (
+      {d.registers.map((g) => {
+        // The basket goes back only into the form of the register it came from.
+        const b = g.openSession && basket.session === g.openSession.id ? basket : null;
+        return (
         <section key={g.id} className="card stack">
           <div className="booking-head"><strong>{g.name}</strong> · بتبيع من {g.warehouseName}
             <span className={`badge ${g.openSession ? "completed" : ""}`}>{g.openSession ? "الوردية مفتوحة" : "مقفولة"}</span>
@@ -111,38 +117,39 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
                 <input type="hidden" name="formKey" value={randomUUID()} />
                 {[0, 1, 2, 3].map((i) => (
                   <div className="row sale-line" key={i}>
-                    <select name={`item_${i}`} aria-label={`الصنف ${i + 1}`} required={i === 0} defaultValue="">
+                    <select name={`item_${i}`} aria-label={`الصنف ${i + 1}`} required={i === 0} defaultValue={b?.lines[i]!.item ?? ""}>
                       <option value="">{i === 0 ? "اختار صنف" : "صنف تاني (اختياري)"}</option>
                       {d.items.map((it) => {
                         const a = available(g.warehouseId, it.id);
                         return <option key={it.id} value={it.id}>{it.name} · {money(it.salePrice)}{a === undefined ? "" : a > 0 ? ` · متاح ${count(a)}` : " · مفيش في المخزن"}</option>;
                       })}
                     </select>
-                    <input name={`qty_${i}`} type="number" min={0.001} step="any" defaultValue={1} aria-label="الكمية" />
-                    {d.canDiscount[g.id] && <input name={`disc_${i}`} type="number" min={0} step="0.01" placeholder="خصم بالجنيه" aria-label="الخصم" />}
+                    <input name={`qty_${i}`} type="number" min={0.001} step="any" defaultValue={b?.lines[i]!.qty || 1} aria-label="الكمية" />
+                    {d.canDiscount[g.id] && <input name={`disc_${i}`} type="number" min={0} step="0.01" placeholder="خصم بالجنيه" aria-label="الخصم" defaultValue={b?.lines[i]!.disc || undefined} />}
                   </div>
                 ))}
                 <div className="row">
-                  <select name="customerId" defaultValue={flash.customer ?? ""} aria-label="العميل">
+                  <select name="customerId" defaultValue={b?.customer || (basket.session ? "" : basket.customer)} aria-label="العميل">
                     <option value="">من غير عميل (بيع عادي)</option>
                     {d.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
-                  <select name="method" defaultValue="cash" aria-label="طريقة الدفع"><option value="cash">كاش</option><option value="card">كارت (تسجيل بس)</option></select>
+                  <select name="method" defaultValue={b?.method ?? "cash"} aria-label="طريقة الدفع"><option value="cash">كاش</option><option value="card">كارت (تسجيل بس)</option></select>
                   <button>بيع</button>
                 </div>
                 <p className="muted small">الدفع هنا تسجيل داخلي: لفتة مابتسحبش من أي كارت. بعد البيع بيطلعلك إيصال داخلي تطبعه.</p>
+                {d.canAddCustomer && (
+                  <details className="more-actions">
+                    <summary>عميل جديد بالاسم (اختياري)</summary>
+                    <div className="inline-form">
+                      <label>اسم العميل<input name="newCustomerName" maxLength={120} /></label>
+                      <label>الموبايل (اختياري)<input name="newCustomerPhone" type="tel" dir="ltr" maxLength={30} /></label>
+                      <button type="submit" formAction={posCustomerAction} formNoValidate className="secondary">ضيفه واختاره</button>
+                      <p className="muted small full">بيتسجّل كعميل للشركة عشان اسمه يظهر على الإيصال. مش محتاج نظام العملاء (CRM)، ومابيتعملوش أي متابعة أو تسويق.</p>
+                      <p className="muted small full">الأصناف اللي اخترتها فوق بتفضل زي ما هي.</p>
+                    </div>
+                  </details>
+                )}
               </form>
-              {d.canAddCustomer && (
-                <details className="more-actions">
-                  <summary>عميل جديد بالاسم (اختياري)</summary>
-                  <form action={posCustomerAction} className="inline-form">
-                    <label>اسم العميل<input name="name" required maxLength={120} /></label>
-                    <label>الموبايل (اختياري)<input name="phone" type="tel" dir="ltr" maxLength={30} /></label>
-                    <button type="submit" className="secondary">ضيفه واختاره</button>
-                    <p className="muted small full">بيتسجّل كعميل للشركة عشان اسمه يظهر على الإيصال. مش محتاج نظام العملاء (CRM)، ومابيتعملوش أي متابعة أو تسويق.</p>
-                  </form>
-                </details>
-              )}
               <form action={closeSessionAction} className="row">
                 <input type="hidden" name="sessionId" value={g.openSession.id} />
                 <label>عدّيت الدرج فيه كام؟<input name="countedCash" type="number" min={0} step="0.01" required /></label>
@@ -152,7 +159,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
             </>
           )}
         </section>
-      ))}
+        );
+      })}
 
       {d.sales.length > 0 && (
         <>

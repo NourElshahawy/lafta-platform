@@ -12,6 +12,7 @@ import {
 } from "@/modules/manufacturing/service";
 import { createAsset, disposeAsset, runDepreciation } from "@/modules/assets/service";
 import { errorMessage, formQty, money, poundsToPiasters, requireSession } from "../lib";
+import { basketQuery } from "./pos/basket";
 
 async function run(back: string, ok: string | ((r: never) => string), fn: (tx: Tx, ctx: Ctx) => Promise<unknown>): Promise<never> {
   const { user, org } = await requireSession();
@@ -59,10 +60,11 @@ export async function posCustomerAction(f: FormData) {
   const { user, org } = await requireSession();
   let target: string;
   try {
-    const id = await withOrg(user.id, org.id, (tx, ctx) => createCustomer(tx, ctx, { name: text(f, "name"), phone: text(f, "phone") || null }));
-    target = `/app/erp/pos?customer=${id}&ok=${encodeURIComponent("اتضاف العميل واتختار في البيع.")}`;
+    // The new customer's fields sit inside the sale form, so the basket comes along and goes back.
+    const id = await withOrg(user.id, org.id, (tx, ctx) => createCustomer(tx, ctx, { name: text(f, "newCustomerName"), phone: text(f, "newCustomerPhone") || null }));
+    target = `/app/erp/pos?${basketQuery(f, { customer: id, ok: "اتضاف العميل واتختار في البيع. الأصناف زي ما هي." })}`;
   } catch (e) {
-    target = `/app/erp/pos?error=${encodeURIComponent(errorMessage(e))}`;
+    target = `/app/erp/pos?${basketQuery(f, { error: errorMessage(e) })}`;
   }
   redirect(target);
 }
@@ -91,7 +93,8 @@ export async function sellAction(f: FormData) {
     // Straight to the receipt: the proof of the sale, ready to print.
     target = `/app/erp/pos/receipts/${r.id}?ok=${encodeURIComponent(`اتسجّل البيع ${r.number} بـ ${money(r.total)}.`)}`;
   } catch (e) {
-    target = `/app/erp/pos?error=${encodeURIComponent(errorMessage(e))}`;
+    // Nothing was recorded; the form comes back as the seller left it (pos/basket.ts).
+    target = `/app/erp/pos?${basketQuery(f, { error: errorMessage(e) })}`;
   }
   redirect(target);
 }
