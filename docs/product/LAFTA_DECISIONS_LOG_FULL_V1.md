@@ -1182,7 +1182,7 @@ Sources: the founder's task "LAFTA — Active Product Consolidation & Visual Ide
 | D-SCOPE-003 | One list of offered systems in the code, which an environment variable can override (`LAFTA_ACTIVE_PRODUCTS`). A deferred system is closed on the server for every company: screens, forms, API and public pages. It is never shown as working. | Founder answer, 2026-11-13. It reuses the product switch of D-UX-001 / PR #29, which is already tested. | WORKING. `docs/architecture/LAFTA_ARCHITECTURE_PLATFORM_OFFER.md`. |
 | D-SCOPE-004 | O-015 (whoever creates a manual journal entry may not approve it) stays as it is. How a solo owner proceeds is an open question. | Founder answer, 2026-11-13. It is not changed unilaterally. | Unchanged. Q-ACC-01. |
 | D-SCOPE-005 | A feature is marked Working only with evidence from the code and the right tests. Merging into `main` is not evidence of release readiness. Public pages do not promise features that are not built (for example offline selling or mixed payments). | Founder task, 2026-11-13. | Applied in the feature registry and the reports. The public site's content is part of the visual identity work (D-DESIGN-001). |
-| D-DESIGN-001 | A new visual identity for the official site and the dashboard, from two reference images: right-to-left first; lime green, charcoal black, white and cream backgrounds; strong type; rounded cards and buttons; responsive; loading, empty, error and success states; accessibility. | Founder task, 2026-11-13. | **BLOCKED:** the two reference images were not received (Q-DESIGN-01). The current look is unchanged. |
+| D-DESIGN-001 | A new visual identity for the official site and the dashboard, from two reference images: right-to-left first; lime green, charcoal black, white and cream backgrounds; strong type; rounded cards and buttons; responsive; loading, empty, error and success states; accessibility. | Founder task, 2026-11-13. | The images were received later on 2026-11-13 (D-REORG-003). The work is on its own branch and PR. |
 
 ### PROPOSED implementation choices (built as the careful reading; NOT business policy)
 
@@ -1198,3 +1198,19 @@ Sources: the founder's task "LAFTA — Active Product Consolidation & Visual Ide
 ### Unchanged boundaries
 
 Returns posting, invoice tax and VAT, posting rules, credit and refund policies, plans and prices, and every paid service (D-COST-001) are as before. G-01 to G-04 stay DEFERRED. No production, hosting, domain or real payment.
+
+## Founder decision checkpoint — 2026-11-13 (reorganization: D-REORG-001 to D-REORG-003)
+
+Source: `LAFTA_REORG_DECISION_CHECKPOINT_2026-11-13.md`, which the founder gave on 2026-11-13 together with the two visual references. A copy is in `docs/reports/2026-11-13/LAFTA_REORG_DECISION_CHECKPOINT_2026-11-13.md`. It was written before the two-systems task of the same day and is recorded here as given (append-only). The IDs were checked against this file and the rest of the repository and were not in use; the two-systems checkpoint above had recorded them as UNKNOWN (Q-SCOPE-04, now closed).
+
+### CONFIRMED
+
+| ID | Decision | Not approved by it | Status in the code |
+|---|---|---|---|
+| D-REORG-001 | Continue LAFTA in the same GitHub repository, on a new dedicated branch for the Booking + ERP reorganization, never directly on `main`. Inspect and assess what exists before deciding what to reuse, refactor, replace or rewrite. | A specific branch name, code changes, a PR, a merge, a removal, a data migration (all by this decision alone). | Followed. The audit and the Phase 1 review came first. The work is on `revamp/two-systems-20261113` from `main` (`a70c3d9`). The proposed name `revamp/booking-erp-v2` was not used: the later task named the branches. |
+| D-REORG-002 | Near-term active work: (1) Booking and (2) the ERP (accounting and inventory), with the minimal shared foundations they need (organization, identity, branch access, customers, permissions). Other capabilities keep their code, notes, designs and proposals, labelled DRAFT / DEFERRED for active development. Do not delete, disable or move shared code before a dependency and behaviour review. | The exact MVP, deleting other products, a new production scope. It is a work priority, not a cancellation of the long-term vision. | Followed, with D-SCOPE-001..003 (the later task of the same day). The dependency map was made first (`LAFTA_PHASE1_BOOKING_ERP_REVIEW.md` §6). Nothing was deleted or moved. Deferred products are closed reversibly (`LAFTA_ACTIVE_PRODUCTS`). The shared parts the two systems need (customers, expenses) stay open. See Q-REORG-01. |
+| D-REORG-003 | The two founder-supplied visual references (the Arabic RTL LAFTA dashboard and the LAFTA homepage) are the common design direction for the website, the dashboard and the Booking and ERP screens: RTL-first Arabic, bright lime highlights, charcoal text and controls, warm white and cream surfaces, rounded cards and buttons, clear type, spacious layouts. | Exact colour codes, typefaces, component geometry, full responsive behaviour, and the correctness of the illustrative numbers and flows in the pictures. | D-DESIGN-001 is no longer blocked. The design system is built as PROPOSED tokens (Q-DESIGN-02). The illustrative numbers in the pictures (including the currency) are never used as data. |
+
+### Relationship to the earlier V1 direction
+
+`LAFTA_PROJECT_CONTEXT_FULL_V1.md` records an earlier founder direction that the whole general business platform is in V1. D-REORG-002 and D-SCOPE-001 make Booking and the ERP the active work. The earlier text is kept as history and is not overwritten; how the two relate is Q-REORG-01.
