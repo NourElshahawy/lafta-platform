@@ -1096,3 +1096,62 @@ Source: the founder's written direction of 2026-11-11 (decision checkpoint and t
 | Store with several branches | One store ships from one warehouse; every stock effect is checked against that warehouse's branch; the warehouse cannot change while orders are open; nothing is taken from another branch. | Automatic branch choice, split fulfilment, inter-branch transfer (Q-STORE-01). |
 | Custom roles | The six system roles plus individual allow/deny exceptions. | A role editor and the role catalogue (Q-ROLE-01), DEFERRED. |
 | Platform operator console | Read-only; counts and company metadata; its own authorization (`platform_operators`, written only by the database owner); every view audited; no impersonation, no company actions, no billing. | Support access to a company's data, destructive actions, billing (Q-UX-02): denied by default. |
+
+## Founder direction checkpoint — 2026-11-11 (site entry, showcase, first run)
+
+Source: the founder's written task and decision checkpoint of 2026-11-11 for LAFTA Studio and onboarding (`LAFTA_STUDIO_HANDOFF/DECISION_CHECKPOINT.md`). IDs below were checked against this file and the rest of the repository and were not in use. All earlier decisions are unchanged. Nothing proposed here was turned into a confirmed decision.
+
+### CONFIRMED (experience requirements)
+
+| ID | Decision | Rationale | Implementation status |
+|---|---|---|---|
+| D-SITE-ENTRY-001 | The customer's way in is the existing LAFTA Studio website, which leads to the platform's own sign-up, a business-first first run, and the company dashboard the person is allowed to see. No second marketing page is built inside the platform. | One door for visitors; the platform keeps its one sign-up. | WORKING locally: the site links to `/signup?activity=…` and `/login` through `NEXT_PUBLIC_PLATFORM_URL` (laftastudio branch `feat/real-screens-showcase-20261111`). The platform accepts the activity as a preselection only (`src/app/signup/page.tsx`). No public address exists (hosting DEFERRED) |
+| D-SITE-SHOWCASE-001 | The site must show real, cleaned screenshots of the demo dashboard, concrete step-by-step examples for different kinds of company, and plain, non-technical guidance, so a visitor understands the product before signing up. No invented screens, competitors' screens, real companies' numbers, made-up testimonials or unproven results. | A visitor should understand by looking. | WORKING in the site branch: 50 screenshots from `lafta_acceptance_demo` (made-up data, emails and phones masked), three journeys of four steps, and a real screenshot on each of the ten system pages, each labelled as from a demo with its date. The site's drawn previews stay for what is planned and are labelled as illustrations |
+| D-SITE-MOTION-001 | Motion on the site is light, accessible and there to explain, and keeps LAFTA's own identity (paper, ink, the dot, the pen). No parallax, autoplay, endless loops or scroll-jacking; reduced motion is respected. | Motion should help reading, not compete with it. | WORKING in the site branch: the pen and the dot as before, plus one addition (a screenshot is put down like a sheet when it comes into view); nothing moves with `prefers-reduced-motion`. The addition needs the founder's approval (Q-SITE-01) |
+| D-COST-001 (restated) | No paid service, payment, hosting, domain or trial for this work. "Subscribe" means creating an account in a non-commercial local trial. | Unchanged. | Enforced: no new dependency, host or outside call in either repository; `tests/zero-cost-default.test.ts` passes |
+
+### PROPOSED (built as a careful first version; NOT approved designs)
+
+| Area | What was built | Stays open |
+|---|---|---|
+| First-run guide | The company's owner (`org.manage`) sees up to three optional steps on the dashboard: choose the systems, add the first item or service (by the company's activity), add the first employee (or a branch when there is none). Each step is a link to a screen that already existed. It can be closed for good (a cookie per company, in that browser) and leaves by itself when the first item/service and a second member exist. It adds no permission, switches no product, and is never shown to invited members (`src/modules/dashboard/onboarding.ts`, `tests/onboarding.test.tsx`). | The steps, their wording and where "closed" is remembered (Q-ONB-01) |
+| Sign-up | The main activity must be chosen (no default), a `?activity=` link preselects it, and a line under it names the systems that will come first on the dashboard for that activity, saying all systems stay available and the person chooses. Sign-in and sign-up say how an invited employee gets in, and link back to the site when `LAFTA_SITE_URL` is set. | Which activity fits which system (Q-UX-07, unchanged) |
+| Systems page | A "مناسب لنشاطك" mark beside the systems that fit the company's activities. A hint only: nothing is switched. | Q-UX-01, Q-UX-07 (unchanged) |
+| The site's showcase | On the platform site (laftastudio `main`, Arabic and English): a real-screenshot section on the front page in place of the drawn dashboard, «شغّال النهارده» on every system page, a four-step example on the shop and salon activity pages, and a new `/start` page. Sign-up links appear only when the platform's address is configured; otherwise the early-access button stays. | Final visual design, copy and placement (Q-SITE-01); the corrected marketing claims and the plans section (Q-SITE-02); the remaining planned copy (Q-SITE-03) |
+
+### DEFERRED by the founder (unchanged)
+
+G-01 to G-04, pricing and plans, card payments, WhatsApp, SMS, real email, hosting, domain, trials, production.
+
+## Founder direction checkpoint — 2026-11-11 (solo owner, ERP workspace, systems catalog)
+
+Source: the founder's checkpoint "Owner-operated ERP/POS & usable back-office UX" of 2026-11-11, with a screenshot of `/app/erp/pos` for a company owner who could not sell. IDs below were checked against this file and the rest of the repository and were not in use. All earlier decisions are unchanged; nothing proposed here was turned into a confirmed decision.
+
+### CONFIRMED
+
+| ID | Decision | Rationale | Implementation status |
+|---|---|---|---|
+| D-POS-OWNER-001 | An owner who holds the effective permission to sell runs the point of sale with their own account. No second user, cashier account or invited employee is needed. A register or shift or stock place may still be required where it protects stock and the books, but never a fictitious worker. The real actor is recorded. | A one-person shop must be able to sell. | WORKING: `setupPointOfSale()` (`src/modules/pos/service.ts`), the cashier page, `tests/solo-owner.test.ts`, browser acceptance `scripts/browser/solo-owner.mjs` (40 checks passed locally on 2026-11-12). Root cause of the block is in the architecture note |
+| D-POS-NOCRM-001 | Selling through the ERP and the cashier never needs the CRM product. A walk-in sale has no customer; naming one is optional and makes no CRM lead and no marketing enrolment. | Selling is not customer-relationship management. | WORKING: a sale's customer is optional (as before); a customer can be recorded at the counter by whoever sells (`CUSTOMER_WRITERS`), with CRM and bookings off; tested, including "CRM switched on later: one customer, no lead" |
+| D-ERP-SCOPE-001 | The ERP is one operational workspace for the approved core workflows: items, stock, purchases and suppliers, sales and the cashier, internal accounting and reports. This approves no new tax or accounting policy, no official tax invoicing, and not every imaginable ERP feature. | One place to run the shop. | WORKING as one grouped workspace over the existing routes. Accounting, tax, returns and payroll policies are unchanged and still await the accountant (Q-ERP-01, Q-ERP-07, Q-PAY-01, Q-BOOK-01) |
+| D-SYSTEMS-CATALOG-001 | Right after a company is created its owner sees the complete catalog of LAFTA systems with truthful states (available, needs setup, partial, planned, locked). Seeing is not activating: paid or unfinished systems never become active by themselves. After the owner chooses, daily navigation shows only the systems that are on and that the person may open. The owner can return to the catalog; employees see only their authorised systems. | Discovery without clutter. | WORKING: `src/modules/products/catalog.ts`, `/app/settings/systems` (first screen after sign-up with `?welcome=1`), «استكشف الأنظمة» in the menu, tests in `tests/solo-owner.test.ts`. What "skip" should leave on is PROPOSED (Q-SYS-01) |
+| D-UX-BACKOFFICE-001 | Operational dashboards and the ERP are practical, intuitive and professional, and need not copy the site's illustrative paper-and-ink treatment: task-first hierarchy, sensible density, mobile and RTL usability, useful empty states. | The back office is a tool. | WORKING as an improved working UI: neutral surfaces, grouped ERP sections instead of a sideways tab row, the four-question ERP overview, clear first steps. NOT a final visual approval (Q-UX-03 stays OPEN) |
+| D-DELIVERY-001 | Finished work is committed, preserved and pushed as safe feature branches or pull requests when repository and deployment settings allow; no unsafe direct deployment, no bypass of GitHub protections, no paid resource. | Work must not be lost or shipped by accident. | Followed: see the handoff for branches, commits and what was and was not pushed |
+| D-COST-001 (restated) | No external charging, paid API or service, or unintended hosted preview. Recording a cash sale locally is not payment processing. | Unchanged. | Enforced; `tests/zero-cost-default.test.ts` passes; no new dependency or outside call |
+
+### PROPOSED implementation choices (built as the careful reading; NOT business policy)
+
+| Area | What the code does | Stays open |
+|---|---|---|
+| The first place of a company with no branch | A sale must leave a real stock place, and a warehouse belongs to a branch. A company that signed up without a branch gets its one place when the owner sets the point of sale up: the owner types the place's name, and it is recorded as the company's first branch with the first warehouse and the register, in one transaction. Nothing else is created (no member, stock, price, cash or entry). It counts against the plan like any branch. | Whether a stock place should exist without a branch (Q-POS-01) |
+| Words | "نقطة البيع" for the register (a till), never "كاشير" for it; the person who sells is whoever is signed in. | Final names (Q-UX-08, unchanged) |
+| A customer at the counter | Whoever may sell, take a sales order, manage bookings or manage CRM may record a customer (name, optional phone). Before, only `booking.manage` could, so a company without bookings could not name a customer on a receipt. | Whether a cashier should be limited to choosing existing customers (Q-POS-02) |
+| After a sale | The page goes straight to the internal receipt, with «بيع جديد» beside «اطبع». | — |
+| ERP sections | The same twelve routes and permissions under five headings (selling and the cashier; items and stock; purchases and suppliers; accounts and treasury; reports), as a side list on wide screens and one menu on narrow ones. | The grouping and names (Q-UX-03) |
+| Catalog: first choice | At sign-up the systems that fit the activity are ticked as a suggestion; the owner saves a choice (others are switched off, data kept) or explicitly keeps everything on. A company's choice is recorded as one row per product. Companies that existed before are untouched. | Should a new company start with nothing on until the owner chooses? Does the plan decide? (Q-SYS-01, Q-UX-01) |
+| Catalog: what is not selectable | Card and wallet payment, WhatsApp, real email and AI reading are shown as "locked: paid service", from the server's cost policy; custom roles, e-invoicing and offline selling are shown as "planned". None can be ticked. | The list itself (Q-SYS-02) |
+| Back-office look | Neutral grey surfaces and white cards inside the company app only; the brand stays in the wordmark and the highlighter accent. Public pages keep the paper look. | Final design (Q-UX-03) |
+
+### Unchanged boundaries
+
+Invoice tax and VAT rules, returns posting, payroll, forced approvals, credit and refund policies stay as previously approved and await the accountant. No launch to real customers, paid subscriptions, production hosting, domain work or external payment gateways.

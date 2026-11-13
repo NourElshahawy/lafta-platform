@@ -413,7 +413,106 @@ a.button.big { font-size: 18px; padding: 14px 28px; }
 }
 @media (prefers-reduced-motion: reduce) { .rail { transition: none; } }
 @media print {
-  .rail, .bar, .context-strip, .ws-tabs, .gaps { display: none !important; }
+  .rail, .bar, .context-strip, .ws-tabs, .ws-side, .ws-menu, .gaps { display: none !important; }
+  .ws-body.grouped { display: block; }
   .app { display: block; }
   main.page { padding: 0 !important; }
 }
+
+/* The first-run guide on the company dashboard (prototype; open question Q-ONB-01). */
+.guide { margin-top: 20px; border-color: var(--ink); display: grid; gap: 16px; }
+.guide-head h2 { margin: 0 0 4px; }
+.guide-head p { margin: 0; }
+.guide-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); counter-reset: guide; }
+.guide-steps li { counter-increment: guide; display: grid; gap: 8px; align-content: start; justify-items: start; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.guide-steps h3 { margin: 0; font-size: 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.guide-steps h3::before { content: counter(guide, arabic-indic) "."; color: var(--ink-soft); }
+.guide-steps p { margin: 0; color: var(--ink-soft); }
+.guide-steps li.done { border-style: dashed; }
+.guide-close { margin: 0; }
+.guide-close button { font-size: 14px; padding: 6px 12px; }
+
+/* Sign up and sign in: the activity choices and the way back to the site. */
+fieldset.choices { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px 12px; }
+fieldset.choices legend { font-size: 14px; padding: 0 4px; }
+label.check { display: flex; align-items: center; gap: 8px; }
+label.check input { width: 18px; height: 18px; flex: none; margin: 0; padding: 0; }
+.fit-hint { margin: 0; font-size: 14px; padding: 10px 12px; border-radius: 8px; background: var(--paper); border: 1px dashed var(--line); }
+.fit-hint strong { font-weight: 600; }
+.auth-notes { display: grid; gap: 6px; margin-top: 16px; }
+.auth-notes p { margin: 0; }
+
+/* ------------------------------------------------------------------
+   Back-office look for the company app (D-UX-BACKOFFICE-001; a working
+   prototype, not a final design): neutral surfaces, white cards, the
+   brand kept to the wordmark and the highlighter accent. The public
+   pages (sign up, store, website) keep the paper look.
+   ------------------------------------------------------------------ */
+.app { --paper: #f4f5f7; --line: #dde1e6; --ink-soft: #565d66; --rail: #ffffff; --card: #ffffff; background: var(--paper); }
+.app .card, .app .table, .app .figures { background: #fff; }
+.app .bar { background: rgba(244, 245, 247, 0.94); }
+.app .rail-link:hover { background: #f1f3f5; }
+.app .rail-link.here { background: #eef0f3; }
+.app .context-strip { background: #f4f7df; }
+.app tr.chosen td { background: #f4f7df; }
+.app .guide-steps li, .app .fit-hint { background: var(--paper); }
+.app .state.draft { background: #eef0f3; }
+.app h1 { font-size: 24px; }
+.app .table th { font-size: 13px; color: var(--ink-soft); font-weight: 600; }
+.app :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Workspace sections under headings (ERP): a side list on wide screens, one menu on narrow ones. */
+.ws-menu { display: none; }
+.ws-body.grouped { display: grid; grid-template-columns: 188px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 16px; }
+.ws-main { min-width: 0; }
+.ws-main > h2:first-child, .ws-main > .gaps:first-child { margin-top: 0; }
+.ws-side { position: sticky; top: 72px; display: grid; gap: 14px; padding-inline-end: 16px; border-inline-end: 1px solid var(--line); }
+.ws-group { display: grid; gap: 2px; }
+.ws-group-title { margin: 0 0 2px; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+.ws-link { display: block; padding: 6px 10px; border-radius: 8px; text-decoration: none; color: var(--ink); font-size: 15px; }
+.ws-link:hover { background: #eef0f3; }
+.ws-link.here { background: #fff; font-weight: 600; box-shadow: inset -4px 0 0 var(--highlight), 0 0 0 1px var(--line); }
+@media (max-width: 980px) {
+  .ws-body.grouped { grid-template-columns: 1fr; margin-top: 8px; }
+  .ws-side { display: none; }
+  .ws-menu { display: block; margin: 12px 0 4px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .ws-menu summary { cursor: pointer; padding: 11px 14px; font-size: 15px; min-height: 44px; }
+  .ws-menu nav { display: grid; gap: 12px; padding: 4px 12px 14px; border-top: 1px solid var(--line); }
+  .ws-menu .ws-link { padding: 10px; }
+}
+
+/* The ERP overview: four questions. */
+.ask-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.ask { display: grid; gap: 8px; align-content: start; justify-items: start; padding: 18px; }
+.ask h2 { margin: 0; font-size: 17px; }
+.ask p { margin: 0; }
+.ask.lead { grid-column: 1 / -1; border-color: var(--ink); }
+.ask.lead h2 { font-size: 20px; }
+.ask .plain-list { display: grid; gap: 4px; }
+.cycle { margin-top: 24px; }
+.cycle p { margin: 8px 0 0; }
+
+/* The cashier. */
+.setup { display: grid; gap: 10px; border-color: var(--ink); }
+.setup h3, .setup p { margin: 0; }
+.sale-line select { flex: 2 1 220px; min-width: 0; }
+.sale-line input { flex: 1 1 90px; min-width: 0; }
+.sale-form .row > select, .sale-form .row > button { flex: 1 1 140px; }
+.app details.more-actions > form { margin-top: 10px; }
+.table-wrap { overflow-x: auto; max-width: 100%; }
+
+/* The systems catalog. */
+.catalog { list-style: none; margin: 16px 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.catalog li { margin: 0; }
+.catalog-item { display: grid; gap: 6px; align-content: start; height: 100%; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+.catalog-item.locked { background: transparent; border-style: dashed; }
+.catalog-head { display: flex; gap: 10px; align-items: flex-start; }
+.catalog-head input { width: 20px; height: 20px; margin: 3px 0 0; flex: none; }
+.catalog-name { font-weight: 600; font-size: 16px; }
+.catalog-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.catalog-item p, .catalog-item ul { margin: 0; font-size: 14px; color: var(--ink-soft); }
+.catalog-item ul { padding-inline-start: 18px; }
+.catalog-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.state.planned { background: #eef0f3; color: var(--ink-soft); }
+.table-wrap > .table { min-width: 540px; }
+.table-wrap > .table.compact { min-width: 0; }

@@ -18,6 +18,7 @@ import { docParties, type DocSnapshot, type DocumentView } from "@/server/kernel
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
 import { checkItemQty, isStockItem, stockOut, warehouseBranch } from "@/modules/inventory/service";
 import { lineAmount } from "@/server/kernel/quantity";
+import { createBranch } from "@/modules/orgs/service";
 
 export const registerSchema = z.object({ name: z.string().trim().min(1).max(80), warehouseId: z.uuid() });
 
@@ -31,6 +32,61 @@ export async function createRegister(tx: Tx, ctx: Ctx, input: z.input<typeof reg
   );
   await audit(tx, ctx, "pos.register.create", "pos_register", r.rows[0]!.id, { name: d.name });
   return r.rows[0]!.id;
+}
+
+export const posSetupSchema = z.object({
+  /** The register's name (the till or device people sell from; not a person). */
+  registerName: z.string().trim().min(1).max(120),
+  /** An existing stock place to sell from. Left out when the company has none yet. */
+  warehouseId: z.uuid().nullable().default(null),
+  /** Only for a company with no stock place at all: the name of the place it sells from. */
+  placeName: z.string().trim().max(120).nullable().default(null),
+});
+
+/**
+ * Makes a point of sale ready in one step (D-POS-OWNER-001): the register, and, only when
+ * the company has no stock place at all, the one place it sells from.
+ *
+ * A register is a till, not a person: whoever holds pos.sell in its branch sells at it with
+ * their own account, the owner included. Nothing else is created: no member, no stock, no
+ * price, no opening cash and no accounting entry.
+ *
+ * A company that started without branches has no warehouse, and a sale must leave a real
+ * stock place. Its first place is recorded the way the app already records one: as the
+ * company's first branch, which gets the first warehouse (createBranch). That needs
+ * branches.manage and counts against the plan like any branch.
+ */
+export async function setupPointOfSale(tx: Tx, ctx: Ctx, input: z.input<typeof posSetupSchema>): Promise<{ registerId: string; createdPlace: boolean }> {
+  const d = posSetupSchema.parse(input);
+  let warehouseId = d.warehouseId;
+  let createdPlace = false;
+  if (!warehouseId) {
+    const any = await tx.query<{ id: string }>("SELECT id FROM warehouses ORDER BY created_at LIMIT 2");
+    if (any.rows.length === 1) {
+      warehouseId = any.rows[0]!.id; // one stock place: there is nothing to choose
+    } else if (any.rows.length === 0) {
+      if (!d.placeName) throw invalid("the place you sell from needs a name");
+      await createBranch(tx, ctx, { name: d.placeName });
+      warehouseId = (await tx.query<{ id: string }>("SELECT id FROM warehouses ORDER BY created_at LIMIT 1")).rows[0]!.id;
+      createdPlace = true;
+    } else {
+      throw invalid("choose the stock place this register sells from");
+    }
+  }
+  const registerId = await createRegister(tx, ctx, { name: d.registerName, warehouseId });
+  return { registerId, createdPlace };
+}
+
+/** What stands between this person and a first sale, read with their own access (for the cashier page). */
+export async function posReadiness(tx: Tx, ctx: Ctx): Promise<{ warehouses: number; items: number; stockedItems: number }> {
+  const scope = branchesFor(ctx.access, "pos.sell");
+  if (scope !== "*" && scope.length === 0) requirePermission(ctx.access, "pos.sell");
+  const r = await tx.query<{ warehouses: number; items: number; stocked: number }>(
+    `SELECT (SELECT count(*)::int FROM warehouses) AS warehouses,
+            (SELECT count(*)::int FROM items WHERE is_active) AS items,
+            (SELECT count(DISTINCT s.item_id)::int FROM stock_levels s JOIN items i ON i.id = s.item_id AND i.is_active WHERE s.qty > 0) AS stocked`,
+  );
+  return { warehouses: r.rows[0]!.warehouses, items: r.rows[0]!.items, stockedItems: r.rows[0]!.stocked };
 }
 
 export interface RegisterView {
@@ -67,6 +123,25 @@ export async function listRegisters(tx: Tx, ctx: Ctx): Promise<RegisterView[]> {
         }
       : null,
   }));
+}
+
+/**
+ * How many of each item can be sold now from these warehouses ("warehouseId:itemId" → available),
+ * for the sale form. Quantities only, never costs or values, and only for the warehouses of
+ * registers the person may sell at.
+ */
+export async function registerStock(tx: Tx, ctx: Ctx, warehouseIds: string[]): Promise<Record<string, number>> {
+  if (warehouseIds.length === 0) return {};
+  const scope = branchesFor(ctx.access, "pos.sell");
+  if (scope !== "*" && scope.length === 0) requirePermission(ctx.access, "pos.sell");
+  const r = await tx.query<{ warehouse_id: string; item_id: string; available: number }>(
+    `SELECT i.id AS item_id, w.id AS warehouse_id, COALESCE(l.qty - l.reserved, 0)::float8 AS available
+       FROM items i CROSS JOIN warehouses w
+       LEFT JOIN stock_levels l ON l.item_id = i.id AND l.warehouse_id = w.id
+      WHERE i.is_active AND i.kind = 'stock' AND w.id = ANY($1) AND ($2::uuid[] IS NULL OR w.branch_id = ANY($2))`,
+    [warehouseIds, scope === "*" ? null : scope],
+  );
+  return Object.fromEntries(r.rows.map((x) => [`${x.warehouse_id}:${x.item_id}`, Number(x.available)]));
 }
 
 /** What a cashier can sell: active items with their price (no costs or stock values). */

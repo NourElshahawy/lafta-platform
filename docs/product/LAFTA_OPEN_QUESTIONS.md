@@ -130,3 +130,29 @@ Status changes (nothing removed): **Q-UX-02** is PARTLY CLOSED: a read-only plat
 | Q-PLAT-01 | OPEN | Who may be a platform operator in production, how are they named and reviewed, and is a second factor required? | Named only by the database owner with `scripts/platform-operator.ts`; ordinary password sign-in; revoking ends their sessions. |
 | Q-CI-01 | OPEN | The repository is private, so GitHub Actions minutes count against the account's plan. Is CI on every pull request acceptable, or should it run only on request? | PRs #35 to #37 were pushed with `[skip ci]`; tests were run locally. The workflow file is unchanged. |
 | Q-IDEM-01 | OPEN | Should the API require an idempotency key for money and stock operations (refusing requests without one)? | Optional. The app's own forms always send one; a client that sends none can still repeat itself. |
+
+## Questions after the site and first-run work of 2026-11-11
+
+Nothing above was removed or closed by this work.
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-ONB-01 | OPEN | The first-run guide: are these the right three steps and words, should invited employees get a short welcome of their own, and should "closed" be remembered on the account instead of in the browser? | Owner only; three optional links; closing is remembered by a cookie per company in that browser; it leaves by itself when the first item/service and a second member exist. No employee welcome. |
+| Q-SITE-01 | OPEN | Final visual design of the real-screenshot showcase on the site: its place on the front page (it replaced the drawn dashboard), the look of the numbered points, and the one added motion (a screenshot put down like a sheet), which goes beyond the site's "pen and dot only" rule. | A first proposal on the site branch, awaiting the founder's review. Not merged. |
+| Q-SITE-02 | OPEN | Marketing claims on the site that the platform does not do were changed: card and wallet payment, an invoice issued "by itself", the "free" plan, and the 14-day trial were removed or reworded, and the plans section now says prices and plans are not decided. Is the new wording right, and should the plans section stay at all before G-01 to G-04 are decided? | Reworded as described; the plan names and their one-line differences were kept and marked as an early idea. No price, trial or limit is stated. |
+| Q-SITE-03 | OPEN | The system pages still describe each system as planned (for example offline selling, deposits, WhatsApp reminders, FIFO, a drag-and-drop editor, a custom domain). They are now headed "the full plan" under a "working today" section taken from the platform's registry. Should the planned copy be cut down to what exists, and who keeps `content/showcase/today.js` true as the platform changes? | Planned copy kept and labelled as the plan; "working today" and "not available yet" added for all ten systems; drawn previews labelled as illustrations. The product's screens are Arabic only, and the English pages say so. |
+| Q-SITE-04 | DEFERRED (needs hosting, D-COST-001) | The public address of the platform that the site's buttons point to. | No default. Without `NEXT_PUBLIC_PLATFORM_URL` the site shows no sign-up link and says sign-up is not open. |
+| Q-CI-02 | OPEN | Merging the stacked PRs #31 to #37: squash in order conflicts from #34 on (each branch repeats the earlier commits), and no GitHub tool or token was available to the agent. Merge commits in order, or one squash of #37, both give exactly the tested tree. Which does the founder want, and may the CI run that a push to `main` starts be spent? | Nothing merged. `main` is still `a4d253c`. The combined tree (`48eb43e`) was tested locally. |
+
+## Questions after the solo-owner and catalog work of 2026-11-12
+
+Nothing above was removed or closed by this work.
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-POS-01 | OPEN | A company with no branch needs a stock place to sell from. Should a warehouse be allowed without a branch, or is "the place you sell from is your first branch" the right model? | The owner names the place once; it is recorded as the first branch with its warehouse and register. Online-only companies that never use the cashier stay without branches. |
+| Q-POS-02 | OPEN | May a cashier record a new customer at the counter, or only choose an existing one? | Whoever may sell may record one (name, optional phone). No CRM lead is made. |
+| Q-POS-03 | OPEN | Opening stock is entered through the stock count, which posts the difference to "stock count differences". Should opening balances have their own entry and account? (Needs the accountant.) | Unchanged behaviour; the screen now names it «رصيد أول المدة والجرد» and explains it. |
+| Q-SYS-01 | OPEN | A new company is created with every system on (the rule since D-UX-001). The catalog asks the owner to choose, but "skip" keeps everything on. Should a new company start with nothing on until the owner chooses, and should partial systems need an explicit tick? | Everything on at creation, as before; the suggestion ticks only what fits the activity; skipping is an explicit "keep all on". |
+| Q-SYS-02 | OPEN | Which locked and planned entries should the catalog show, and with which words? | Four paid services from the cost policy, and three planned items (custom roles, e-invoicing, offline cashier). |
+| Q-TEST-01 | NOTE | `tests/operations.test.ts` took "today" from the UTC date while the service uses the company's time zone, so it failed every night between midnight in Cairo and midnight UTC. | Fixed in the test (it now asks the company's own day). No product code changed. |
