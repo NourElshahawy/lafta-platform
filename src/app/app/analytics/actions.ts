@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { withOrg } from "@/server/kernel/db";
 import { AppError } from "@/server/kernel/errors";
 import { documentReader, paidNoteWriter } from "@/modules/ai/providers";
+import { limitUpload } from "@/server/kernel/rate-limit";
 import { discardDocument, postDocument, readDocument, uploadDocument, MAX_FILE_BYTES } from "@/modules/ai/documents";
 import { recordExpense } from "@/modules/expenses/service";
 import { writeNote } from "@/modules/analytics/service";
@@ -34,6 +35,7 @@ export async function uploadDocumentAction(f: FormData) {
   let id = "";
   let duplicate = false;
   try {
+    await limitUpload(org.id, user.id);
     const content = Buffer.from(await blob.arrayBuffer());
     ({ id, duplicate } = await withOrg(user.id, org.id, (tx, ctx) => uploadDocument(tx, ctx, { branchId: text(f, "branchId"), fileName: blob.name, content })));
   } catch (e) {
@@ -103,7 +105,7 @@ export async function recordExpenseAction(f: FormData) {
       branchId: text(f, "branchId"), date: text(f, "date"), supplierName: text(f, "supplierName"), supplierRef: text(f, "supplierRef"),
       accountCode: text(f, "accountCode"), description: text(f, "description"), subtotal: poundsToPiasters(text(f, "subtotal")),
       tax: poundsToPiasters(text(f, "tax") || "0"), paidFrom: text(f, "paidFrom") === "bank" ? "bank" : "cash",
-      overdrawReason: text(f, "overdrawReason") || undefined,
+      overdrawReason: text(f, "overdrawReason") || undefined, idempotencyKey: text(f, "formKey") || undefined,
     }));
   } catch (e) {
     target = `/app/analytics/documents?error=${encodeURIComponent(errorMessage(e))}`;

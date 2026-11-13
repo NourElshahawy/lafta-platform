@@ -41,7 +41,7 @@ export default async function OpsTasksPage({ searchParams }: { searchParams: Pro
               <tr key={t.id}>
                 <td><Link href={`/app/ops/tasks/${t.id}`}>{t.title}</Link>{t.sensitive && <span className="badge">حساسة</span>}{t.assetName && <span className="muted small"> · {t.assetName}</span>}</td>
                 <td>{t.branchName}</td>
-                <td>{t.assigneeName ?? <span className="muted">مش متحددة</span>}</td>
+                <td>{t.assigneeName ?? <span className="muted">مش متحددة</span>}{t.needsReassign && <span className="badge" data-reassign={t.id}> محتاجة تتكلّف لحد تاني (صلاحيته في الفرع اتشالت)</span>}</td>
                 <td>{t.dueOn ?? "—"}{t.overdue && <span className="badge" style={{ borderColor: "var(--danger)" }}>متأخرة</span>}</td>
                 <td>{PRIORITY[t.priority]}</td>
                 <td><span className={`badge ${t.status === "done" ? "completed" : ""}`}>{TASK_STATUS[t.status]}</span></td>

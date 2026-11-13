@@ -35,17 +35,32 @@ const OPEN: ReturnStatus[] = ["draft", "pending_review", "approved", "posted"];
 
 // ---------------------------------------------------------------- settings --
 
-export interface ReturnSettings { postingEnabled: boolean; windowDays: number | null; refundNeedsSecondPerson: boolean }
+export interface ReturnSettings {
+  /** Posting is really possible: the company switched it on AND the platform recorded the policy approval. */
+  postingEnabled: boolean;
+  /** The company's own switch (stays off while the policy is not approved). */
+  postingSwitch: boolean;
+  /** The return policy approval (founder + accountant) is recorded by the LAFTA platform for this company. */
+  policyApproved: boolean;
+  windowDays: number | null;
+  refundNeedsSecondPerson: boolean;
+}
 
 export async function getReturnSettings(tx: Tx): Promise<ReturnSettings> {
   const r = await tx.query<{ posting_enabled: boolean; window_days: number | null; refund_needs_second_person: boolean }>(
     "SELECT posting_enabled, window_days, refund_needs_second_person FROM return_settings WHERE org_id = app_current_org()",
   );
+  const approved = (await tx.query<{ ok: boolean }>("SELECT app_policy_approved('returns.posting', app_current_org()) AS ok")).rows[0]!.ok;
   const s = r.rows[0];
   // The careful default: nothing posts, no window is enforced, the approver does not pay.
-  return s
-    ? { postingEnabled: s.posting_enabled, windowDays: s.window_days, refundNeedsSecondPerson: s.refund_needs_second_person }
-    : { postingEnabled: false, windowDays: null, refundNeedsSecondPerson: true };
+  const postingSwitch = s?.posting_enabled ?? false;
+  return {
+    postingEnabled: postingSwitch && approved,
+    postingSwitch,
+    policyApproved: approved,
+    windowDays: s?.window_days ?? null,
+    refundNeedsSecondPerson: s?.refund_needs_second_person ?? true,
+  };
 }
 
 export const settingsSchema = z.object({
@@ -55,21 +70,30 @@ export const settingsSchema = z.object({
 });
 
 /**
- * Turning posting on is the company's decision once its accountant approved
- * the return policy; it needs org.manage and is kept in the audit log.
+ * Company return settings (org.manage, audited). Switching posting on is
+ * refused until the LAFTA platform has recorded the approval of the return
+ * policy (founder and accountant) for this company: holding org.manage is
+ * not enough (audit P0-2). The database refuses it too.
  */
 export async function updateReturnSettings(tx: Tx, ctx: Ctx, input: z.input<typeof settingsSchema>): Promise<ReturnSettings> {
   requirePermission(ctx.access, "org.manage");
   const d = settingsSchema.parse(input);
   const before = await getReturnSettings(tx);
+  if (d.postingEnabled && !before.policyApproved) {
+    throw new AppError(409, "policy_not_approved", "returns posting stays off until the return policy approval is recorded by the platform");
+  }
   await tx.query(
     `INSERT INTO return_settings (org_id, posting_enabled, window_days, refund_needs_second_person, updated_by, updated_at)
      VALUES ($1, $2, $3, $4, $5, now())
      ON CONFLICT (org_id) DO UPDATE SET posting_enabled = $2, window_days = $3, refund_needs_second_person = $4, updated_by = $5, updated_at = now()`,
     [ctx.orgId, d.postingEnabled, d.windowDays, d.refundNeedsSecondPerson, ctx.userId],
   );
-  await audit(tx, ctx, "returns.settings", "organization", ctx.orgId, { before, after: d });
-  return d;
+  const after = await getReturnSettings(tx);
+  await audit(tx, ctx, "returns.settings", "organization", ctx.orgId, {
+    before: { postingEnabled: before.postingSwitch, windowDays: before.windowDays, refundNeedsSecondPerson: before.refundNeedsSecondPerson },
+    after: d,
+  });
+  return after;
 }
 
 // ------------------------------------------------------------ the sources --

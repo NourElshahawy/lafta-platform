@@ -7,14 +7,17 @@ import { currentUser, errorResponse } from "@/server/kernel/http";
 import { unauthorized } from "@/server/kernel/errors";
 import { listMyOrganizations } from "@/modules/orgs/service";
 import { documentFile } from "@/modules/ai/documents";
+import { ORG_COOKIE } from "@/app/app/lib";
 
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ docId: string }> }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ docId: string }> }) {
   try {
     const user = await currentUser();
     if (!user) throw unauthorized();
     const { docId } = await params;
     if (!isUuid(docId)) return new NextResponse(null, { status: 404 });
-    const org = (await withUser(user.id, (tx) => listMyOrganizations(tx, user.id)))[0];
+    // The company the person is working in (same rule as the pages), not simply their first one.
+    const orgs = await withUser(user.id, (tx) => listMyOrganizations(tx, user.id));
+    const org = orgs.find((o) => o.id === req.cookies.get(ORG_COOKIE)?.value) ?? orgs[0];
     if (!org) throw unauthorized();
     const f = await withOrg(user.id, org.id, (tx, ctx) => documentFile(tx, ctx, docId));
     return new NextResponse(new Uint8Array(f.content), {

@@ -1,12 +1,14 @@
 "use server";
 
 // What a store visitor can do: change the cart and place the order.
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ZodError } from "zod";
 import { withVisitor } from "@/server/kernel/db";
 import { AppError } from "@/server/kernel/errors";
 import { openPublicStore, placeOrder } from "@/modules/store/service";
 import { readCart, writeCart } from "./cart-cookie";
+import { limitStoreOrder, RateLimitedError } from "@/server/kernel/rate-limit";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const cleanSlug = (s: string) => (/^[a-z0-9-]{3,40}$/.test(s) ? s : "x");
@@ -33,6 +35,7 @@ export async function updateCartAction(f: FormData) {
 }
 
 function visitorMessage(e: unknown): string {
+  if (e instanceof RateLimitedError) return "اتبعت طلبات كتير في وقت قصير. استنى شوية وجرّب تاني.";
   if (e instanceof ZodError) return "راجع الاسم ورقم الموبايل والعنوان.";
   if (e instanceof AppError) {
     if (e.code === "insufficient_stock") {
@@ -40,6 +43,9 @@ function visitorMessage(e: unknown): string {
       return m ? `المتاح من «${m[2]}» ${m[1]} بس. عدّل الكمية وكمّل.` : "فيه منتج الكمية المتاحة منه مش كفاية.";
     }
     if (e.code === "unavailable") return "فيه منتج في السلة مابقاش متاح. شيله وكمّل.";
+    if (e.code === "too_many_pending") return "الرقم ده عليه طلبات لسه المتجر ماأكدهاش. استنى تأكيدها أو كلّم المتجر.";
+    if (e.code === "store_busy") return "المتجر عنده طلبات كتير مستنية تأكيد دلوقتي. جرّب تاني بعد شوية.";
+    if (e.code === "held_for_review") return "الكمية دي أكبر من اللي ينفع يتحجز قبل ما المتجر يأكد الطلبات اللي قبلك. قلّل الكمية أو كلّم المتجر.";
     if (e.code === "not_found") return "المتجر ده مش متاح دلوقتي.";
   }
   return "حصلت مشكلة، جرّب تاني.";
@@ -51,6 +57,7 @@ export async function checkoutAction(f: FormData) {
   let target: string;
   try {
     if (cart.length === 0) throw new AppError(400, "invalid", "empty cart");
+    await limitStoreOrder(await headers(), slug, text(f, "phone"));
     const r = await withVisitor(async (tx, enter) => {
       const store = await openPublicStore(tx, enter, slug);
       if (!store) throw new AppError(404, "not_found", "store");

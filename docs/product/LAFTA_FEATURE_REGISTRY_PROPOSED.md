@@ -6,6 +6,15 @@
 
 **Confirmed requirement:** `F-POL-COST-003` | OCR allowance renews on the 1st of each calendar month; no carry-over | **CONFIRMED (D-COST-003)** | AI documents, plan screen | Implemented with tests on 2026-11-09 (see `docs/reports/2026-11-09/LAFTA_OCR_RENEWAL_D-COST-003_TEST_EVIDENCE.md`). Time zone of the month line and quota amounts remain OPEN.
 
+**Dashboard adaptation (2026-11-09, D-UX-ADAPT-001).** The principle is CONFIRMED; the exact widgets, order and look are not. The four rows below say how far the code goes, not that a product is complete.
+
+| Feature ID | Feature / outcome | Product decision status | Implementation status | Notes |
+|---|---|---|---|---|
+| F-UX-ADAPT-001 | Company dashboard ranks relevant figures and actions from the company's activities, enabled products, the viewer's role and effective permissions, and the branches they may see | CONFIRMED (D-UX-ADAPT-001) | Built as a first version on 2026-11-09 (`src/modules/dashboard/adaptive.ts`, tests `tests/adaptive-dashboard.test.ts`). The ranking rules are code defaults, not approved | Activity never grants access, changes a plan, or switches a product on or off. Every number is still checked on the server for permission and branch |
+| F-UX-ADAPT-002 | A separate workspace per product next to the company overview | CONFIRMED (D-UX-001 / D-ORG-003) | First version since PR #29 (`shell/workspace.tsx`). Not proof that each product is complete | The LAFTA operator console stays separate and unbuilt (Q-UX-02) |
+| F-UX-ADAPT-003 | Later customization of the dashboard by the company or the user | CONFIRMED as a direction only; details OPEN, build DEFERRED | NOT BUILT | No drag and drop, saved layouts, widget catalogue or preference storage until a later decision (Q-UX-06) |
+| F-UX-ADAPT-004 | Final visual design and exact content order per activity and role | PROPOSED / OPEN (Q-UX-03, Q-UX-05) | Prototype | The current screens are reviewable, not approved |
+
 # LAFTA — Feature Registry | Discovery Expansion 6.0
 
 **المرجع:** Product Blueprint + Proposed Decisions Pack.  
@@ -109,3 +118,48 @@
 5. اختيار MVP منفصل عن الموافقة على الفكرة العامة.
 
 **ملاحظة:** سجل الميزات التاريخي الذي يضم الخصائص المعتمدة والمفتوحة موجود داخل Product Blueprint الكامل. هذه نسخة مستقلة للمرشحات الجديدة فقط وليست بديلًا عنه.
+
+---
+
+## Implementation status by system (2026-11-10, platform audit)
+
+Decision status and implementation status are separate. "Built" below never means "approved as MVP": the MVP is still not chosen (G-01 to G-04). The full table with what is missing, what needs the founder, the accountant or a lawyer, and how each system was tested is in `docs/reports/2026-11-10/LAFTA_PLATFORM_AUDIT_AND_STATUS.md`.
+
+| System | Decision status | Implementation status |
+|---|---|---|
+| Sign-in, accounts, recovery, invitations | Foundation CONFIRMED; details PROPOSED | WORKING (mail is local only) |
+| Companies and activities | CONFIRMED (D-ORG-001/002) | WORKING |
+| Branches, members, roles, permissions, exceptions | CONFIRMED (D-ORG-004..022) | WORKING; custom roles NOT IMPLEMENTED |
+| Adaptive company dashboard | CONFIRMED (D-UX-ADAPT-001); look OPEN | WORKING (first version) |
+| ERP: stock, suppliers, purchasing | PROPOSED | WORKING |
+| POS, shifts, receipts | PROPOSED | WORKING; offline NOT IMPLEMENTED |
+| Sales, invoices, returns | PROPOSED | PARTIAL: returns posting BLOCKED (policy not approved) |
+| Ledger, cash and bank | PROPOSED | WORKING as internal books; needs the accountant |
+| CRM | PROPOSED | WORKING |
+| Bookings | PROPOSED | WORKING for an appointment with a provider; resources and groups DEFERRED |
+| Operations | PROPOSED | WORKING |
+| Online store | PROPOSED | WORKING without online payment; card checkout BLOCKED — REQUIRES PAID SERVICE APPROVAL |
+| Website builder and customer portal | PROPOSED | WORKING (first version) |
+| Marketplace directory | PROPOSED | PARTIAL |
+| Notifications | PROPOSED | PARTIAL: in-app only; WhatsApp BLOCKED — REQUIRES PAID SERVICE APPROVAL |
+| Analytics and reports | CONFIRMED scope (D-REPORT-SCOPE-001) | WORKING; three figures BLOCKED for branch-limited viewers |
+| Local document reading (OCR) | CONFIRMED (D-COST-001/002/003) | PARTIAL: accuracy gap; manual entry always available |
+| Plans, quotas, products on/off | Plans PROPOSED; quota counting CONFIRMED | PARTIAL: no prices, no in-app payment |
+| LAFTA platform-owner console | OPEN QUESTION (Q-UX-02) | NOT IMPLEMENTED |
+| Desktop and mobile experience | OPEN (Q-UX-03) | PARTIAL: not reviewed by eye on a phone |
+
+---
+
+## Registry rows after the founder direction of 2026-11-11
+
+Decision status and implementation status are separate columns. IDs were checked against this file and were not in use.
+
+| Feature ID | Capability | Decision status | Implementation status | Notes |
+|---|---|---|---|---|
+| platform-operator-console | A console for whoever runs LAFTA, separate from the company dashboard | CONFIRMED for an internal, safe first version (D-PLATFORM-CONSOLE-001); scope beyond reading OPEN (Q-UX-02) | WORKING, read-only (`/platform`, migration 0027) | Counts and company metadata only; own authorization; audited; no company actions |
+| notifications-effective-access | Notifications and task assignment follow effective access | CONFIRMED (D-FIX-P1-001, D-ORG-016/017) | WORKING | A sent notification hides when access is taken away; tasks are flagged, not moved |
+| public-order-abuse-controls | A visitor cannot hold a store's stock with unconfirmed orders | CONFIRMED as a fix (D-FIX-P1-001); the numbers and the reservation policy PROPOSED / OPEN (Q-STORE-02) | WORKING | Per phone, per store and share-of-stock ceilings under one lock; address-independent rate ceilings |
+| financial-operation-idempotency | One effect per idempotency key for expenses, asset purchases and stock transfers | CONFIRMED (D-FIX-P1-001) | WORKING (`operation_keys`, `once()`) | Payments, receipts, sales and returns already had their own keys |
+| invoiced-booking-cancel-guard | An invoiced booking is not cancelled directly | CONFIRMED (D-BOOK-GUARD-001); settlement policy OPEN (Q-BOOK-01) | WORKING as a refusal; settlement NOT IMPLEMENTED | Service, API and database trigger; nothing is reversed |
+| multi-branch-store-fulfillment-scope | Every stock effect of the online store belongs to one authorized branch | PROPOSED (careful default); allocation and split orders OPEN (Q-STORE-01) | PARTIAL: one store, one shipping warehouse; guarded | No automatic cross-branch sourcing exists |
+| payroll-branch-privacy | Pay is visible only to explicit payroll authority | PROPOSED (careful default); allocation OPEN (Q-PAY-01) | WORKING for company-wide runs; per-branch payroll NOT IMPLEMENTED | Branch managers have no payroll permission |

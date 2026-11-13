@@ -54,11 +54,15 @@ export function localSummary(a: Analytics): string {
   } else if (bigSpend && bigSpend.amount > 0) {
     lines.push(`أكبر مصروف آخر 90 يوم: ${bigSpend.name} بـ ${egp(bigSpend.amount)}.`);
   }
-  const lead = [...a.leadSources].sort((x, y) => y.leads - x.leads)[0];
+  const lead = [...(a.leadSources ?? [])].sort((x, y) => y.leads - x.leads)[0];
   if (lead && lead.leads > 0 && lines.length < 6) {
     lines.push(`أغلب العملاء المحتملين جايين من «${SOURCE_AR[lead.source] ?? lead.source}» (${n(lead.leads)}، اتحوّل منهم ${n(lead.converted)}).`);
   }
 
-  if (lines.length === 0) return "• لسه مفيش أرقام كفاية لملخص. سجّل حجوزات ومبيعات ومصروفات وارجع تاني.";
-  return lines.slice(0, 6).map((l) => `• ${l}`).join("\n");
+  // A summary of a branch-limited report says so first (D-REPORT-SCOPE-001).
+  const scopeLine = a.scope.kind === "branches"
+    ? `• الملخص ده عن ${a.scope.branchIds.length === 1 ? "فرع واحد" : `${n(a.scope.branchIds.length)} فروع`} ليك صلاحية تقارير عليها بس، مش إجمالي الشركة.\n`
+    : "";
+  if (lines.length === 0) return `${scopeLine}• لسه مفيش أرقام كفاية لملخص. سجّل حجوزات ومبيعات ومصروفات وارجع تاني.`;
+  return scopeLine + lines.slice(0, 6).map((l) => `• ${l}`).join("\n");
 }

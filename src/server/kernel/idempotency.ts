@@ -25,6 +25,37 @@ export function requestHash(payload: unknown): string {
   return createHash("sha256").update(JSON.stringify(stable(payload))).digest("hex");
 }
 
+/**
+ * Runs `work` once per key. The same key again (a double click, a retry, two
+ * requests at the same moment) waits for the first one and gets its result
+ * back; nothing is applied twice. The key and the result are written in the
+ * same transaction as the work, so a failed attempt leaves no key behind and
+ * can be tried again. Without a key the work simply runs: two requests
+ * without a key are two operations, and are never guessed to be one.
+ * `result` must be plain JSON.
+ */
+export async function once<T>(
+  tx: Tx, who: { orgId: string; userId: string }, scope: string, key: string | undefined, payload: unknown, work: () => Promise<T>,
+): Promise<T> {
+  if (!key) return work();
+  if (key.length < 8 || key.length > 100) throw new AppError(400, "invalid", "the idempotency key must be 8 to 100 characters");
+  const hash = requestHash(payload);
+  await lockKey(tx, scope, key);
+  const prior = await tx.query<{ request_hash: string; result: T }>(
+    "SELECT request_hash, result FROM operation_keys WHERE scope = $1 AND key = $2", [scope, key],
+  );
+  if (prior.rows[0]) {
+    assertSameRequest(prior.rows[0].request_hash, hash);
+    return prior.rows[0].result;
+  }
+  const result = await work();
+  await tx.query(
+    "INSERT INTO operation_keys (org_id, scope, key, request_hash, result, created_by) VALUES ($1, $2, $3, $4, $5, $6)",
+    [who.orgId, scope, key, hash, JSON.stringify(result ?? null), who.userId],
+  );
+  return result;
+}
+
 /** Refuses a key that was first used for a different request. */
 export function assertSameRequest(stored: string | null, hash: string): void {
   if (stored && stored !== hash) {

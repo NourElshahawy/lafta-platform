@@ -19,10 +19,16 @@ export interface TodaySummary {
   asOf: string;
 }
 
-export async function todaySummary(tx: Tx, ctx: Ctx, now = new Date()): Promise<TodaySummary> {
+/**
+ * Today's numbers for the branches the member may see. With `branchId` only
+ * that branch, which must be one of them (a member never sees the numbers of
+ * a branch outside their permission).
+ */
+export async function todaySummary(tx: Tx, ctx: Ctx, now = new Date(), opts: { branchId?: string | null } = {}): Promise<TodaySummary> {
   const scope = branchesFor(ctx.access, "dashboard.view");
   if (scope !== "*" && scope.length === 0) requirePermission(ctx.access, "dashboard.view");
-  const branches = scope === "*" ? null : scope;
+  if (opts.branchId && scope !== "*" && !scope.includes(opts.branchId)) requirePermission(ctx.access, "dashboard.view", opts.branchId);
+  const branches = opts.branchId ? [opts.branchId] : scope === "*" ? null : scope;
 
   const o = await tx.query<{ timezone: string; currency: string }>(
     "SELECT timezone, currency FROM organizations WHERE id = app_current_org()",

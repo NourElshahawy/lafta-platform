@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
 import { branchesFor } from "@/server/kernel/access";
@@ -78,6 +79,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
 
       <h2>سجّل مصروف من غير ملف</h2>
       <form action={recordExpenseAction} className="card" style={{ maxWidth: 620 }}>
+        <input type="hidden" name="formKey" value={randomUUID()} />
         {branchSelect}
         <label>التاريخ<input type="date" name="date" required max={d.today} defaultValue={d.today} /></label>
         <label>اتدفع لمين<input name="supplierName" required maxLength={120} placeholder="مثال: صاحب المحل، شركة الكهرباء" /></label>

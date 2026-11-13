@@ -11,7 +11,8 @@ import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { taxOf } from "@/server/kernel/money";
 import { listServices } from "@/modules/catalog/service";
-import { normPhone } from "@/modules/crm/service";
+import { lockLeadDedupe, normPhone } from "@/modules/crm/service";
+import { productEnabled } from "@/modules/products/activation";
 import { notify } from "@/modules/notifications/service";
 
 // --------------------------------------------------------------- sections --
@@ -311,6 +312,7 @@ export async function openPublicSite(tx: Tx, enterOrg: (orgId: string) => Promis
   const dir = await tx.query<{ org_id: string }>("SELECT org_id FROM site_directory WHERE slug = $1 AND is_published", [slug.toLowerCase()]);
   if (!dir.rows[0]) return null;
   await enterOrg(dir.rows[0].org_id);
+  if (!(await productEnabled(tx, "website"))) return null;
   const site = await readSite(tx);
   if (!site?.isPublished) return null;
   const nav = await tx.query<{ path: string; published_title: string }>(
@@ -341,6 +343,7 @@ export async function submitContact(tx: Tx, input: z.input<typeof contactSchema>
   const d = contactSchema.parse(input);
   const phone = normPhone(d.phone);
   const email = d.email?.toLowerCase() ?? null;
+  await lockLeadDedupe(tx);
   const dup = await tx.query(
     `SELECT 1 FROM crm_leads WHERE status IN ('new', 'qualified')
         AND (($1::text IS NOT NULL AND phone = $1) OR ($2::text IS NOT NULL AND email = $2)) LIMIT 1`,

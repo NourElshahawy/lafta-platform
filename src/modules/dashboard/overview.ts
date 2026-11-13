@@ -9,7 +9,7 @@ import { documentSummary } from "@/modules/ai/documents";
 import { marketSummary } from "@/modules/marketplace/service";
 import { getSubscription } from "@/modules/plans/service";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { branchesFor, can } from "@/server/kernel/access";
+import { branchFilter, branchesFor, can } from "@/server/kernel/access";
 import { toMinor } from "@/server/kernel/money";
 import { localDate } from "@/server/kernel/time";
 
@@ -18,6 +18,7 @@ export interface Alert {
   textAr: string;
   count: number;
   amount?: number;
+  /** Empty when there is no page for it the member can open. */
   href: string;
   tone: "warning" | "critical" | "info";
 }
@@ -37,14 +38,17 @@ export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
       [scope === "*" ? null : scope],
     );
     const x = r.rows[0]!;
-    if (x.n > 0) alerts.push({ key: "unpaid", textAr: "فواتير لسه ماتحصّلتش", count: x.n, amount: toMinor(x.due), href: "/app/bookings", tone: "warning" });
+    // Link to a page this member can open: bookings (where booking invoices are
+    // collected), else the receivables report, else sales; otherwise no link.
+    const where = can(ctx.access, "booking.view") ? "/app/bookings" : can(ctx.access, "reports.view") ? "/app/erp/reports#receivables" : can(ctx.access, "sales.manage") ? "/app/erp/sales" : "";
+    if (x.n > 0) alerts.push({ key: "unpaid", textAr: "فواتير لسه ماتحصّلتش", count: x.n, amount: toMinor(x.due), href: where, tone: "warning" });
   }
   if (can(ctx.access, "journal.approve")) {
     const r = await tx.query<{ n: number }>(
       "SELECT count(*)::int AS n FROM journal_entries WHERE source_type = 'manual' AND status = 'draft' AND created_by <> $1",
       [ctx.userId],
     );
-    if (r.rows[0]!.n > 0) alerts.push({ key: "approve", textAr: "قيود يدوية مستنية موافقتك", count: r.rows[0]!.n, href: "#", tone: "info" });
+    if (r.rows[0]!.n > 0) alerts.push({ key: "approve", textAr: "قيود يدوية مستنية موافقتك", count: r.rows[0]!.n, href: "", tone: "info" });
   }
   if (can(ctx.access, "journal.approve")) {
     const r = await tx.query<{ n: number; amount: string }>(
@@ -66,14 +70,20 @@ export async function attentionItems(tx: Tx, ctx: Ctx): Promise<Alert[]> {
   if (ctx.access.grants.has("inventory.view")) {
     const r = await tx.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM (
-         SELECT i.id FROM items i LEFT JOIN stock_levels l ON l.item_id = i.id
+         SELECT i.id FROM items i
+           LEFT JOIN (SELECT sl.item_id, sl.qty FROM stock_levels sl JOIN warehouses w ON w.id = sl.warehouse_id
+                       WHERE $1::uuid[] IS NULL OR w.branch_id = ANY ($1)) l ON l.item_id = i.id
           WHERE i.is_active AND i.kind = 'stock' AND i.reorder_level > 0
           GROUP BY i.id HAVING COALESCE(sum(l.qty), 0) <= i.reorder_level) x`,
+      [branchFilter(ctx.access, "inventory.view")],
     );
     if (r.rows[0]!.n > 0) alerts.push({ key: "reorder", textAr: "أصناف قرّبت تخلص من المخزن", count: r.rows[0]!.n, href: "/app/erp", tone: "warning" });
   }
   if (ctx.access.grants.has("purchase.approve")) {
-    const r = await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM purchase_orders WHERE status = 'draft'");
+    const r = await tx.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM purchase_orders WHERE status = 'draft' AND ($1::uuid[] IS NULL OR branch_id = ANY ($1))",
+      [branchFilter(ctx.access, "purchase.approve")],
+    );
     if (r.rows[0]!.n > 0) alerts.push({ key: "po", textAr: "أوامر شراء مستنية اعتمادك", count: r.rows[0]!.n, href: "/app/erp/purchases", tone: "info" });
   }
   if (ctx.access.grants.has("ops.view")) {

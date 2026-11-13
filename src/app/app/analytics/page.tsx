@@ -1,5 +1,5 @@
 import { withOrg } from "@/server/kernel/db";
-import { analyticsReport, latestNote } from "@/modules/analytics/service";
+import { analyticsReport, latestNote, scopeBranchNames } from "@/modules/analytics/service";
 import { Flash } from "../flash";
 import { count, money, requireSession } from "../lib";
 import { SOURCE_AR } from "../crm/labels";
@@ -29,9 +29,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const { user, org } = await requireSession();
   const flash = await searchParams;
   const d = await withOrg(user.id, org.id, async (tx, ctx) =>
-    ctx.access.grants.has("reports.view") ? { a: await analyticsReport(tx, ctx), note: await latestNote(tx, ctx) } : null);
+    ctx.access.grants.has("reports.view") ? (async () => {
+      // The service already limits the report and the note to the viewer's branches (D-REPORT-SCOPE-001).
+      const a = await analyticsReport(tx, ctx);
+      return { a, note: await latestNote(tx, ctx), branchNames: await scopeBranchNames(tx, a.scope) };
+    })() : null);
   if (!d) return (<><AnalyticsNav /><p className="muted">مالكش صلاحية تشوف التقارير.</p></>);
-  const { a, note } = d;
+  const { a, note, branchNames } = d;
   const change = a.lastMonth.revenue > 0 ? ((a.thisMonth.revenue - a.lastMonth.revenue) / a.lastMonth.revenue) * 100 : null;
   const noShowRate = a.thisMonth.bookings > 0 ? (a.thisMonth.noShows / a.thisMonth.bookings) * 100 : null;
   const max = Math.max(...a.months.flatMap((m) => [m.revenue, m.expenses]), 0);
@@ -40,6 +44,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     <>
       <AnalyticsNav />
       <Flash {...flash} />
+      {a.scope.kind === "branches" ? (
+        <p className="muted small" data-scope="branches">
+          الأرقام دي للفروع اللي ليك صلاحية تقارير عليها بس ({branchNames.join("، ")})، مش إجمالي الشركة.
+          القيود اللي مش متسجّلة على فرع، والعملاء الجداد، والعملاء المحتملين مش معروضين هنا لأنهم مش مربوطين بفرع.
+        </p>
+      ) : null}
       <h2>الشهر ده لحد النهارده</h2>
       <div className="stats">
         <div className="card stat main">
@@ -94,7 +104,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <tbody>
               {a.months.map((m) => (
                 <tr key={m.month}><td>{monthAr(m.month)} {m.month.slice(0, 4)}</td><td>{money(m.revenue)}</td><td>{money(m.expenses)}</td><td>{money(m.net)}</td>
-                  <td>{count(m.bookings)}</td><td>{count(m.noShows)}</td><td>{count(m.newCustomers)}</td></tr>
+                  <td>{count(m.bookings)}</td><td>{count(m.noShows)}</td><td>{m.newCustomers === null ? "—" : count(m.newCustomers)}</td></tr>
               ))}
             </tbody>
           </table>
@@ -122,7 +132,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         </div>
         <div className="card">
           <h3>العملاء المحتملين جايين منين</h3>
-          {a.leadSources.length ? <Ranked rows={a.leadSources.map((s) => ({ label: SOURCE_AR[s.source] ?? s.source, value: s.leads, text: `${count(s.leads)} · اتحوّل ${count(s.converted)}` }))} /> : <p className="muted small">مفيش عملاء محتملين.</p>}
+          {a.leadSources === null ? <p className="muted small">مش متاح على مستوى الفرع.</p> : a.leadSources.length ? <Ranked rows={a.leadSources.map((s) => ({ label: SOURCE_AR[s.source] ?? s.source, value: s.leads, text: `${count(s.leads)} · اتحوّل ${count(s.converted)}` }))} /> : <p className="muted small">مفيش عملاء محتملين.</p>}
         </div>
         <div className="card">
           <h3>أكبر المصروفات</h3>

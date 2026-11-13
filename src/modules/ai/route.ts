@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { User } from "@/modules/identity/service";
 import { isUuid } from "@/server/kernel/db";
 import { notFound, unauthorized } from "@/server/kernel/errors";
-import { assertJsonWrite, currentUser, errorResponse, readJson } from "@/server/kernel/http";
+import { assertJsonWrite, errorResponse, readJson, userFromRequest } from "@/server/kernel/http";
 
 export function orgAiRoute<P extends Record<string, string> & { orgId: string }>(
   fn: (args: { user: User; params: P; body: Record<string, unknown> }) => Promise<unknown>,
@@ -13,7 +13,7 @@ export function orgAiRoute<P extends Record<string, string> & { orgId: string }>
   return async (req: NextRequest, { params }: { params: Promise<P> }) => {
     try {
       assertJsonWrite(req);
-      const user = await currentUser();
+      const user = await userFromRequest(req);
       if (!user) throw unauthorized();
       const p = await params;
       if (!isUuid(p.orgId)) throw notFound("organization");

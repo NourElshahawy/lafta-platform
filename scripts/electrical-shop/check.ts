@@ -72,6 +72,7 @@ async function outcome(fn: () => Promise<unknown>): Promise<string> {
 
 // ---------------------------------------------------------------- snapshots --
 let shop: Shop;
+let ownerDbUrl = "";
 let owner: Run;
 const itemName = (k: ItemKey | "install") => (k === "install" ? "خدمة تركيب" : ITEMS.find((i) => i.key === k)!.name);
 
@@ -164,6 +165,7 @@ async function main() {
     dbName: DB, ownerPassword: "lafta_owner", appPassword: "lafta_app", reset: true,
   });
   await migrate(ownerBase.toString(), () => {});
+  ownerDbUrl = ownerBase.toString();
   const pool = new Pool({ connectionString: base.toString(), max: 12 });
   setPool(pool);
   const commit = execSync("git rev-parse HEAD").toString().trim();
@@ -702,7 +704,14 @@ async function main() {
   // 6 m are left; two returns of 4 m at the same moment.
   const retRace = await Promise.all([0, 1].map(() => outcome(() => cashier((tx, ctx) => createReturn(tx, ctx, { kind: "pos_sale", sourceId: pos.cashSale.id, reason: "مرتجع في نفس اللحظة", lines: [{ sourceLineId: cableLine.sourceLineId, qty: 4 }] })))));
   steps["one more metre than is left"] = await outcome(() => cashier((tx, ctx) => createReturn(tx, ctx, { kind: "pos_sale", sourceId: pos.cashSale.id, reason: "زيادة", lines: [{ sourceLineId: cableLine.sourceLineId, qty: 3 }] })));
-  // Posting switched on here only, in the throwaway database, to prove the stock and the books.
+  // Holding org.manage is not enough: switching posting on needs the platform's recorded policy approval.
+  steps["owner switches posting on without a recorded policy approval"] = await outcome(() => owner((tx, ctx) => updateReturnSettings(tx, ctx, { postingEnabled: true, windowDays: null, refundNeedsSecondPerson: true })));
+  // Posting switched on here only, in the throwaway database, after recording a test approval, to prove the stock and the books.
+  const ownerPool = new Pool({ connectionString: ownerDbUrl, max: 1 });
+  await ownerPool.query(
+    `INSERT INTO platform_policy_approvals (policy_key, for_org, policy_version, founder_approval, accountant_approval, reference)
+     VALUES ('returns.posting', $1, 'flow-check', 'flow check only', 'flow check only', 'throwaway flow-check database')`, [shop.orgId]);
+  await ownerPool.end();
   await owner((tx, ctx) => updateReturnSettings(tx, ctx, { postingEnabled: true, windowDays: null, refundNeedsSecondPerson: true }));
   const retBefore = { stock: (await stockOf(["cable2"]))[itemName("cable2")]!, bal: await balances() };
   const posted = await owner((tx, ctx) => postReturn(tx, ctx, r1.id));
@@ -721,6 +730,7 @@ async function main() {
   const retEntries = await entriesFor([r1.id, sr.id]);
   const integR = await integrity("after returns");
   const retOk = steps["cashier approves the return"]!.startsWith("403") && steps["post while the return policy is not approved"] === "409 posting_disabled"
+    && steps["owner switches posting on without a recorded policy approval"] === "409 policy_not_approved"
     && retRace.filter((r) => r === "ok").length === 1 && retRace.some((r) => r.startsWith("409 over_return")) && steps["one more metre than is left"]!.startsWith("409 over_return")
     && posted.total === expNet + taxOf(expNet, 1400) && retAfter.stock.qty - retBefore.stock.qty === 4 && retAfter.stock.value - retBefore.stock.value === posted.cost
     && (retAfter.bal["4103"] ?? 0) - (retBefore.bal["4103"] ?? 0) === expNet && posted.noteNumber.startsWith("CN-")
@@ -732,7 +742,7 @@ async function main() {
     actual: `${Object.entries({ ...ret, ...steps }).map(([k, v]) => `${k} → ${v}`).join("; ")}; two at once → ${retRace.join(" | ")}. `
       + `Posted ${posted.noteNumber}: ${pounds(posted.total)} (4/10 of the line net of discount + VAT), cost ${pounds(posted.cost)}, cable stock +${retAfter.stock.qty - retBefore.stock.qty}; supplier return ${sPosted.noteNumber} ${pounds(sPosted.total)}; books consistent: ${integR.ok}.`,
     status: retOk ? "PASS" : "FAIL", kind: "decision",
-    decision: "Built, but posting is OFF for every company until the return policy is approved (window, refund method, cost of returned goods, tax treatment, approver). It was switched on here only in the throwaway database.",
+    decision: "Built, but posting is OFF for every company until the return policy is approved (window, refund method, cost of returned goods, tax treatment, approver). org.manage alone cannot switch it on: the platform must record the founder's and accountant's approval first. It was switched on here only in the throwaway database, after a test approval record.",
     tables: ["return_documents", "return_lines", "refunds", "stock_moves", "journal_entries"], files: ["src/modules/returns/service.ts", "db/migrations/0019_returns.sql"],
     evidence: { ret, steps, retRace, posted, supplierReturn: sPosted, entries: retEntries, integrity: integR.evidence },
   });

@@ -6,7 +6,7 @@
 import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { branchesFor, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
+import { branchFilter, branchesFor, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
@@ -35,11 +35,14 @@ export async function createSupplier(tx: Tx, ctx: Ctx, input: z.input<typeof sup
   return r.rows[0]!.id;
 }
 
+/** Suppliers (shared by the company) with what is still owed to each on the bills of the branches the member may see. */
 export async function listSuppliers(tx: Tx, ctx: Ctx) {
-  requireInAnyBranch(ctx.access, "purchase.manage");
+  const scope = branchFilter(ctx.access, "purchase.manage");
   const r = await tx.query<{ id: string; name: string; phone: string | null; due: string }>(
-    `SELECT s.id, s.name, s.phone, COALESCE((SELECT sum(total - paid) FROM vendor_bills b WHERE b.supplier_id = s.id), 0) AS due
+    `SELECT s.id, s.name, s.phone, COALESCE((SELECT sum(total - paid) FROM vendor_bills b
+                                    WHERE b.supplier_id = s.id AND ($1::uuid[] IS NULL OR b.branch_id = ANY ($1))), 0) AS due
        FROM suppliers s WHERE s.is_active ORDER BY s.name`,
+    [scope],
   );
   return r.rows.map((s) => ({ id: s.id, name: s.name, phone: s.phone, due: toMinor(s.due) }));
 }
@@ -267,6 +270,7 @@ export async function createVendorBill(tx: Tx, ctx: Ctx, poId: string, input: z.
   const dup = await tx.query("SELECT 1 FROM vendor_bills WHERE supplier_id = $1 AND app_norm_ref(supplier_ref) = app_norm_ref($2)", [po.supplier_id, d.supplierRef]);
   if (dup.rowCount) throw new AppError(409, "duplicate_bill", "this supplier invoice number is already entered");
 
+  if (new Set(wanted.map((w) => w.lineId)).size !== wanted.length) throw invalid("each order line once per bill");
   let subtotal = 0;
   let tax = 0;
   const priced = wanted.map((w) => {

@@ -2,7 +2,8 @@
 // who buys it (customers).
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { requireInAnyBranch, requirePermission } from "@/server/kernel/access";
+import { requireAnyOf, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
+import type { Permission } from "@/server/kernel/permissions";
 import { audit } from "@/server/kernel/audit";
 import { toMinor } from "@/server/kernel/money";
 
@@ -80,7 +81,13 @@ export async function createCustomer(tx: Tx, ctx: Ctx, input: z.input<typeof cus
   return id;
 }
 
-export async function listCustomers(tx: Tx) {
+/** Work that needs to pick or look up a customer. Anyone else gets no customer names or phones. */
+export const CUSTOMER_READERS: readonly Permission[] = [
+  "booking.view", "booking.manage", "crm.view", "crm.manage", "pos.sell", "sales.manage", "invoice.issue", "payment.collect", "store.manage",
+];
+
+export async function listCustomers(tx: Tx, ctx: Ctx) {
+  requireAnyOf(ctx.access, CUSTOMER_READERS);
   const r = await tx.query<{ id: string; name: string; phone: string | null }>(
     "SELECT id, name, phone FROM customers ORDER BY created_at DESC LIMIT 200",
   );

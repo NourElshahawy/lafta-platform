@@ -4,12 +4,14 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { withNewOrg, withOrg } from "@/server/kernel/db";
-import { addMember, createBranch, createOrganization, newOrgId, setActivities, setMemberStatus, type Activity } from "@/modules/orgs/service";
+import { inviteMember, resendInvitation, revokeInvitation } from "@/modules/identity/accounts";
+import { createBranch, createOrganization, newOrgId, setActivities, setMemberStatus, type Activity } from "@/modules/orgs/service";
 import { addException, removeException } from "@/modules/orgs/exceptions";
+import { setProductEnabled } from "@/modules/products/activation";
 import { activateBranch, assignBranch, deactivateBranch, isBranchProduct, unassignBranch } from "@/modules/products/branches";
 import { invalid } from "@/server/kernel/errors";
 import { removeIntegration, saveWhatsApp, savePaymob, verifyIntegration, type Provider } from "@/modules/integrations/service";
-import { errorMessage, ORG_COOKIE, requireSession } from "../lib";
+import { errorMessage, INVITE_LINK_COOKIE, ORG_COOKIE, requireSession } from "../lib";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const back = (kind: "ok" | "error", msg: string) => `/app/settings/integrations?${kind}=${encodeURIComponent(msg)}`;
@@ -111,10 +113,43 @@ export async function addBranchAction(f: FormData) {
   await runIn("/app/settings/company", "اتضاف الفرع.", (tx, ctx) => createBranch(tx, ctx, { name: text(f, "name"), address: text(f, "address") || null }));
 }
 
+async function showLinkOnce(link: string | null) {
+  if (!link) return;
+  (await cookies()).set(INVITE_LINK_COOKIE, link, { httpOnly: true, sameSite: "strict", path: "/app/settings/team", maxAge: 120, secure: process.env.NODE_ENV === "production" });
+}
+
 export async function addMemberAction(f: FormData) {
-  await runIn("/app/settings/team", "اتضاف للفريق.", (tx, ctx) => addMember(tx, ctx, {
-    name: text(f, "name"), email: text(f, "email"), roleKey: text(f, "roleKey"), branchId: text(f, "branchId") || null,
-  }));
+  const { user, org } = await requireSession();
+  let target: string;
+  try {
+    const r = await inviteMember(user.id, org.id, {
+      name: text(f, "name"), email: text(f, "email"), roleKey: text(f, "roleKey"), branchId: text(f, "branchId") || null,
+    });
+    await showLinkOnce(r.link);
+    target = `/app/settings/team?ok=${encodeURIComponent(r.status === "invited" ? "اتعملتله دعوة. ابعتله الرابط اللي تحت." : "اتضاف للفريق (عنده حساب في لفتة بالفعل).")}`;
+  } catch (e) {
+    target = `/app/settings/team?error=${encodeURIComponent(errorMessage(e))}`;
+  }
+  redirect(target);
+}
+
+export async function invitationAction(f: FormData) {
+  const { user, org } = await requireSession();
+  const m = text(f, "membershipId");
+  let target: string;
+  try {
+    if (text(f, "action") === "revoke") {
+      await withOrg(user.id, org.id, (tx, ctx) => revokeInvitation(tx, ctx, m));
+      target = `/app/settings/team?ok=${encodeURIComponent("الدعوة اتلغت، والرابط القديم بطّل يشتغل.")}`;
+    } else {
+      const r = await resendInvitation(user.id, org.id, m);
+      await showLinkOnce(r.link);
+      target = `/app/settings/team?ok=${encodeURIComponent("اتعمل رابط دعوة جديد، والقديم بطّل يشتغل.")}`;
+    }
+  } catch (e) {
+    target = `/app/settings/team?error=${encodeURIComponent(errorMessage(e))}`;
+  }
+  redirect(target);
 }
 
 export async function addExceptionAction(f: FormData) {
@@ -149,4 +184,18 @@ export async function productBranchAction(f: FormData) {
     else if (op === "unassign") await unassignBranch(tx, ctx, product, branchId);
     else throw invalid("unknown step");
   });
+}
+
+/** Switches one product on or off for the company (org.manage; data is kept). */
+export async function productSwitchAction(f: FormData) {
+  const { user, org } = await requireSession();
+  const enabled = text(f, "enabled") === "1";
+  const go = (kind: "ok" | "error", msg: string) => `/app/settings/systems?${kind}=${encodeURIComponent(msg)}`;
+  let target = go("ok", enabled ? "المنتج اتفعّل." : "المنتج اتقفل. بياناته محفوظة.");
+  try {
+    await withOrg(user.id, org.id, (tx, ctx) => setProductEnabled(tx, ctx, { product: text(f, "product") as never, enabled }));
+  } catch (e) {
+    target = go("error", errorMessage(e));
+  }
+  redirect(target);
 }

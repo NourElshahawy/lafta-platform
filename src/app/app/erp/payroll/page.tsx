@@ -18,7 +18,9 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
     canOverdraw: ctx.access.grants.has("payment.overdraw"),
     month: localDate(new Date(), (await getOrganization(tx)).timezone).slice(0, 7),
     employees: await listEmployees(tx, ctx),
-    runs: await listPayrollRuns(tx, ctx),
+    // A payroll run covers the whole company: someone with payroll in some branches only sees their employees.
+    companyWide: can(ctx.access, "payroll.manage"),
+    runs: can(ctx.access, "payroll.manage") ? await listPayrollRuns(tx, ctx) : [],
     branches: await listBranches(tx),
     canApprove: can(ctx.access, "payroll.approve"),
   }));
@@ -28,6 +30,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
       <ErpNav />
       <Flash {...flash} />
       <h2>كشوف الرواتب</h2>
+      {!d.companyWide && <p className="muted" data-denied="payroll-runs">كشف الرواتب بيغطي الشركة كلها، فمحتاج صلاحية الرواتب للشركة كلها. إنت شايف موظفين فروعك بس.</p>}
       <p className="muted small">المرتب = الأساسي × أيام الشغل ÷ 30 + البدلات − الخصومات. ضريبة الدخل والتأمينات لسه مش بتتحسب لوحدها: اكتبها في الخصومات لحد ما المحاسب يأكد القواعد.</p>
       <form action={createRunAction} className="inline-form">
         <label>الشهر<input name="period" type="month" defaultValue={d.month} required /></label>

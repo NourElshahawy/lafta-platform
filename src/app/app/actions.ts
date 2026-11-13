@@ -12,6 +12,7 @@ import { createBooking, setBookingStatus, type BookingStatus } from "@/modules/b
 import { issueInvoiceForBooking, recordPayment } from "@/modules/billing/service";
 import { getOrganization } from "@/modules/orgs/service";
 import { errorMessage, ORG_COOKIE, poundsToPiasters, requireSession, zonedToIso } from "./lib";
+import { BRANCH_COOKIE, visibleBranches } from "./shell/context";
 
 async function run(back: string, okMessage: string, fn: (tx: Tx, ctx: Ctx) => Promise<unknown>): Promise<never> {
   const { user, org } = await requireSession();
@@ -97,6 +98,24 @@ export async function switchOrganization(f: FormData) {
   const { orgs } = await requireSession();
   const id = text(f, "orgId");
   if (!orgs.some((o) => o.id === id)) redirect("/app?error=" + encodeURIComponent("مش عضو في الشركة دي."));
-  (await cookies()).set(ORG_COOKIE, id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 });
+  const jar = await cookies();
+  jar.set(ORG_COOKIE, id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 });
+  jar.delete(BRANCH_COOKIE); // a branch belongs to one company
   redirect("/app");
+}
+
+/** The branch the person looks at ("" = all branches they may see). Only a branch they may see is kept. */
+export async function switchBranch(f: FormData) {
+  const { user, org } = await requireSession();
+  const id = text(f, "branchId");
+  const back = text(f, "back").startsWith("/app") ? text(f, "back") : "/app";
+  const jar = await cookies();
+  if (!id) {
+    jar.delete(BRANCH_COOKIE);
+    redirect(back);
+  }
+  const ok = await withOrg(user.id, org.id, async (tx, ctx) => (await visibleBranches(tx, ctx.access)).branches.some((b) => b.id === id));
+  if (!ok) redirect("/app?error=" + encodeURIComponent("مالكش صلاحية على الفرع ده."));
+  jar.set(BRANCH_COOKIE, id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 90 });
+  redirect(back);
 }

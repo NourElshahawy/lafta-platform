@@ -63,6 +63,15 @@ export async function setBookingStatus(tx: Tx, ctx: Ctx, bookingId: string, next
   if (!ALLOWED[b.status].includes(next)) {
     throw new AppError(409, "bad_transition", `a ${b.status} booking cannot become ${next}`);
   }
+  if (next === "cancelled" || next === "no_show") {
+    // An invoice (and its posted entry, and maybe a payment) stands behind this booking. Cancelling it directly
+    // would leave the books without the booking they bill. How to settle that is not decided (Q-BOOK-01):
+    // nothing is reversed or refunded here, the change is refused and recorded for whoever reviews it.
+    const inv = await tx.query<{ number: string }>("SELECT number FROM invoices WHERE booking_id = $1 LIMIT 1", [bookingId]);
+    if (inv.rows[0]) {
+      throw new AppError(409, "booking_invoiced", `this booking has invoice ${inv.rows[0].number}; it cannot be cancelled before the invoice is settled`);
+    }
+  }
   await tx.query("UPDATE bookings SET status = $2 WHERE id = $1", [bookingId, next]);
   await audit(tx, ctx, `booking.${next}`, "booking", bookingId);
 }

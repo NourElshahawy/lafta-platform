@@ -16,6 +16,7 @@ export default function LoginPage() {
         <label>الإيميل<input name="email" type="email" autoComplete="email" required dir="ltr" /></label>
         <label>كلمة السر<input name="password" type="password" autoComplete="current-password" required dir="ltr" /></label>
       </AuthForm>
+      <p><Link href="/forgot">نسيت كلمة السر؟</Link></p>
       <p>معندكش حساب؟ <Link href="/signup">اعمل حساب جديد</Link></p>
     </main>
   );

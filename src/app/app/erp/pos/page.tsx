@@ -22,7 +22,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
     items: await sellableItems(tx, ctx),
     warehouses: ctx.access.grants.has("inventory.view") ? await listWarehouses(tx, ctx) : [],
     canManage: ctx.access.grants.has("pos.manage"),
-    customers: await listCustomers(tx),
+    customers: await listCustomers(tx, ctx),
     canDiscount: Object.fromEntries((await listRegisters(tx, ctx)).map((g) => [g.id, can(ctx.access, "discount.give", g.branchId)])),
   }));
 

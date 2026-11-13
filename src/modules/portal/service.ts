@@ -61,6 +61,8 @@ export async function openPortal(tx: Tx, enterOrg: (orgId: string) => Promise<vo
   const dir = await tx.query<{ org_id: string }>("SELECT org_id FROM portal_directory WHERE token_hash = $1", [h]);
   if (!dir.rows[0]) return null;
   await enterOrg(dir.rows[0].org_id);
+  // The customer portal is part of the website product.
+  if (!(await tx.query<{ on: boolean }>("SELECT app_product_enabled(app_current_org(), 'website') AS on")).rows[0]!.on) return null;
   const l = await tx.query<{ customer_id: string; name: string; org: string }>(
     `SELECT l.customer_id, c.name, o.name AS org FROM portal_links l JOIN customers c ON c.id = l.customer_id
        JOIN organizations o ON o.id = l.org_id

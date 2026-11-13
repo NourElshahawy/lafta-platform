@@ -7,7 +7,7 @@ import type { Ctx, Tx } from "@/server/kernel/db";
 import { requireInAnyBranch } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError } from "@/server/kernel/errors";
-import { normPhone } from "@/modules/crm/service";
+import { lockLeadDedupe, normPhone } from "@/modules/crm/service";
 import { notify } from "@/modules/notifications/service";
 
 export const CATEGORIES = {
@@ -105,7 +105,7 @@ const PUBLIC_SELECT = `SELECT m.slug, m.name, m.category, m.city, m.area, m.tagl
                          FROM marketplace_listings m
                          LEFT JOIN site_directory sd ON sd.org_id = m.org_id AND sd.is_published
                          LEFT JOIN store_directory st ON st.org_id = m.org_id AND st.is_published
-                        WHERE m.is_listed`;
+                        WHERE m.is_listed AND app_product_enabled(m.org_id, 'marketplace')`;
 type PublicRow = ListingRow & { site_slug: string | null; store_slug: string | null };
 const toPublic = (x: PublicRow): PublicListing => ({
   ...toListing(x), categoryAr: CATEGORIES[x.category], siteSlug: x.site_slug, storeSlug: x.store_slug,
@@ -140,7 +140,7 @@ export async function publicListing(tx: Tx, slug: string): Promise<PublicListing
 
 /** Cities that have at least one listed business, for the search filter. */
 export async function listedCities(tx: Tx): Promise<string[]> {
-  const r = await tx.query<{ city: string }>("SELECT DISTINCT city FROM marketplace_listings WHERE is_listed ORDER BY city");
+  const r = await tx.query<{ city: string }>("SELECT DISTINCT city FROM marketplace_listings WHERE is_listed AND app_product_enabled(org_id, 'marketplace') ORDER BY city");
   return r.rows.map((x) => x.city);
 }
 
@@ -159,9 +159,11 @@ export async function sendInquiry(
   tx: Tx, enterOrg: (orgId: string) => Promise<void>, slug: string, input: z.input<typeof inquirySchema>,
 ): Promise<{ sent: boolean; duplicate: boolean }> {
   const d = inquirySchema.parse(input);
-  const r = await tx.query<{ org_id: string }>("SELECT org_id FROM marketplace_listings WHERE slug = $1 AND is_listed", [slug]);
+  const r = await tx.query<{ org_id: string }>(
+    "SELECT org_id FROM marketplace_listings WHERE slug = $1 AND is_listed AND app_product_enabled(org_id, 'marketplace')", [slug]);
   if (!r.rows[0]) return { sent: false, duplicate: false };
   await enterOrg(r.rows[0].org_id);
+  await lockLeadDedupe(tx);
   const dup = await tx.query("SELECT 1 FROM crm_leads WHERE status IN ('new', 'qualified') AND phone = $1 LIMIT 1", [d.phone]);
   if (dup.rowCount) return { sent: true, duplicate: true };
   await tx.query(

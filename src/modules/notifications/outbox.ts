@@ -14,6 +14,7 @@ import { withVisitor, type Tx } from "@/server/kernel/db";
 import { whatsappAccount, type WhatsAppAccount } from "@/modules/integrations/service";
 import { ProviderError, whatsappSendTemplate, type Http } from "@/modules/integrations/providers";
 import { paidServiceApproved } from "@/server/kernel/cost-policy";
+import { logError } from "@/server/kernel/errors";
 
 const MAX_ATTEMPTS = 3;
 
@@ -142,7 +143,7 @@ export async function runScheduler(http: Http = fetch, limit = 50): Promise<{ or
       const r = await runOrgJobs(org_id, http, { onlyIfDue: true });
       total.queued += r.queued; total.sent += r.sent; total.failed += r.failed; total.skipped += r.skipped;
     } catch (e) {
-      console.error("scheduler: organization failed", org_id, e);
+      logError(`scheduler: organization ${org_id} failed`, e);
     }
   }
   return { orgs: due.rows.length, ...total };

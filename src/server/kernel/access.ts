@@ -13,6 +13,8 @@ import type { Permission } from "./permissions";
 
 export interface Access {
   membershipId: string;
+  /** Products the company switched off; their permissions are already removed from grants. */
+  disabledProducts: Set<string>;
   /** permission -> "*" for the whole organization, or the set of branch ids (after denies) */
   grants: Map<string, "*" | Set<string>>;
   /** permission -> "*" denied everywhere, or the denied branch ids */
@@ -40,6 +42,13 @@ export async function accessForMembership(tx: PoolClient, membershipId: string):
   const grants: Grants = new Map();
   const denied: Grants = new Map();
   for (const r of rows.rows) add(r.effect === "deny" ? denied : grants, r.permission, r.branch_id);
+  // A product the company switched off takes its permissions away from everyone (products/activation.ts).
+  const off = await tx.query<{ product: string }>("SELECT product FROM product_directory WHERE org_id = app_current_org() AND NOT enabled");
+  const disabledProducts = new Set(off.rows.map((x) => x.product));
+  if (disabledProducts.size) {
+    const { PRODUCT_PERMISSIONS } = await import("@/modules/products/activation");
+    for (const p of disabledProducts) for (const perm of PRODUCT_PERMISSIONS[p as keyof typeof PRODUCT_PERMISSIONS] ?? []) grants.delete(perm);
+  }
   let allBranches: string[] | null = null;
   for (const [permission, d] of denied) {
     const g = grants.get(permission);
@@ -54,7 +63,7 @@ export async function accessForMembership(tx: PoolClient, membershipId: string):
     const left = grants.get(permission);
     if (left !== "*" && left && left.size === 0) grants.delete(permission);
   }
-  return { membershipId, grants, denied };
+  return { membershipId, grants, denied, disabledProducts };
 }
 
 export async function loadAccess(tx: PoolClient, userId: string): Promise<Access | null> {
@@ -82,6 +91,38 @@ export function requirePermission(access: Access, permission: Permission, branch
 /** For organization-wide records (like customers) used from any branch: the permission in at least one branch is enough. */
 export function requireInAnyBranch(access: Access, permission: Permission): void {
   if (!access.grants.has(permission)) throw forbidden(permission);
+}
+
+/** The permission in at least one branch, for any one of these permissions. */
+export function requireAnyOf(access: Access, permissions: readonly Permission[]): void {
+  if (!permissions.some((p) => access.grants.has(p))) throw forbidden(permissions[0]!);
+}
+
+/**
+ * The branch filter for a list or a total: null when the member holds the
+ * permission company-wide, otherwise the branches where they hold it (403
+ * when there are none). Use it as `($n::uuid[] IS NULL OR x.branch_id = ANY ($n))`
+ * so a branch-limited member never gets rows or sums of other branches.
+ */
+export function branchFilter(access: Access, permission: Permission): string[] | null {
+  const g = access.grants.get(permission);
+  if (!g) throw forbidden(permission);
+  return g === "*" ? null : [...g].sort();
+}
+
+/**
+ * Branch filter over several permissions (any one of them is enough to read
+ * the record): null when one is held company-wide, otherwise the union of
+ * their branches, which may be empty (then the query matches nothing).
+ */
+export function branchFilterAnyOf(access: Access, permissions: readonly Permission[]): string[] | null {
+  const ids = new Set<string>();
+  for (const p of permissions) {
+    const g = access.grants.get(p);
+    if (g === "*") return null;
+    g?.forEach((b) => ids.add(b));
+  }
+  return [...ids].sort();
 }
 
 /**

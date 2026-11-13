@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withNewOrg } from "@/server/kernel/db";
 import { publicRoute, readJson, setSessionCookie } from "@/server/kernel/http";
+import { clientIp, enforce, LIMITS } from "@/server/kernel/rate-limit";
 import { createSession, createUser } from "@/modules/identity/service";
 import { createOrganization, newOrgId, newOrgSchema } from "@/modules/orgs/service";
 
@@ -15,6 +16,7 @@ const schema = z.object({
 /** Creates the account, its first organization (with the person as owner), and signs in. */
 export const POST = publicRoute(async ({ req }) => {
   const input = schema.parse(await readJson(req));
+  await enforce([{ limit: LIMITS.signupIp, key: clientIp(req.headers) }]);
   // One transaction: if anything fails, no half-made account is left behind.
   const orgId = newOrgId();
   const { user, token, org } = await withNewOrg("", orgId, async (tx) => {

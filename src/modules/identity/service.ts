@@ -24,7 +24,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return timingSafeEqual(expected, actual);
 }
 
-const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export const passwordSchema = z.string().min(8, "password must be at least 8 characters").max(200);
 export const emailSchema = z.email().transform((e) => e.trim().toLowerCase());
@@ -95,4 +95,14 @@ export async function userForSession(tx: Tx, token: string): Promise<User | null
 
 export async function signOut(tx: Tx, token: string): Promise<void> {
   await tx.query("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
+}
+
+/** Deletes ended sessions and recovery links that ended more than a day ago (called by the scheduled job). */
+export async function pruneExpiredAuth(): Promise<{ sessions: number; resetLinks: number }> {
+  const { withUser } = await import("@/server/kernel/db");
+  return withUser(null, async (tx) => {
+    const sessions = await tx.query("DELETE FROM sessions WHERE expires_at < now()");
+    const links = await tx.query("DELETE FROM password_resets WHERE expires_at < now() - interval '1 day'");
+    return { sessions: sessions.rowCount ?? 0, resetLinks: links.rowCount ?? 0 };
+  });
 }

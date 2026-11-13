@@ -60,7 +60,7 @@ export async function addWarehouseAction(f: FormData) {
 
 export async function transferAction(f: FormData) {
   await run("/app/erp/stock", "اتنقلت البضاعة.", (tx, ctx) =>
-    transferStock(tx, ctx, { itemId: text(f, "itemId"), fromWarehouseId: text(f, "from"), toWarehouseId: text(f, "to"), qty: formQty(f, "qty") }),
+    transferStock(tx, ctx, { itemId: text(f, "itemId"), fromWarehouseId: text(f, "from"), toWarehouseId: text(f, "to"), qty: formQty(f, "qty"), idempotencyKey: text(f, "formKey") || undefined }),
   );
 }
 

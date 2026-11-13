@@ -64,6 +64,26 @@ A module talks to another module through its exported functions, never by readin
 - Products and branches (D-ORG-006 to 010): booking, the online store, the website and the directory can each serve no branch, one or many. A new branch is linked to a product only when someone does it ("Settings → branches in products"); a link alone does not show it to customers; showing it needs the product's essential checks (booking: a provider in the branch and a service; store: a warehouse in the branch), while a missing address is only a warning. If an active branch loses an essential check, only its new customer actions stop (the store stops taking orders), existing orders stay as they are, and the dashboard warns. Who may link and activate, and the final check lists, are open; for now it is whoever manages branches company-wide. Branches of companies that existed before are linked and active everywhere, as before.
 - One person can belong to several companies. The header shows a switcher; the choice is kept in a cookie and membership is checked again on every request. "Settings → company data" also creates another company.
 
+### Security of the public entry points
+
+- **Rate limits** are counted in Postgres (`rate_limit_counters`), not in one process's memory, so every app server shares them (`src/server/kernel/rate-limit.ts`). Keys are stored as hashes.
+  - Sign in: 10 failed tries per email in 15 minutes (a correct password does not count), 40 tries per address. When over, the answer is 429 before the password is checked.
+  - Sign up 5 per address per hour; store orders 10 per address per store, 30 per address overall and 5 per phone per store every 10 minutes; website contact, directory questions and portal requests 5 per address per company and 20 overall every 10 minutes; uploads 30 per person per company every 10 minutes (the daily company cap stays).
+  - The visitor's address comes from `x-forwarded-for` (set by the host, e.g. Vercel), or the header named in `LAFTA_CLIENT_IP_HEADER`. Without a trusted proxy it can be forged, so every address limit is paired with one that does not depend on it (per account, phone or company).
+  - These numbers are security defaults, not product decisions.
+- Writes to the API must be JSON from the same site (`Origin` checked); a test fails if a write route skips the guarded wrappers.
+- Errors: unexpected errors answer `internal` with no detail; a duplicate answers without table or constraint names. Logs go through `logError`, which drops the database's row detail and hides emails and long tokens.
+- Every answer carries `X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`, `nosniff`, `Referrer-Policy: same-origin` (portal, order and recovery links carry secrets in the path) and a closed `Permissions-Policy`.
+- The scheduled job (`/api/cron/run`) also deletes finished rate-limit windows and ended sessions.
+
+### Accounts: password, recovery, invitations
+
+- **Change password** (Settings → حسابي): needs the current password (5 wrong tries per 15 minutes, then 429). Every other session ends; this one stays. A notice mail is written.
+- **Recovery** (`/forgot` → `/reset/<token>`): the answer is the same whether the email has an account or not, and also when the limit (3 per email, 10 per address per hour) is reached. The link works once, for 30 minutes; a newer link cancels the older one; two uses at the same moment cannot both pass. Setting the new password ends every session of the account.
+- **Invitations** (Settings → الفريق): a person without a LAFTA account becomes "invited" and gets a link (7 days, once) to choose a password; accepting activates the membership and signs in. "رابط جديد" cancels the old link; "الغي الدعوة" cancels it. Someone who already has a LAFTA account is added directly, as before (whether they should accept first is an open question).
+- Links hold 32 random bytes; only their sha256 is stored. Links are built from `LAFTA_APP_URL`, never from the request's Host header (production without it builds no links).
+- **Mail (D-COST-001):** no real mail service is used. `LAFTA_MAIL_DRIVER=file` (default outside production) writes each message as a `.eml` file in `LAFTA_MAIL_DIR` (default `.lafta-mail/`, git-ignored); `off` (default in production) only records it as held. `smtp` is a placeholder that needs `email` in `LAFTA_PAID_SERVICES` and is not built. `mail_outbox` records recipient, kind and outcome, never the message (which holds the link). While mail does not leave the server, the team page shows the invitation link once (2 minutes) so the inviter can pass it on by hand.
+
 ### Tenant isolation
 
 - The app connects as `lafta_app`: not a superuser, no `BYPASSRLS`, owns no tables.
@@ -101,7 +121,8 @@ Code checks permissions such as `invoice.issue`, never role names. A role can be
 - No line can come back more than it was sold or billed, counting every open return, even when two requests arrive at the same moment (the original document is locked).
 - Each customer line has a condition: sellable (goes back to its original warehouse), damaged (no stock, cost to 5110), or "needs inspection" (the default). Posting waits until every item is checked.
 - Approving (`return.approve`) is separate from posting, and paying the refund (`return.refund`) is a third step. By default the approver cannot pay the refund. A cash refund of a cashier sale is taken from that register's open drawer.
-- **Posting is off for every company** (`return_settings.posting_enabled = false`) until the return policy is approved. Until then returns can be drafted, reviewed and approved, but nothing reaches stock or the books. Turning it on needs `org.manage` and is audited.
+- **Posting is off for every company** (`return_settings.posting_enabled = false`) until the return policy is approved. Until then returns can be drafted, reviewed and approved, but nothing reaches stock or the books.
+- **`org.manage` alone cannot switch posting on** (audit P0-2). The LAFTA platform must first record the approval of the return policy (founder and accountant) in `platform_policy_approvals`, with `scripts/approve-policy.ts` run as the owner role; the app role can only read that table. The service answers `policy_not_approved`, a database trigger refuses the switch on any path, and a revoked approval locks posting again. No approval is recorded anywhere today: the policy is an open question.
 - The treatment used once posting is on is a proposal for the accountant to confirm: the original price, discount, tax and cost, in proportion, as new entries. A customer return posts Dr 4103 sales returns, Dr 2201 VAT / Cr 2103 refunds payable; and Dr 1301 inventory (or 5110 damaged) / Cr 5102 cost of sales. A supplier return posts Dr 2101 / Cr 1401 VAT, Cr 1301 at average cost, and the difference to 5111. Posted entries are never edited, and a posted return and its credit note (CN-) or debit note (DN-) never change.
 - Open decisions, all configurable and not decided by the code:
   - the return window (none by default);
@@ -132,6 +153,15 @@ Code checks permissions such as `invoice.issue`, never role names. A role can be
 ### Bookings
 
 A Postgres exclusion constraint refuses two live bookings for the same provider that overlap in time, even when the requests arrive together.
+
+## The app frame (UX prototype, not final)
+
+- **Company dashboard** (`/app`), adaptive per decision D-UX-ADAPT-001 (`src/modules/dashboard/adaptive.ts`): today's numbers for the branches the member may see (or the branch they chose), up to three first actions, one setup step when the company's main product still misses its first step, what needs attention, branches this month (only with two or more), and "أنظمة الشركة" with each product's state (مفعّل / محتاج إعداد / غير مفعّل). The company's activities only change the order and the setup step; permissions, branches and products that are off decide what may appear. A cashier gets the till (shift state, latest receipts, no amounts). The order and look are code defaults, not approved (Q-UX-03, Q-UX-05, Q-UX-07).
+- **Product workspaces**: each product (`/app/bookings`, `/app/crm`, `/app/erp`, `/app/ops`, `/app/store`, `/app/website`, `/app/marketplace`, `/app/analytics`) has one header, its maturity ("شغال" / "نسخة أولى، فيها أجزاء ناقصة"), the tabs the member may open, and what is still missing. A page the member may not open, a product they have no role in, and a product the company switched off each show a clear state; the services refuse on their own too.
+- **Branch context**: the branch chooser in the menu lists only branches the member may see; the choice (cookie `lafta_branch`) is checked again on every read and cleared when switching company.
+- **Products on/off** (`/app/settings/systems`, `POST /api/orgs/:orgId/products`): owner only, audited, data kept. Off removes the product's permissions for every member and stops its public pages (store, site, portal, directory). Who may switch products and whether the plan decides it are open questions.
+- **Search** (`/app/search`, `GET /api/orgs/:orgId/search?q=`): customers, leads, items, suppliers, store orders, and invoices, sales and purchase orders and tasks only in the member's branches.
+- The menu is a convenience: every page, action and API checks permissions on the server. The LAFTA platform-owner console is not part of this app and was not built.
 
 ## API
 
@@ -229,6 +259,7 @@ All writes must be `application/json` (this plus a `SameSite=Lax` cookie blocks 
 | GET, POST, DELETE | `/api/orgs/:orgId/integrations` WhatsApp and Paymob settings (secrets are never returned) | `integrations.manage` |
 | POST | `/api/orgs/:orgId/integrations/:provider/verify` checks the saved credentials with the service | `integrations.manage` |
 | GET | `/api/orgs/:orgId/plan` the LAFTA plan, usage and limits | `members.manage` |
+| GET | `/api/platform/overview` the LAFTA platform operator's overview: counts and company metadata only | platform operator (not a company permission) |
 | GET, POST | `/api/cron/run` runs the scheduled job (needs `Authorization: Bearer $CRON_SECRET`) | cron |
 
 ### CRM
@@ -264,7 +295,7 @@ Phone OTP and password reset, inviting by email (an added member without a passw
 - Visitors have no account. `store_directory` (readable by anyone, writable only by its own organization) maps a store address to its organization; `withVisitor` then sets that organization so row level security applies exactly as for a member. Unpublished stores and products are invisible.
 - Prices always come from the items; the visitor only sends item ids and quantities. Placing an order reserves the stock in the same transaction, so the last piece cannot be sold twice.
 - Staff: confirm makes a sales order (the reservation moves to it), ship delivers it (stock out at average cost, Dr 5102 / Cr 1301), delivered issues the invoice and records the payment (cash on delivery, or the bank transfer). Cancelling before shipping releases the stock. The delivery fee is a service item on the invoice.
-- Not built yet: card payments (needs a payment provider such as Paymob), returns after delivery, and rate limiting on the public order endpoint.
+- Not built yet: card payments (needs a payment provider such as Paymob) and returns after delivery. Orders are rate limited per visitor and store and per phone (see Security).
 
 ### Website builder and customer portal
 
@@ -272,7 +303,7 @@ Phone OTP and password reset, inviting by email (an added member without a passw
 - Edits change the draft only. Publishing copies the draft to what visitors see and keeps an append-only numbered version; restoring an old version publishes it again as a new version. The site cannot go live before its home page is published.
 - The contact form creates a CRM lead with source "website" (once per open lead with the same phone or email). A hidden field catches simple bots.
 - Customer portal: staff make a private link from the CRM customer page. Only the SHA-256 of its secret is stored, the secret is shown once, links expire (30 days by default) and can be revoked. With the link, the customer sees only their own bookings, invoices, online orders and support tickets, and can open a ticket (at most 5 open).
-- Not built yet: custom domains (needs DNS setup), image upload (images are https links for now), and rate limiting on the public forms.
+- Not built yet: custom domains (needs DNS setup) and image upload (images are https links for now). Public forms are rate limited (see Security).
 
 ### Marketplace
 
@@ -294,11 +325,41 @@ Phone OTP and password reset, inviting by email (an added member without a passw
 
 - Notifications: an online order, a website or marketplace message, a portal request, or a high or critical incident notifies every active member who holds the permission for that work (`store.manage`, `crm.manage`, `ops.manage`), for the whole company or for that branch. Each member sees only their own; the bell in the header shows the unread count.
 - Integrations: a company connects its own WhatsApp Business number (phone number ID, access token, approved reminder template) and Paymob account. Secrets are encrypted with AES-256-GCM using `LAFTA_SECRET_KEY` (32 random bytes, base64; `openssl rand -base64 32`), bound to the organization and provider, and never shown again (only the last four characters). "Test" checks them with the service between two short transactions.
-- Sending WhatsApp messages costs money, so it is off until the founder approves it (`LAFTA_PAID_SERVICES=whatsapp`); waiting messages are marked skipped with the reason shown. Connecting and testing an account still works.
+- Sending WhatsApp messages costs money, so it is off until the founder approves it (`LAFTA_PAID_SERVICES=whatsapp`); waiting messages are marked skipped with the reason shown. Saving an account still works; "Test" (which calls the provider) is refused with `paid_service_off` until `whatsapp` (WhatsApp) or `payments` (Paymob) is approved. Every outside integration and its default state is listed in `docs/LAFTA_ZERO_COST_AUDIT.md`.
 - Reminders: confirmed bookings in the next day get one WhatsApp reminder each (a unique key per booking), sent about 24 hours before. Messages go to `message_outbox` first and are sent outside any transaction; network errors are retried up to 3 times, rejected ones are marked failed and shown on the dashboard. Without a working channel waiting messages are marked skipped.
 - The job runs from `/api/cron/run` every few minutes (set `CRON_SECRET`, at least 16 characters, and call it with `Authorization: Bearer ...`), and also after the dashboard loads. `scheduler_directory` holds only organization ids and due times, so the job can find which companies are due.
 - Plans: every new company starts a 14-day trial. Plans (starter, growth, pro) all include every system and differ in branches, members and AI-read documents per month; adding one over the limit is refused, and after the trial ends adding them is refused until the plan is renewed. Prices are not set yet. Only LAFTA changes a plan: `npx tsx scripts/set-plan.ts <org-id> <starter|growth|pro|cancel> [months]` as the database owner.
 - Not built yet: card checkout with Paymob (the store takes cash on delivery and transfers), order updates over WhatsApp, email and SMS, and paying for LAFTA inside the app.
+
+## The LAFTA platform operator console
+
+`/platform` (sign in at `/platform/login`) is for whoever runs LAFTA itself. It is not a company dashboard and is read-only.
+
+- Who may open it is a row in `platform_operators`, a table the app role has no right on. Only the database owner adds one: `npx tsx scripts/platform-operator.ts grant <email> ["note"]` (also `revoke`, `list`), with `OWNER_DATABASE_URL`. Sign-up, the app and the API cannot. The account must already exist.
+- It shows platform totals, each company's metadata (name, activity, plan and status, number of branches and members, products switched off, whether its store, site and listing are public, how many actions were logged in 30 days), the state of outside services on this server, queue counts, recorded policy approvals, and its own audit trail.
+- It never shows a company's customers, invoices, amounts, salaries, documents or staff names, and has no actions: no impersonation, no suspending or deleting a company, no plan or payment change. An operator who is not a member of a company is refused by that company's pages and API like anyone else.
+- A company owner gets 404 on the page and 403 on the API. Every view is written to `platform_audit`, which the app can neither edit nor delete.
+
+## Idempotency keys
+
+Send an `Idempotency-Key` header (8 to 100 characters) with `POST /expenses`, `/assets`, `/stock/transfer`, `/payments`, `/vendor-bills/:id/payments`, cashier sales, returns and store orders. The same key again returns the first result; the same key with different content answers `409 idempotency_conflict`. Without a key every request is its own operation. The app's forms always send one.
+
+## Acceptance demo (try every role by hand)
+
+A separate local database, `lafta_acceptance_demo`, with three companies owned by one person and one sign-in per role. It never touches `lafta`, `lafta_test` or `lafta_demo_shop`, and never drops anything.
+
+```bash
+npm run acceptance:setup       # builds it once (about a minute); run again: only new passwords
+npm run acceptance:start       # http://localhost:3000 on the demo database, paid services off
+npm run acceptance:check       # in another terminal: signs in as every account, opens every page, tries the refusals
+npm run acceptance:passwords   # new passwords for every demo account
+```
+
+- Passwords are random and different per account. They are printed once and written to `.lafta-demo/ACCEPTANCE_ACCOUNTS.md`, which git ignores, with each account's company, role, branches and the pages it can open. Never copy them into the repository.
+- Companies: «محل لفتة للأدوات الكهربائية» (two branches: stock, suppliers, purchases, a cashier shift, an invoiced order, returns waiting for review), «ليالي للتجميل والسبا» (two branches, four months of bookings, invoices, expenses, an online store, a site, a directory listing) and a services company with no branches (CRM only).
+- The platform operator: `operator@platform.lafta-demo.example.com`, an account with no company, signs in at `/platform/login`.
+- Roles with a sign-in: owner (all three companies), admin, a manager for each branch, a cashier for each branch, a company accountant, a branch-only accountant, reception, and a customer-follow-up employee. A customer opens their portal with a private link (in the same file). There is no separate CRM role (custom roles are deferred).
+- Another port or database: `LAFTA_ACCEPTANCE_PORT=3100`, `LAFTA_ACCEPTANCE_DB=lafta_acceptance_2` (the name must start with `lafta_acceptance_`). If `next dev` is already running in this folder, stop it first or use `npm run build` and `npx next start -p 3100` with `DATABASE_URL` pointing at the demo database.
 
 ## Demo company
 

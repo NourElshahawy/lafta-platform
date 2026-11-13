@@ -8,6 +8,8 @@ export default async function SettingsPage() {
   const { user, org } = await requireSession();
   const d = await withOrg(user.id, org.id, async (tx, ctx) => ({
     integrations: ctx.access.grants.has("integrations.manage"),
+    manageOrg: ctx.access.grants.has("org.manage"),
+    branches: ctx.access.grants.get("branches.manage") === "*",
     plan: ctx.access.grants.has("members.manage") ? await getSubscription(tx) : null,
   }));
   return (
@@ -22,6 +24,22 @@ export default async function SettingsPage() {
         <Link href="/app/settings/team" className="card system">
           <strong>الفريق والصلاحيات</strong>
           <span className="muted small">الناس اللي شغالين معاك وأدوارهم، والسماح أو المنع لحد معيّن.</span>
+        </Link>
+        {d.manageOrg && (
+          <Link href="/app/settings/systems" className="card system">
+            <strong>أنظمة الشركة</strong>
+            <span className="muted small">إيه اللي الشركة بتستخدمه من لفتة: الحجوزات، العملاء، الحسابات والمخزون، التشغيل، المتجر، الموقع، الدليل.</span>
+          </Link>
+        )}
+        {d.branches && (
+          <Link href="/app/settings/products" className="card system">
+            <strong>الفروع في المنتجات</strong>
+            <span className="muted small">أنهي فرع شغال في أنهي منتج، وإمتى يظهر للعملاء.</span>
+          </Link>
+        )}
+        <Link href="/app/settings/account" className="card system">
+          <strong>حسابي وكلمة السر</strong>
+          <span className="muted small">اسمك، وتغيير كلمة السر.</span>
         </Link>
         <Link href="/app/setup" className="card system">
           <strong>الخدمات والعملاء</strong>
