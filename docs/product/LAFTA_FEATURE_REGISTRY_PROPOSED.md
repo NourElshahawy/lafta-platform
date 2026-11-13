@@ -8,7 +8,7 @@
 | F-SCOPE-004 | A shared customers page for Booking and the ERP (list, search, add) | CONFIRMED (D-SCOPE-002) | WORKING, first version: no edit, merge, duplicate check or history (Q-CUST-02, Q-CUST-04) | `tests/two-systems.test.ts`; browser `two-systems.mjs` |
 | F-SCOPE-005 | One list of offered systems; deferred systems closed on the server and shown as deferred | CONFIRMED (D-SCOPE-003) | WORKING | `tests/two-systems.test.ts` (11 tests); browser `two-systems.mjs` 40/40 |
 | F-SCOPE-006 | CRM, operations, online store, website and portal, LAFTA directory, analytics workspace | DEFERRED (D-SCOPE-002) | Built earlier as first versions; closed now; their tests keep running with `LAFTA_ACTIVE_PRODUCTS=all` | `docs/drafts/DEFERRED_PRODUCTS.md` |
-| F-SCOPE-007 | New visual identity for the site and the dashboard | CONFIRMED direction (D-DESIGN-001, D-REORG-003); exact tokens OPEN (Q-DESIGN-02) | Unblocked on 2026-11-13; built on its own branch and PR | — |
+| F-SCOPE-007 | New visual identity for the site and the dashboard | CONFIRMED direction (D-DESIGN-001, D-REORG-003); exact tokens OPEN (Q-DESIGN-02) | First version: company app on `design/visual-identity-20261113`; public site on laftastudio `design/site-identity-two-systems-20261113`. Choices PROPOSED (Q-DESIGN-03) | `tests/design-system.test.tsx`; browser `scripts/browser/identity-shots.mjs` |
 
 > **Current checkpoint — 2026-11-09:** The registry below remains a **PROPOSED candidate feature registry**. One cross-cutting policy was separately **CONFIRMED** by the founder as **D-COST-001**. It governs all domains, not an approval of any proposed feature. For its exact text see `LAFTA_ZERO_ADDITIONAL_COST_POLICY.md`. Older introductory wording below refers to the prior snapshot.
 

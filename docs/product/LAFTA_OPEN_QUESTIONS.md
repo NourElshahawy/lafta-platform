@@ -194,3 +194,9 @@ The checkpoint's own questions, with what the work since then has shown. Nothing
 | Q-REORG-02 | OPEN | Which Booking and ERP parts are reused, refactored or replaced? | Evidence: `docs/reports/2026-11-13/LAFTA_PHASE1_BOOKING_ERP_REVIEW.md`. Everything there was kept; only confirmed bugs were fixed. |
 | Q-DESIGN-02 | OPEN | Exact design tokens (colours, typefaces, geometry), RTL and LTR behaviour, accessibility targets, and screen-by-screen approval (D-REORG-003). | The design system is built as PROPOSED tokens from the pictures and is reviewed on its own PR. |
 | Q-CI-03 | UNKNOWN | Are GitHub CI and branch protection on `main` active and green? | Not readable from the working machine: there is no GitHub CLI, and the tool's permission check refused reading the stored GitHub login for the API. The founder opens the PRs and reads CI on GitHub. |
+
+## Questions after the design system's first version (2026-11-13)
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-DESIGN-03 | OPEN | The navigation and wording of the new look: the ERP's sections in the side menu (instead of a list inside the ERP), notifications only in the top bar, the main quick action in the top bar, the low-stock card on the dashboard, and the heading «ابدأ شغلك في لفتة بسهولة» while the first-run steps show. | Built as described in the Decisions Log (implementation checkpoint, design system), reviewable on its own PR. |
