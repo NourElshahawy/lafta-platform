@@ -135,12 +135,21 @@ await attempt('A: solo owner', async () => {
   await go(p, '/app/erp/stock');
   check('D: pressing «بيع» twice records one sale, and the stock drops once (18 → 17)', n === 2 && (await text(p)).includes('١٧'), `${n} sales`);
 
-  // a named customer at the counter, with CRM and booking off
+  // a named customer at the counter, with CRM and booking off; what was already chosen stays (Phase 4)
   await go(p, '/app/erp/pos');
-  await p.eval(`document.querySelector('details.more-actions').open = true`);
-  await act(p, formWith('ضيفه واختاره'), { name: 'عميل نقدي تجريبي' }, `location.search.includes('customer=')`);
-  check('A: a named customer can be recorded at the counter with CRM off, and is chosen in the sale', await p.eval(`(${SALE}).elements.customerId.selectedOptions[0].text`) === 'عميل نقدي تجريبي');
-  await act(p, SALE, { item_0: { text: 'لمبة LED 9 وات' }, qty_0: 1 }, `location.pathname.includes('/receipts/')`);
+  const basketNow = `(() => { const f = ${SALE}; return { customer: f.elements.customerId.selectedOptions[0].text, item: f.elements.item_0.selectedOptions[0].text, qty: f.elements.qty_0.value }; })()`;
+  await p.eval(`(() => { const f = ${SALE}; window.__opt(f.elements.item_0, 'لمبة LED 9 وات'); window.__set(f.elements.qty_0, '1'); f.querySelector('details.more-actions').open = true; window.__set(f.elements.newCustomerName, 'عميل نقدي تجريبي'); f.requestSubmit(window.__t('button', 'ضيفه واختاره')); })()`);
+  await p.waitFor(`location.search.includes('customer=')`, 25000); await sleep(800); await p.eval(HELP);
+  const kept = await p.eval(basketNow);
+  check('A: a named customer can be recorded at the counter with CRM off, and is chosen in the sale', kept.customer === 'عميل نقدي تجريبي', kept.customer);
+  check('A: adding the customer keeps the item and quantity already chosen (the basket is not lost)', kept.item.includes('لمبة LED 9 وات') && kept.qty === '1', JSON.stringify(kept));
+  // a refused sale comes back as the seller left it
+  await p.eval(`(() => { const f = ${SALE}; window.__set(f.elements.qty_0, '999'); f.requestSubmit(); })()`);
+  await p.waitFor(`location.search.includes('error=')`, 25000); await sleep(800); await p.eval(HELP);
+  const back = await p.eval(basketNow);
+  check('A: a refused sale (more than the stock) keeps the item, the quantity and the customer', back.item.includes('لمبة LED 9 وات') && back.qty === '999' && back.customer === 'عميل نقدي تجريبي', JSON.stringify(back));
+  await shot(p, 'a9-pos-refused-sale-kept');
+  await act(p, SALE, { qty_0: 1 }, `location.pathname.includes('/receipts/')`);
   check('A: the receipt carries the customer’s name', (await text(p)).includes('عميل نقدي تجريبي'));
 
   // no staff, no forced screens
