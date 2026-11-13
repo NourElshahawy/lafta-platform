@@ -6,13 +6,15 @@ import { AuthForm } from "../auth-form";
 import { ACTIVITIES, type Activity } from "@/modules/orgs/activities";
 import { ACTIVITY_PRODUCTS } from "@/modules/dashboard/adaptive";
 import { SYSTEM_NAMES_AR } from "@/modules/products/names";
+import { AuthBrand } from "@/app/auth-brand";
 
 export function SignupForm({ activity, siteUrl, offered }: { activity: Activity | null; siteUrl: string | null; offered: string[] }) {
   const [primary, setPrimary] = useState<Activity | "">(activity ?? "");
   // Only systems the platform offers now (products/activation.ts); a deferred one is never suggested.
   const fits = primary ? ACTIVITY_PRODUCTS[primary].filter((k) => offered.includes(k)).map((k) => SYSTEM_NAMES_AR[k]).filter(Boolean) : [];
   return (
-    <main>
+    <main className="auth">
+      <AuthBrand />
       <h1>حساب جديد</h1>
       <p className="muted">هنعمل حسابك وشركتك في خطوة واحدة، من غير دفع ولا بيانات كارت. الفروع اختيارية: لو شغلك أونلاين بس سيب اسم الفرع فاضي، وتقدر تضيف فروع بعدين.</p>
       <AuthForm

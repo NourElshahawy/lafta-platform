@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { AuthForm } from "../auth-form";
+import { AuthBrand } from "@/app/auth-brand";
 
 export function LoginForm({ siteUrl }: { siteUrl: string | null }) {
   return (
-    <main>
+    <main className="auth">
+      <AuthBrand />
       <h1>تسجيل الدخول</h1>
       <p className="muted">أهلًا بيك تاني في لفتة. الدخول ده لأصحاب الشركات وموظفيها.</p>
       <AuthForm

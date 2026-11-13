@@ -1201,3 +1201,18 @@ Source: `LAFTA_REORG_DECISION_CHECKPOINT_2026-11-13.md`, which the founder gave 
 ### Relationship to the earlier V1 direction
 
 `LAFTA_PROJECT_CONTEXT_FULL_V1.md` records an earlier founder direction that the whole general business platform is in V1. D-REORG-002 and D-SCOPE-001 make Booking and the ERP the active work. The earlier text is kept as history and is not overwritten; how the two relate is Q-REORG-01.
+
+## Implementation checkpoint — 2026-11-13 (design system, first version)
+
+Built on `design/visual-identity-20261113` after D-REORG-003 and D-DESIGN-001. The direction is CONFIRMED; every choice below is PROPOSED and open to screen-by-screen approval (Q-DESIGN-02, Q-DESIGN-03). No permission, rule, figure or data changed.
+
+| Area | What the code does | Stays open |
+|---|---|---|
+| Tokens | Lime `#D4F04A` only as a background behind dark text, charcoal `#1C1C1A`, cream page `#F7F5EF`, white cards with 18px corners, 12px controls, Readex Pro 400–700 (`src/app/design-system.css`, `docs/design/LAFTA_DESIGN_SYSTEM.md`). | Q-DESIGN-02 |
+| Side menu | Logo, the company card (the whole card opens the company list when the person has several), the branch, the dashboard, Booking, the ERP with its five sections listed in the menu itself, customers, then the systems catalog and settings. Notifications moved to the top bar. | Q-DESIGN-03 |
+| ERP pages | The page names its section («البيع والكاشير») and shows that section's pages as pills that wrap. The side list inside the ERP and its phone menu are gone; the side menu (a drawer on phones) carries the sections. Same links and permissions (`visibleLinks`). | Q-DESIGN-03 |
+| Top bar | Search with an icon, the bell, the first quick action as a dark button with the others in its menu, and the person's menu (account, notifications, sign out). | Q-DESIGN-03 |
+| Dashboard | Figures as cards with icons, quick actions as big buttons (the first one lime), the first-run steps with numbered lime circles, and a card listing items at or below their reorder level. The card uses the same service, permission and branch scope as the existing count (`reorderAlerts`, `inventory.view`). While the first-run steps show, the heading reads «ابدأ شغلك في لفتة بسهولة». | Q-DESIGN-03 |
+| States | A loading skeleton for every company page (`app/app/loading.tsx`), the error card, empty boxes, and success and error messages with icons. | — |
+| Icons | Drawn for LAFTA (`src/app/app/shell/icons.tsx`), no library and no third-party artwork. | — |
+| Not taken from the pictures | Their numbers, names and currency (ر.س); the barcode scanner and laptop photo; a «recent activity» list (there is no such feature, and it is not added). | — |

@@ -75,9 +75,9 @@ await attempt('A: solo owner', async () => {
 
   // ---- A: the road to the first sale
   await go(p, '/app/erp');
-  const ov = await p.eval(`({ lead: document.querySelector('.ask.lead')?.innerText.replace(/\\n+/g, ' / '), tabs: document.querySelectorAll('.ws-tabs').length, side: [...document.querySelectorAll('.ws-side .ws-group-title')].map((x) => x.innerText), over: document.documentElement.scrollWidth - document.documentElement.clientWidth })`);
+  const ov = await p.eval(`({ lead: document.querySelector('.ask.lead')?.innerText.replace(/\\n+/g, ' / '), tabs: document.querySelectorAll('.ws-tabs').length, side: [...document.querySelectorAll('.rail-nav a.rail-link.sub')].map((x) => x.innerText.trim()), over: document.documentElement.scrollWidth - document.documentElement.clientWidth })`);
   check('A: the ERP overview answers «أبيع إزاي؟» with the next real step: set the point of sale up', /جهّز نقطة البيع/.test(ov.lead || ''), ov.lead);
-  check('E: the ERP has no sideways tab bar; its sections sit under headings', ov.tabs === 0 && ov.side.length >= 4 && ov.over <= 1, ov.side.join(' | '));
+  check('E: the ERP has no sideways tab bar; its sections are listed in the side menu', ov.tabs === 0 && ov.side.length >= 4 && ov.over <= 1, ov.side.join(' | '));
   await shot(p, 'a1-erp-overview-new-company');
   await p.andWait(`document.querySelector('.ask.lead a.button').click()`, { settle: 900, timeout: 8000 });
   await p.waitFor(`location.pathname === '/app/erp/pos'`, 15000); await p.eval(HELP);
@@ -191,10 +191,13 @@ await attempt('A: solo owner', async () => {
   for (const path of ['/app', '/app/erp', '/app/erp/pos', '/app/erp/items', '/app/erp/stock', '/app/settings/systems']) { await go(p, path); const o = await overflow(p); if (o > 1) wide.push(`${path} +${o}`); }
   check('E: at 360px no page scrolls sideways (dashboard, ERP overview, cashier, items, stock, catalog)', wide.length === 0, wide.join(' | '));
   await go(p, '/app/erp/pos');
-  const menu = await p.eval(`({ menu: getComputedStyle(document.querySelector('.ws-menu')).display, side: getComputedStyle(document.querySelector('.ws-side')).display, label: document.querySelector('.ws-menu summary').innerText })`);
-  await p.eval(`document.querySelector('.ws-menu summary').focus()`); await p.key('Enter'); await sleep(300);
-  const opened = await p.eval(`document.querySelector('.ws-menu').open && document.querySelectorAll('.ws-menu a').length`);
-  check('E: on a phone the ERP sections are one menu that names where you are and opens with the keyboard', menu.menu === 'block' && menu.side === 'none' && menu.label.includes('الكاشير') && opened >= 8, `${menu.label} / ${opened} links`);
+  // On a phone: the page names its section and its pages (pills that wrap); the side menu is a drawer
+  // opened by the menu button from the keyboard, and lists the ERP's sections.
+  const menu = await p.eval(`({ title: document.querySelector('#ws-title')?.innerText, pills: [...document.querySelectorAll('.ws-pills a')].map((a) => a.innerText.trim()), here: document.querySelector('.ws-pills a.here')?.innerText.trim(), wrap: getComputedStyle(document.querySelector('.ws-pills')).flexWrap })`);
+  await p.eval(`document.querySelector('.menu-btn').focus()`); await p.eval(`document.querySelector('#nav-toggle').click()`); await sleep(400);
+  const opened = await p.eval(`({ open: document.querySelector('#nav-toggle').checked, shown: document.querySelector('.rail').getBoundingClientRect().right > 0 && document.querySelector('.rail').getBoundingClientRect().left < innerWidth, sections: document.querySelectorAll('.rail-nav a.rail-link.sub').length })`);
+  await p.eval(`document.querySelector('#nav-toggle').click()`); await sleep(300);
+  check('E: on a phone the cashier page names its section and its pages, and the menu drawer opens with the ERP sections', menu.title === 'البيع والكاشير' && menu.here === 'الكاشير' && menu.pills.length >= 2 && menu.wrap === 'wrap' && opened.open && opened.shown && opened.sections >= 4, `${menu.title} / ${menu.pills.join(',')} / ${JSON.stringify(opened)}`);
   await shot(p, 'e1-phone-pos');
   await go(p, '/app/erp'); await shot(p, 'e2-phone-erp-overview');
   view = { w: 1280, h: 860, mobile: false, scale: 1 };
@@ -212,7 +215,7 @@ await attempt('B: branches and roles', async () => {
   const home = await p.eval(`({ figures: !!document.querySelector('.figures'), nav: [...document.querySelectorAll('.rail-nav a')].map((a) => a.innerText.trim()).join('|') })`);
   check('B: a cashier’s home has no company figures and no catalog entry', !home.figures && !home.nav.includes('استكشف الأنظمة'), home.nav);
   await go(p, '/app/erp/pos');
-  const c = await p.eval(`({ groups: [...document.querySelectorAll('.ws-side .ws-group-title')].map((x) => x.innerText).join('|'), links: [...document.querySelectorAll('.ws-side a')].map((x) => x.innerText).join('|'), regs: [...document.querySelectorAll('main.page section.card .booking-head strong')].map((x) => x.innerText).join('|') })`);
+  const c = await p.eval(`({ groups: [...document.querySelectorAll('.rail-nav a.rail-link.sub')].map((x) => x.innerText.trim()).join('|'), links: [...document.querySelectorAll('.rail-nav a, .ws-pills a')].map((x) => x.innerText.trim()).join('|'), regs: [...document.querySelectorAll('main.page section.card .booking-head strong')].map((x) => x.innerText).join('|') })`);
   check('B: the cashier’s ERP menu has selling only (no stock values, treasury, payroll or reports), and only their branch’s point of sale', c.groups === 'البيع والكاشير' && !/الخزنة|التقارير|المرتبات|المخزون/.test(c.links) && c.regs.includes('التجمع') && !c.regs.includes('نصر'), `${c.links} / ${c.regs}`);
   for (const path of ['/app/erp/reports', '/app/erp/treasury', '/app/erp']) {
     await go(p, path);

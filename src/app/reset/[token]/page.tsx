@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { resetLinkUsable } from "@/modules/identity/accounts";
 import { ResetForm } from "./reset-form";
+import { AuthBrand } from "@/app/auth-brand";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +9,8 @@ export default async function ResetPage({ params }: { params: Promise<{ token: s
   const { token } = await params;
   const usable = await resetLinkUsable(token);
   return (
-    <main>
+    <main className="auth">
+      <AuthBrand />
       <h1>كلمة سر جديدة</h1>
       {usable ? (
         <>

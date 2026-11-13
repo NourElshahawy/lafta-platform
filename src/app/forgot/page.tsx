@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { AuthForm } from "../auth-form";
+import { AuthBrand } from "@/app/auth-brand";
 
 export default function ForgotPage() {
   return (
-    <main>
+    <main className="auth">
+      <AuthBrand />
       <h1>نسيت كلمة السر</h1>
       <p className="muted">اكتب إيميلك، ولو عليه حساب هيوصلك رابط تغيّر بيه كلمة السر. الرابط شغال 30 دقيقة ومرة واحدة بس.</p>
       <AuthForm

@@ -30,10 +30,12 @@ import { can } from "@/server/kernel/access";
 import { Flash } from "./flash";
 import { chosenBranch, navSystems, quickActions, visibleBranches } from "./shell/context";
 import { dismissOnboarding } from "./actions";
+import { Icon, iconFor, type IconName } from "./shell/icons";
 
 const STATUS_AR = { ready: "مفعّل", needs_setup: "محتاج إعداد", off: "غير مفعّل" } as const;
 const STATUS_CLASS = { ready: "posted", needs_setup: "approved", off: "disabled" } as const;
 const METHOD_AR: Record<string, string> = { cash: "كاش", card: "كارت" };
+const SYSTEM_ICON: Record<string, IconName> = { booking: "calendar", erp: "layers", crm: "users", operations: "check", store: "store", website: "file", marketplace: "grid", ai: "chart" };
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const flash = await searchParams;
@@ -62,7 +64,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     }
     if (store) setup.store = store.hasStore;
     if (site) setup.website = site.hasSite;
-    const stock = has("inventory.view") ? { value: await inventoryValue(tx, ctx), low: (await reorderAlerts(tx, ctx)).length } : null;
+    const lowList = has("inventory.view") ? await reorderAlerts(tx, ctx) : [];
+    const stock = has("inventory.view") ? { value: await inventoryValue(tx, ctx), low: lowList.length, list: lowList.slice(0, 5) } : null;
     const activities = await getActivities(tx);
     const plan = planDashboard({
       activities,
@@ -123,9 +126,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   return (
     <div className="dash">
       <Flash {...flash} />
-      <header className="dash-head">
-        <h1>{org.name}</h1>
+      <header className={guide ? "welcome" : "dash-head"}>
+        <h1>{guide ? <>ابدأ شغلك في لفتة <span className="mark">بسهولة</span></> : org.name}</h1>
         <p className="muted">
+          {guide && <><strong>{org.name}</strong>: الحجوزات والكاشير والمخزون والحسابات في مكان واحد. </>}
           {summary ? <>النهاردة، {scopeName}. آخر تحديث {clock(summary.asOf, summary.timezone)}.</> : data.branch ? <>شغلك النهاردة في {data.branch.name}.</> : "شغلك النهاردة."}
         </p>
       </header>
@@ -133,15 +137,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       {guide && (
         <section aria-labelledby="guide" className="guide card">
           <div className="guide-head">
+            <Icon name="check" size={26} />
+            <div>
             <h2 id="guide">أول 3 خطوات في لفتة</h2>
             <p className="muted small">اختيارية، وتقدر تعملها بأي ترتيب. {guide.doneCount > 0 ? `خلصت ${count(guide.doneCount)} من ${count(guide.steps.length)}.` : ""}</p>
+            </div>
           </div>
           <ol className="guide-steps">
             {guide.steps.map((s) => (
               <li key={s.key} className={s.done ? "done" : ""}>
                 <h3>{s.titleAr}{s.done && <span className="state posted">تم</span>}</h3>
                 <p className="small">{s.textAr}</p>
-                <Link className={`button${s.done ? " secondary" : ""}`} href={s.href}>{s.done ? "افتحها" : s.buttonAr}</Link>
+                <Link className={`button${s.done ? " secondary" : " primary"}`} href={s.href}>{s.done ? "افتحها" : s.buttonAr}</Link>
               </li>
             ))}
           </ol>
@@ -180,22 +187,26 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       {summary && (
         <section aria-label="أرقام النهاردة" className="figures">
           <div className="figure lead">
+            <span className="tile-icon"><Icon name="chart" /></span>
             <span className="figure-label">الإيراد قبل الضريبة</span>
             {summary.revenue !== 0 ? <span className="figure-value">{money(summary.revenue)}</span> : <span className="figure-value quiet">مفيش لسه</span>}
             <span className="figure-note">{summary.revenue !== 0 ? "من القيود المحاسبية، مش من الحجوزات" : "مفيش مبيعات متقيّدة النهاردة"}</span>
           </div>
           <div className="figure">
+            <span className="tile-icon"><Icon name="coins" /></span>
             <span className="figure-label">المحصّل</span>
             {summary.collected !== 0 ? <span className="figure-value">{money(summary.collected)}</span> : <span className="figure-value quiet">مفيش لسه</span>}
           </div>
           {plan.showBookings && (
             <div className="figure">
+              <span className="tile-icon"><Icon name="calendar" /></span>
               <span className="figure-label">الحجوزات</span>
               {summary.bookings > 0 ? <span className="figure-value">{count(summary.bookings)}</span> : <span className="figure-value quiet">مفيش النهاردة</span>}
             </div>
           )}
           {plan.showLowStock && stock && (
             <div className="figure">
+              <span className="tile-icon"><Icon name="box" /></span>
               <span className="figure-label">أصناف قرّبت تخلص</span>
               {stock.low > 0 ? <span className="figure-value">{count(stock.low)}</span> : <span className="figure-value quiet">مفيش</span>}
               <span className="figure-note">في كل المخازن</span>
@@ -203,6 +214,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           )}
           {month && (
             <div className="figure">
+              <span className="tile-icon"><Icon name="chart" /></span>
               <span className="figure-label">إيراد الشهر</span>
               <span className="figure-value">{money(month.revenue)}</span>
               <span className="figure-note">كل الشركة</span>
@@ -213,15 +225,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       {plan.primaryActions.length > 0 && (
         <section aria-labelledby="start" className="start">
-          <h2 id="start">{till ? "حاجات تانية" : "تبدأ بإيه؟"}</h2>
-          <ul className="work-list">
+          <h2 id="start" className="sr-only">{till ? "حاجات تانية" : "تبدأ بإيه؟"}</h2>
+          <ul className="action-row">
             {(till ? plan.primaryActions.filter((a) => a.permission !== "pos.sell") : plan.primaryActions).map((q, i) => (
-              <li key={q.href}><Link className={`button${i === 0 && !till ? "" : " secondary"}`} href={q.href}>{q.labelAr}</Link></li>
+              <li key={q.href}><Link className={`button${i === 0 && !till ? " lead" : ""}`} href={q.href}><Icon name={iconFor(q.href)} size={22} />{q.labelAr}</Link></li>
             ))}
             {plan.moreActions.length > 0 && (
               <li>
                 <details className="more-actions">
-                  <summary>كمان</summary>
+                  <summary><Icon name="plus" />كمان</summary>
                   <ul>{plan.moreActions.map((q) => <li key={q.href}><Link href={q.href}>{q.labelAr}</Link></li>)}</ul>
                 </details>
               </li>
@@ -239,7 +251,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <div className="dash-grid">
         <section aria-labelledby="attention">
-          <h2 id="attention">محتاج انتباهك</h2>
+          <div className="section-head"><h2 id="attention"><Icon name="bell" />محتاج انتباهك</h2></div>
           {alerts.length === 0 ? (
             <p className="empty">مفيش حاجة مستنياك دلوقتي.</p>
           ) : (
@@ -252,15 +264,35 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     {a.amount !== undefined && summary ? <> · <bdi>{money(a.amount)}</bdi></> : null}
                   </>
                 );
-                return <li key={a.key} className={`alert ${a.tone}`}>{a.href ? <Link href={a.href}>{body}</Link> : <span>{body}</span>}</li>;
+                return <li key={a.key} className={`alert card ${a.tone}`}><span className="tile-icon"><Icon name={a.tone === "critical" ? "alert" : a.href ? iconFor(a.href) : "clock"} size={18} /></span>{a.href ? <Link href={a.href}>{body}</Link> : <span>{body}</span>}</li>;
               })}
             </ul>
           )}
         </section>
 
+        {plan.showLowStock && stock && stock.list.length > 0 && (
+          <section aria-labelledby="low-stock">
+            <div className="section-head">
+              <h2 id="low-stock"><Icon name="box" />أصناف قرّبت تخلص</h2>
+              <Link className="more" href="/app/erp/stock">المخزون <Icon name="back" size={16} /></Link>
+            </div>
+            <div className="table-wrap">
+              <table className="table compact low-stock">
+                <thead><tr><th scope="col">الصنف</th><th scope="col" className="num">الموجود</th><th scope="col" className="num">حد التنبيه</th></tr></thead>
+                <tbody>
+                  {stock.list.map((x) => (
+                    <tr key={x.itemId}><td>{x.name}</td><td className="num"><span className="pill-danger">{count(x.onHand)}</span></td><td className="num">{count(x.reorderLevel)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {stock.low > stock.list.length && <p className="muted small">و{count(stock.low - stock.list.length)} صنف كمان في صفحة المخزون.</p>}
+          </section>
+        )}
+
         {branches && branches.length > 1 && (
           <section aria-labelledby="branches-month">
-            <h2 id="branches-month">الفروع الشهر ده</h2>
+            <div className="section-head"><h2 id="branches-month"><Icon name="store" />الفروع الشهر ده</h2></div>
             <div className="table-wrap">
               <table className="table compact">
                 <thead><tr><th scope="col">الفرع</th><th scope="col" className="num">الإيراد</th>{plan.showBookings && <th scope="col" className="num">الحجوزات</th>}</tr></thead>
@@ -278,7 +310,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </div>
 
       <section aria-labelledby="systems">
-        <h2 id="systems">أنظمة الشركة</h2>
+        <div className="section-head"><h2 id="systems"><Icon name="grid" />أنظمة الشركة</h2></div>
         {openSystems.length === 0 ? (
           <p className="empty">مفيش نظام مسموحلك تفتحه. اطلب من مدير الشركة يديك دور.</p>
         ) : (
@@ -288,6 +320,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               return (
                 <li key={key}>
                   <Link href={entryOf(key)} className={`product-tile${fits ? " fits" : ""}`}>
+                    <span className="tile-icon"><Icon name={SYSTEM_ICON[key] ?? "grid"} /></span>
                     <span className="tile-name">{s.nameAr}</span>
                     <span className={`state ${STATUS_CLASS[status]}`}>{STATUS_AR[status]}</span>
                     <span className="tile-kpi">{kpi[key] ?? s.summaryAr}</span>

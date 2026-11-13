@@ -4,12 +4,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 /**
- * A link that marks itself as the current place: on its own path, or anywhere
- * under `match` when given (a whole product or settings section).
+ * A link that marks itself as the current place: on its own path, anywhere under `match` when given
+ * (a whole product or settings section), or on any of `paths` (one section of a workspace, such as
+ * the ERP's «البيع والكاشير»: the cashier, sales and returns).
  */
-export function NavLink({ href, children, match, except, className = "" }: { href: string; children: React.ReactNode; match?: string; /** A path under `match` that has its own link. */ except?: string; className?: string }) {
+export function NavLink({ href, children, match, except, paths, className = "" }: { href: string; children: React.ReactNode; match?: string; /** A path under `match` that has its own link. */ except?: string; paths?: string[]; className?: string }) {
   const path = usePathname();
-  const here = path === href || (!!match && (path === match || path.startsWith(match + "/")) && !(except && (path === except || path.startsWith(except + "/"))));
+  const under = (p: string) => path === p || path.startsWith(p + "/");
+  const here = path === href
+    || (!!match && under(match) && !(except && under(except)))
+    || (!!paths && paths.some(under));
   return (
     <Link href={href} className={`${className}${here ? " here" : ""}`} aria-current={here ? "page" : undefined}>
       {children}

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { openInvitation } from "@/modules/identity/accounts";
 import { AcceptForm } from "./accept-form";
+import { AuthBrand } from "@/app/auth-brand";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +9,8 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   const { token } = await params;
   const inv = await openInvitation(token);
   return (
-    <main>
+    <main className="auth">
+      <AuthBrand />
       <h1>دعوة للانضمام</h1>
       {inv ? (
         <>
