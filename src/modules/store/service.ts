@@ -134,6 +134,10 @@ export const productSchema = z.object({
 
 export async function saveProduct(tx: Tx, ctx: Ctx, input: z.input<typeof productSchema>): Promise<void> {
   requireInAnyBranch(ctx.access, "store.manage");
+  // What the store shows and sells belongs to the branch it ships from, like the store itself and its
+  // orders: someone with store.manage in another branch only may not publish or withdraw products.
+  const current = await readStore(tx);
+  if (current) requirePermission(ctx.access, "store.manage", await warehouseBranch(tx, current.warehouseId));
   const d = productSchema.parse(input);
   const it = await tx.query<{ kind: string; sale_price: string; is_active: boolean }>("SELECT kind, sale_price, is_active FROM items WHERE id = $1", [d.itemId]);
   if (!it.rows[0]) throw notFound("item");

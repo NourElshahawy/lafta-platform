@@ -1,0 +1,222 @@
+{
+  "ranAt": "2026-11-13T14:25:46.946Z",
+  "platform": "http://localhost:3150",
+  "shots": [
+    {
+      "name": "login",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/login"
+    },
+    {
+      "name": "login",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/login"
+    },
+    {
+      "name": "signup",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/signup"
+    },
+    {
+      "name": "dashboard",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app"
+    },
+    {
+      "name": "dashboard",
+      "size": "laptop",
+      "overflowPx": 0,
+      "path": "/app"
+    },
+    {
+      "name": "dashboard",
+      "size": "tablet",
+      "overflowPx": 0,
+      "path": "/app"
+    },
+    {
+      "name": "dashboard",
+      "size": "tabletp",
+      "overflowPx": 0,
+      "path": "/app"
+    },
+    {
+      "name": "dashboard",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app"
+    },
+    {
+      "name": "erp-overview",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp"
+    },
+    {
+      "name": "erp-overview",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/erp"
+    },
+    {
+      "name": "erp-pos",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/pos"
+    },
+    {
+      "name": "erp-pos",
+      "size": "tablet",
+      "overflowPx": 0,
+      "path": "/app/erp/pos"
+    },
+    {
+      "name": "erp-pos",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/erp/pos"
+    },
+    {
+      "name": "erp-items",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/items"
+    },
+    {
+      "name": "erp-items",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/erp/items"
+    },
+    {
+      "name": "erp-stock",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/stock"
+    },
+    {
+      "name": "erp-purchases",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/purchases"
+    },
+    {
+      "name": "erp-treasury",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/treasury"
+    },
+    {
+      "name": "erp-reports",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "erp-reports",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/erp/reports"
+    },
+    {
+      "name": "customers",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/customers"
+    },
+    {
+      "name": "customers",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/customers"
+    },
+    {
+      "name": "systems",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/settings/systems"
+    },
+    {
+      "name": "team",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/settings/team"
+    },
+    {
+      "name": "deferred-crm",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/crm"
+    },
+    {
+      "name": "deferred-crm",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/crm"
+    },
+    {
+      "name": "notifications",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/notifications"
+    },
+    {
+      "name": "salon-dashboard",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app"
+    },
+    {
+      "name": "salon-dashboard",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app"
+    },
+    {
+      "name": "bookings",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/bookings"
+    },
+    {
+      "name": "bookings",
+      "size": "tablet",
+      "overflowPx": 0,
+      "path": "/app/bookings"
+    },
+    {
+      "name": "bookings",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app/bookings"
+    },
+    {
+      "name": "booking-setup",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/setup"
+    },
+    {
+      "name": "cashier-dashboard",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app"
+    },
+    {
+      "name": "cashier-dashboard",
+      "size": "phone",
+      "overflowPx": 0,
+      "path": "/app"
+    },
+    {
+      "name": "cashier-denied",
+      "size": "desktop",
+      "overflowPx": 0,
+      "path": "/app/erp/reports"
+    }
+  ]
+}

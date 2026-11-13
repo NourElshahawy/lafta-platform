@@ -1,15 +1,18 @@
 "use server";
 
 // Form actions for the cashier, payroll, manufacturing and fixed assets screens.
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { withOrg, type Ctx, type Tx } from "@/server/kernel/db";
-import { closeSession, createRegister, openSession, sell } from "@/modules/pos/service";
+import { closeSession, createRegister, openSession, sell, setupPointOfSale } from "@/modules/pos/service";
+import { createCustomer } from "@/modules/catalog/service";
 import { approvePayrollRun, createEmployee, createPayrollRun, payPayrollRun, updatePayrollLine } from "@/modules/payroll/service";
 import {
   cancelManufacturingOrder, completeManufacturingOrder, createBom, createManufacturingOrder, startManufacturingOrder,
 } from "@/modules/manufacturing/service";
 import { createAsset, disposeAsset, runDepreciation } from "@/modules/assets/service";
 import { errorMessage, formQty, money, poundsToPiasters, requireSession } from "../lib";
+import { basketQuery } from "./pos/basket";
 
 async function run(back: string, ok: string | ((r: never) => string), fn: (tx: Tx, ctx: Ctx) => Promise<unknown>): Promise<never> {
   const { user, org } = await requireSession();
@@ -33,29 +36,67 @@ const money0 = (f: FormData, k: string) => poundsToPiasters(text(f, k) || "0");
 // ----------------------------------------------------------------- cashier --
 
 export async function addRegisterAction(f: FormData) {
-  await run("/app/erp/pos", "اتضاف الكاشير.", (tx, ctx) => createRegister(tx, ctx, { name: text(f, "name"), warehouseId: text(f, "warehouseId") }));
+  await run("/app/erp/pos", "اتضافت نقطة البيع.", (tx, ctx) => createRegister(tx, ctx, { name: text(f, "name"), warehouseId: text(f, "warehouseId") }));
+}
+
+/** The first point of sale, and the one place the company sells from when it has none (D-POS-OWNER-001). */
+export async function setupPosAction(f: FormData) {
+  const { user, org } = await requireSession();
+  let target: string;
+  try {
+    const r = await withOrg(user.id, org.id, (tx, ctx) =>
+      setupPointOfSale(tx, ctx, { registerName: text(f, "registerName"), warehouseId: text(f, "warehouseId") || null, placeName: text(f, "placeName") || null }));
+    // A first place adds the company's first branch: the side menu's branch list is drawn again.
+    if (r.createdPlace) revalidatePath("/app", "layout");
+    target = `/app/erp/pos?ok=${encodeURIComponent(r.createdPlace ? "نقطة البيع جاهزة، واتسجّل مكان البيع ومخزنه. الخطوة الجاية: الأصناف." : "نقطة البيع جاهزة.")}`;
+  } catch (e) {
+    target = `/app/erp/pos?error=${encodeURIComponent(errorMessage(e))}`;
+  }
+  redirect(target);
+}
+
+/** A customer recorded at the counter, then chosen in the sale form. No CRM lead is made. */
+export async function posCustomerAction(f: FormData) {
+  const { user, org } = await requireSession();
+  let target: string;
+  try {
+    // The new customer's fields sit inside the sale form, so the basket comes along and goes back.
+    const id = await withOrg(user.id, org.id, (tx, ctx) => createCustomer(tx, ctx, { name: text(f, "newCustomerName"), phone: text(f, "newCustomerPhone") || null }));
+    target = `/app/erp/pos?${basketQuery(f, { customer: id, ok: "اتضاف العميل واتختار في البيع. الأصناف زي ما هي." })}`;
+  } catch (e) {
+    target = `/app/erp/pos?${basketQuery(f, { error: errorMessage(e) })}`;
+  }
+  redirect(target);
 }
 
 export async function openSessionAction(f: FormData) {
-  await run("/app/erp/pos", "اتفتحت الوردية.", (tx, ctx) => openSession(tx, ctx, text(f, "registerId"), money0(f, "openingCash")));
+  await run("/app/erp/pos", "الوردية اتفتحت باسمك. تقدر تبيع دلوقتي.", (tx, ctx) => openSession(tx, ctx, text(f, "registerId"), money0(f, "openingCash")));
 }
 
 export async function sellAction(f: FormData) {
-  await run("/app/erp/pos", (r: { number: string; total: number }) => `اتسجّل البيع ${r.number} بـ ${money(r.total)}.`, (tx, ctx) => {
+  const { user, org } = await requireSession();
+  let target: string;
+  try {
     const lines: { itemId: string; qty: number; discount: number }[] = [];
     for (let i = 0; i < 4; i++) {
       const itemId = text(f, `item_${i}`);
       // The quantity is used exactly as typed: an empty, zero or bad quantity is an error, never 1.
       if (itemId) lines.push({ itemId, qty: formQty(f, `qty_${i}`), discount: money0(f, `disc_${i}`) });
     }
-    return sell(tx, ctx, {
+    const r = await withOrg(user.id, org.id, (tx, ctx) => sell(tx, ctx, {
       sessionId: text(f, "sessionId"),
       method: text(f, "method") === "card" ? "card" : "cash",
       customerId: text(f, "customerId") || null,
       lines,
       idempotencyKey: text(f, "formKey") || undefined,
-    });
-  });
+    }));
+    // Straight to the receipt: the proof of the sale, ready to print.
+    target = `/app/erp/pos/receipts/${r.id}?ok=${encodeURIComponent(`اتسجّل البيع ${r.number} بـ ${money(r.total)}.`)}`;
+  } catch (e) {
+    // Nothing was recorded; the form comes back as the seller left it (pos/basket.ts).
+    target = `/app/erp/pos?${basketQuery(f, { error: errorMessage(e) })}`;
+  }
+  redirect(target);
 }
 
 export async function closeSessionAction(f: FormData) {

@@ -29,9 +29,9 @@ export async function writeNoteAction() {
 export async function uploadDocumentAction(f: FormData) {
   const { user, org } = await requireSession();
   const file = f.get("file");
-  if (!(file instanceof File) || file.size === 0) go("/app/analytics/documents", "error", "اختار صورة الفاتورة أو ملف PDF.");
+  if (!(file instanceof File) || file.size === 0) go("/app/erp/expenses", "error", "اختار صورة الفاتورة أو ملف PDF.");
   const blob = file as File;
-  if (blob.size > MAX_FILE_BYTES) go("/app/analytics/documents", "error", "الملف أكبر من 5 ميجا. صوّره بجودة أقل.");
+  if (blob.size > MAX_FILE_BYTES) go("/app/erp/expenses", "error", "الملف أكبر من 5 ميجا. صوّره بجودة أقل.");
   let id = "";
   let duplicate = false;
   try {
@@ -39,7 +39,7 @@ export async function uploadDocumentAction(f: FormData) {
     const content = Buffer.from(await blob.arrayBuffer());
     ({ id, duplicate } = await withOrg(user.id, org.id, (tx, ctx) => uploadDocument(tx, ctx, { branchId: text(f, "branchId"), fileName: blob.name, content })));
   } catch (e) {
-    go("/app/analytics/documents", "error", errorMessage(e));
+    go("/app/erp/expenses", "error", errorMessage(e));
   }
   const ai = await documentReader();
   let note = duplicate ? "?ok=" + encodeURIComponent("الملف ده اترفع قبل كده، فتحنالك نفس الفاتورة من غير ما نقراها تاني.") : "";
@@ -51,14 +51,14 @@ export async function uploadDocumentAction(f: FormData) {
       note = "?error=" + encodeURIComponent(errorMessage(e));
     }
   }
-  redirect(`/app/analytics/documents/${id}${note}`);
+  redirect(`/app/erp/expenses/${id}${note}`);
 }
 
 export async function rereadDocumentAction(f: FormData) {
   const { user, org } = await requireSession();
   const id = text(f, "docId");
   const ai = await documentReader();
-  const back = `/app/analytics/documents/${id}`;
+  const back = `/app/erp/expenses/${id}`;
   if (!ai) go(back, "error", "مفيش برنامج قراءة متسطّب على السيرفر. اكتب البيانات بإيدك.");
   try {
     await readDocument(user.id, org.id, id, ai!);
@@ -78,9 +78,9 @@ export async function postDocumentAction(f: FormData) {
       description: text(f, "description"), subtotal: poundsToPiasters(text(f, "subtotal")), tax: poundsToPiasters(text(f, "tax") || "0"),
       paidFrom: text(f, "paidFrom") === "bank" ? "bank" : "cash",
     }));
-    target = `/app/analytics/documents?ok=${encodeURIComponent(`اتسجّل المصروف (${(r.total / 100).toLocaleString("ar-EG")} جنيه) واتقيّد في الحسابات.`)}`;
+    target = `/app/erp/expenses?ok=${encodeURIComponent(`اتسجّل المصروف (${(r.total / 100).toLocaleString("ar-EG")} جنيه) واتقيّد في الحسابات.`)}`;
   } catch (e) {
-    target = `/app/analytics/documents/${id}?error=${encodeURIComponent(errorMessage(e))}`;
+    target = `/app/erp/expenses/${id}?error=${encodeURIComponent(errorMessage(e))}`;
   }
   redirect(target);
 }
@@ -88,18 +88,18 @@ export async function postDocumentAction(f: FormData) {
 export async function discardDocumentAction(f: FormData) {
   const { user, org } = await requireSession();
   const id = text(f, "docId");
-  let target = `/app/analytics/documents?ok=${encodeURIComponent("الملف اتشال من القائمة.")}`;
+  let target = `/app/erp/expenses?ok=${encodeURIComponent("الملف اتشال من القائمة.")}`;
   try {
     await withOrg(user.id, org.id, (tx, ctx) => discardDocument(tx, ctx, id));
   } catch (e) {
-    target = `/app/analytics/documents/${id}?error=${encodeURIComponent(errorMessage(e))}`;
+    target = `/app/erp/expenses/${id}?error=${encodeURIComponent(errorMessage(e))}`;
   }
   redirect(target);
 }
 
 export async function recordExpenseAction(f: FormData) {
   const { user, org } = await requireSession();
-  let target = `/app/analytics/documents?ok=${encodeURIComponent("اتسجّل المصروف واتقيّد في الحسابات.")}`;
+  let target = `/app/erp/expenses?ok=${encodeURIComponent("اتسجّل المصروف واتقيّد في الحسابات.")}`;
   try {
     await withOrg(user.id, org.id, (tx, ctx) => recordExpense(tx, ctx, {
       branchId: text(f, "branchId"), date: text(f, "date"), supplierName: text(f, "supplierName"), supplierRef: text(f, "supplierRef"),
@@ -108,7 +108,7 @@ export async function recordExpenseAction(f: FormData) {
       overdrawReason: text(f, "overdrawReason") || undefined, idempotencyKey: text(f, "formKey") || undefined,
     }));
   } catch (e) {
-    target = `/app/analytics/documents?error=${encodeURIComponent(errorMessage(e))}`;
+    target = `/app/erp/expenses?error=${encodeURIComponent(errorMessage(e))}`;
   }
   redirect(target);
 }

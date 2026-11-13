@@ -47,7 +47,7 @@ export default async function DocumentPage({ params, searchParams }: P) {
   const { doc } = d;
   const r = doc.reading;
   const open = doc.status === "uploaded" || doc.status === "processing" || doc.status === "read" || doc.status === "failed";
-  const fileUrl = `/app/analytics/documents/${doc.id}/file`;
+  const fileUrl = `/app/erp/expenses/${doc.id}/file`;
   const suggested = r ? KIND_ACCOUNT[r.kind] : "5101";
   const account = d.accounts.some((a) => a.code === suggested) ? suggested : d.accounts[0]?.code;
   const date = r?.date && r.date <= d.today ? r.date : d.today;
@@ -55,7 +55,7 @@ export default async function DocumentPage({ params, searchParams }: P) {
   return (
     <>
       <AnalyticsNav />
-      <p><Link href="/app/analytics/documents">← الفواتير</Link></p>
+      <p><Link href="/app/erp/expenses">← الفواتير</Link></p>
       <Flash {...flash} />
       <h2>{doc.fileName} <span className="badge">{STATUS_AR[doc.status]}</span></h2>
       {doc.error ? <p className="flash error">{ERROR_AR[doc.error] ?? "الملف ماتقراش."} اكتب البيانات بإيدك من الصورة.</p> : null}

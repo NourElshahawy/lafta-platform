@@ -1,6 +1,118 @@
 # LAFTA — الحالة الحالية والخطوة الجاية (Handoff)
 
-آخر تحديث: 11 نوفمبر 2026. الملف ده كفاية لمتابعة الشغل من أي حساب من غير تاريخ المحادثات. اقرأ معاه `CLAUDE.md` بس. التقرير الكامل: `docs/reports/2026-11-11/LAFTA_FULL_PROJECT_HISTORY_AND_READINESS.md`.
+آخر تحديث: 13 نوفمبر 2026. الملف ده كفاية لمتابعة الشغل من أي حساب من غير تاريخ المحادثات. اقرأ معاه `CLAUDE.md` بس. التقرير الكامل: `docs/reports/2026-11-11/LAFTA_FULL_PROJECT_HISTORY_AND_READINESS.md`.
+
+## آخر جلسة (13 نوفمبر 2026): المنصة بنظامين، والباقي مؤجّل
+
+**التقرير:** `docs/reports/2026-11-13/LAFTA_TWO_SYSTEMS_REPORT.md`.
+**المعمار:** `docs/architecture/LAFTA_ARCHITECTURE_PLATFORM_OFFER.md`.
+**المؤجّل:** `docs/drafts/DEFERRED_PRODUCTS.md`.
+
+**اللي حصل قبلها:**
+- #31 لحد #37 **اتدمجوا** على `main` بـmerge commit (`a70c3d9`).
+- #38 خلّى الفرع الافتراضي `claude/project-thread-uoolzj` زي `main`.
+
+**الفرع الجديد:** `revamp/two-systems-20261113` من `a70c3d9`.
+- **دمج جواه** `feat/solo-owner-erp-20261111` (اللي تحته `feat/first-run-onboarding-20261111`) بموافقة المؤسس (`ab9b5cb`).
+
+**القرار (D-SCOPE-001..005):**
+- **المتاح:** الحجوزات وERP بس.
+- **المؤجّل:** CRM والتشغيل والمتجر والموقع والبوابة والدليل والتحليلات، مقفولين على السيرفر لكل الشركات.
+- `LAFTA_ACTIVE_PRODUCTS=all` بيفتح الكل، والاختبارات بتشتغل كده.
+- اتعملت صفحة «العملاء» مشتركة.
+- «المصروفات وقراءة الفواتير» بقت جوه ERP.
+
+**اتصلّح:**
+- منح الأدوار لما نظام مقفول (كانت موجودة على `main`).
+- منتجات المتجر بفرع الشحن (أمان، Q-STORE-03).
+- البحث عن العملاء من غير CRM.
+
+**الفحص:**
+- typecheck وbuild ناجحين.
+- `npm test`: 44 ملف، 295 ناجح، 0 فاشل، 1 متخطّى.
+- `acceptance:check` بـ`all`: 777/0.
+- `solo-owner.mjs` بـ`all`: 40/40.
+- `two-systems.mjs` في الوضع الافتراضي: 42/42.
+- **انتبه:** حد التسجيل 5 في الساعة لكل قاعدة. لو السكربت وقف عند التسجيل، استنى الساعة أو استخدم قاعدة `lafta_acceptance_…` تانية.
+
+**اختبار المتصفح للنظامين:**
+1. شغّل التطبيق من غير `LAFTA_ACTIVE_PRODUCTS`، على قاعدة اسمها `lafta_acceptance_…`.
+2. شغّل `PLATFORM_URL=http://localhost:<المنفذ> node scripts/browser/two-systems.mjs`.
+
+**وصل بعدها (13 نوفمبر):**
+- **الصورتين المرجعيتين** للهوية البصرية.
+- **D-REORG-001..003:** اتسجّلوا في سجل القرارات.
+- **الأسئلة الجديدة:** Q-REORG-01، Q-REORG-02، Q-DESIGN-02، Q-CI-03.
+
+**المرحلة 4 (فرع `fix/pos-keeps-basket-20261113` فوق فرع النظامين):**
+- الكاشير بقى يرجّع السلة بعد البيع المرفوض وبعد «ضيفه واختاره» (`src/app/app/erp/pos/basket.ts`).
+- التقرير: `docs/reports/2026-11-13/LAFTA_PHASE4_POS_BASKET_REPORT.md`.
+
+**المرحلة 3 (فرع `design/visual-identity-20261113` فوق فرع الكاشير):**
+- **نظام تصميم موحّد** من صورتين المؤسس: `docs/design/`، و`src/app/design-system.css`، والأيقونات في `src/app/app/shell/icons.tsx`.
+- **اتطبّق على:** القائمة الجانبية، والشريط اللي فوق، ولوحة الشركة، وصفحات ERP، والحالات، والدخول والتسجيل.
+- **التقرير:** `docs/reports/2026-11-13/LAFTA_PHASE3_VISUAL_IDENTITY_REPORT.md`.
+- **صور قبل وبعد:** `PLATFORM_URL=… node scripts/browser/identity-shots.mjs`.
+
+**بعد كده (13 نوفمبر، آخر اليوم):**
+- **PRs #39 و#40 و#41 اتدمجوا في الفرع الافتراضي** `claude/project-thread-uoolzj` (`c1df95c`)، **مش في `main`**. `main` لسه `a70c3d9`.
+- **محتوى الفرع الافتراضي** هو بالظبط اللي اتختبر (نفس الـtree بتاع `ab2d592`).
+- **الموقع:** PR #2 اتدمج في `main` بتاع `laftastudio` (`4940a84`).
+- **المراجعات:**
+  - `docs/reports/2026-11-13/LAFTA_FINAL_VISUAL_REVIEW.md`
+  - `LAFTA_SITE_REMAINING_CONTENT.md`
+  - `LAFTA_PR_DEPENDENCIES_AND_DEFAULT_BRANCH.md`
+
+**الخطوة الجاية (المؤسس):**
+1. PR من `claude/project-thread-uoolzj` لـ`main`، بـmerge commit، بعد ما CI ينجح.
+2. تغيير الفرع الافتراضي لـ`main` من الإعدادات.
+3. قرارات محتوى الموقع.
+
+**بعدها:** التحقق من استقرار `main`.
+
+**13 نوفمبر بالليل** (فرع `design/sidebar-darkmode-20261113` من `3a04728`):
+- **اتعمل:**
+  - الوضع الداكن، وزرار المظهر.
+  - قائمة جانبية بتصغر، وبتعمل Scroll لوحدها، وتحتها جزء ثابت.
+  - إصلاح سببين للسحب للجنب.
+- **لسه:** اللوجو المعتمد ماوصلش الجهاز (Q-DESIGN-04).
+- **التقارير:** `LAFTA_THEME_SIDEBAR_REPORT.md` و`LAFTA_GITHUB_VERCEL_STATUS.md`.
+- **صور الوضعين:** `PLATFORM_URL=… node scripts/browser/theme-shots.mjs`.
+
+**آخر الليل** (فرع `design/logo-scrollbar-20261113` فوق فرع الوضع الداكن):
+- **اللوجو المعتمد (Pack V2):** PNG، والـfavicon، وأيقونة التطبيق.
+- **شريط تمرير عام للصفحة** في الوضعين.
+- **تنظيف الـWorkspace:** الأرشيف في `D:\Projects\_archive\lafta-2026-11-13\`، وفيه README.
+- **التقرير:** `LAFTA_LOGO_SCROLLBAR_CLEANUP_REPORT.md`.
+- **صور اللوجو والشريط:** `PLATFORM_URL=… node scripts/browser/brand-shots.mjs`.
+- **محتوى الموقع الرسمي:** مايوعدش بحاجة مش مبنية. ده في `laftastudio`، فرع منفصل، ومن غير رفع لحد الموافقة.
+- **الهوية البصرية:** أول ما الصورتين يوصلوا.
+
+## جلسة 12 نوفمبر 2026: مالك لوحده يبيع، ERP أسهل، كتالوج الأنظمة
+
+التقرير: `docs/reports/2026-11-12/LAFTA_SOLO_OWNER_ERP_REPORT.md`. المعمار: `docs/architecture/LAFTA_ARCHITECTURE_OWNER_POS_AND_CATALOG.md`.
+
+- **فرع جديد:** `feat/solo-owner-erp-20261111` فوق `feat/first-run-onboarding-20261111` (اللي فوق #37). السلسلة: `main` ← #31…#37 ← Onboarding ← Solo owner. مفيش حاجة اتدمجت؛ `main` لسه `a4d253c`.
+- **السبب الجذري للوقفة:** شركة من غير فرع = من غير مخزن، ونموذج إضافة نقطة البيع كان بيظهر بس لو فيه مخزن. مفيش صلاحية كانت ناقصة.
+- **اتعمل:** «جهّز نقطة البيع» في خطوة (`setupPointOfSale`)، خطوات واضحة لحد أول بيع، إيصال بعد البيع على طول، عميل اختياري من غير CRM، أقسام ERP تحت عناوين بدل التبويبات الأفقية، نظرة عامة بـ4 أسئلة، كتالوج الأنظمة بعد التسجيل (`products/catalog.ts`)، وشكل محايد للوحة التشغيل. من غير migration ولا مكتبة جديدة.
+- **القرارات:** CONFIRMED: D-POS-OWNER-001، D-POS-NOCRM-001، D-ERP-SCOPE-001، D-SYSTEMS-CATALOG-001، D-UX-BACKOFFICE-001، D-DELIVERY-001. اختيارات التنفيذ PROPOSED: Q-POS-01..03، Q-SYS-01، Q-SYS-02.
+- **النتايج (محلي):** typecheck وbuild ناجحين؛ `npm test` 43 ملف، 284 ناجح، 0 فاشل، 1 متخطّى؛ المتصفح `scripts/browser/solo-owner.mjs` 40/40 على `lafta_acceptance_solo`؛ رحلة الموقع لحد أول بيع 56/56.
+- **اختبار المتصفح:** شغّل التطبيق على قاعدة اسمها `lafta_acceptance_…` ثم `PLATFORM_URL=http://localhost:<المنفذ> node scripts/browser/solo-owner.mjs`. كل تشغيل بيسجّل شركة تجريبية (الحد 5 في الساعة).
+- **لسه:** `npm run acceptance:check` على الفرع، موبايل حقيقي، الطباعة، ودفع فرع الموقع (محلي بس).
+
+## آخر جلسة (11 نوفمبر 2026، مساءً): الموقع، التسجيل، خطوات البداية
+
+التقرير الكامل: `docs/reports/2026-11-11/LAFTA_STUDIO_MERGE_UX_ONBOARDING_REPORT.md`. المعمار: `docs/architecture/LAFTA_ARCHITECTURE_SITE_ENTRY_ONBOARDING.md`.
+
+- **الدمج ماتمش.** #31 إلى #37 اتراجعوا واتختبروا مجمّعين (`48eb43e`: 261 ناجح، 0 فاشل، 1 متخطّى، typecheck وbuild ناجحين) ومراجعة مستقلة قالت آمن. الدمج واقف لأن مفيش أداة GitHub على الجهاز. Squash بالترتيب بيتعارض من #34. الطرق اليدوية الثلاثة في التقرير، القسم 1 (Q-CI-02). `main` لسه `a4d253c`.
+- **فرع جديد هنا:** `feat/first-run-onboarding-20261111` فوق `48eb43e`: اختيار النشاط من رابط `?activity=`، سطر الأنظمة المقترحة، دليل «أول 3 خطوات» لصاحب الشركة، علامة «مناسب لنشاطك»، رابط رجوع للموقع (`LAFTA_SITE_URL`). من غير migration. 275 ناجح، 0 فاشل، 1 متخطّى. **مقترح ومش مدموج** (Q-ONB-01).
+- **فرع جديد في `laftastudio`:** `feat/real-screens-showcase-20261111` فوق `origin/main` (`eb7521a`، موقع المنصة بالعربي والإنجليزي): قسم لقطات حقيقية في الرئيسية مكان اللوحة المرسومة، «شغّال النهارده» في كل صفحة نظام، مثال من 4 خطوات في صفحتي المحلات والصالونات، صفحة `/start`، وأزرار التسجيل والدخول من `NEXT_PUBLIC_PLATFORM_URL` (من غيره بيفضل زر «سجّل اهتمامك»). اتصحّحت سطور الدفع بالكارت والفاتورة التلقائية والباقة المجانية وتجربة 14 يوم. **مقترح، مش مدموج، ومش مدفوع لـGitHub** (الدفع ممكن يعمل Preview على Vercel).
+- **انتبه:** النسخة المحلية من `laftastudio` كانت متأخرة عن GitHub بـ4 commits. `main` المحلي لسه عند `dd2decd` (موقع الاستوديو القديم)؛ الصح هو `origin/main`. فيه فرع محلي `wip/showcase-on-archived-site-20261111` اتبنى بالغلط على النسخة القديمة: مش للدمج، وتقدر تمسحه.
+- القرارات الجديدة CONFIRMED كمتطلبات تجربة: D-SITE-ENTRY-001، D-SITE-SHOWCASE-001، D-SITE-MOTION-001. التصميم نفسه PROPOSED.
+- اختبار الرحلة في المتصفح: `laftastudio/site/tools/showcase/journey.mjs` (المنصة على 3100 والموقع على 3200).
+- قاعدة الديمو فيها 6 شركات وهمية زيادة من الاختبار والتصوير (أسماؤها في التقرير، القسم 8). الرحلة الكاملة: 54 فحص ناجح، 0 فاشل.
+
+**الخطوة الجاية:** تختار طريقة الدمج وتدمج، تقرر دفع فرع الموقع، تفتح الـPRين الجديدين وتراجع التصميم والنصوص، وبعدها `npm run acceptance:check` على فرع الـOnboarding.
 
 ## الحالة في سطرين
 

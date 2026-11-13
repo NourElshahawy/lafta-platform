@@ -12,9 +12,38 @@ import type { Ctx, Tx } from "@/server/kernel/db";
 import { requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import type { Permission } from "@/server/kernel/permissions";
+import { notFound } from "@/server/kernel/errors";
 
 export const PRODUCT_KEYS = ["booking", "crm", "erp", "operations", "store", "website", "marketplace"] as const;
 export type ProductKey = (typeof PRODUCT_KEYS)[number];
+
+/**
+ * What the platform offers right now, to every company (founder direction of 2026-11-13: Booking and
+ * the ERP, with the shared core). Everything else is DEFERRED: its code, tables, data and tests stay,
+ * and it is closed for everyone exactly like a product a company switched off (screens, forms, API and
+ * public pages refuse on the server) and is not shown as a live system. "analytics" is the analytics
+ * workspace (registry key "ai"); invoice reading and expenses are part of the ERP.
+ *
+ * LAFTA_ACTIVE_PRODUCTS overrides the list: "all", or names separated by commas. The test suite runs
+ * with "all" so the deferred code keeps its tests (vitest.config.ts).
+ */
+export const OFFER_KEYS = [...PRODUCT_KEYS, "analytics"] as const;
+export type OfferKey = (typeof OFFER_KEYS)[number];
+export const DEFAULT_OFFERED: readonly OfferKey[] = ["booking", "erp"];
+
+export function offeredKeys(env: NodeJS.ProcessEnv = process.env): Set<OfferKey> {
+  const raw = (env.LAFTA_ACTIVE_PRODUCTS ?? "").trim().toLowerCase();
+  if (!raw) return new Set(DEFAULT_OFFERED);
+  if (raw === "all") return new Set(OFFER_KEYS);
+  return new Set(raw.split(",").map((x) => x.trim()).filter((x): x is OfferKey => (OFFER_KEYS as readonly string[]).includes(x)));
+}
+
+export const isOffered = (key: string, env: NodeJS.ProcessEnv = process.env): boolean => offeredKeys(env).has(key as OfferKey);
+
+/** For a route or service of a deferred part: refuse as if it did not exist. */
+export function requireOffered(key: OfferKey): void {
+  if (!isOffered(key)) throw notFound(key);
+}
 
 /**
  * Permissions that belong to one product only. Shared ones (invoices,
@@ -44,6 +73,7 @@ export async function disabledProducts(tx: Tx): Promise<Set<ProductKey>> {
 }
 
 export async function productEnabled(tx: Tx, product: ProductKey): Promise<boolean> {
+  if (!isOffered(product)) return false; // deferred on the platform: closed for every company
   const r = await tx.query<{ on: boolean }>("SELECT app_product_enabled(app_current_org(), $1) AS on", [product]);
   return r.rows[0]!.on;
 }

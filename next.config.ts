@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  // Expenses and invoice reading moved into the ERP (D-SCOPE-002); old links keep working.
+  async redirects() {
+    return [{ source: "/app/analytics/documents/:path*", destination: "/app/erp/expenses/:path*", permanent: false }];
+  },
 };
 
 export default nextConfig;

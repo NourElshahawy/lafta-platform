@@ -9,5 +9,7 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 20000,
     hookTimeout: 60000,
+    // Every product on, so the deferred code keeps its tests; tests/two-systems.test.ts checks the default (products/activation.ts).
+    env: { LAFTA_ACTIVE_PRODUCTS: "all" },
   },
 });

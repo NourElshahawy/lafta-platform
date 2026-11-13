@@ -4,6 +4,8 @@
 
 The LAFTA product codebase. One TypeScript app (Next.js) split into modules, on PostgreSQL 16 with row level security.
 
+**What the platform offers (2026-11-13, D-SCOPE-001..003):** two systems, Booking and the ERP, with the shared core. CRM, operations, the online store, the website and portal, the directory and analytics are **deferred**. Their code and data are kept and they are closed on the server for every company. `LAFTA_ACTIVE_PRODUCTS=all` opens them again, for example for development. The sections below about the deferred products describe code that is kept, not systems that are offered. See `docs/architecture/LAFTA_ARCHITECTURE_PLATFORM_OFFER.md` and `docs/drafts/DEFERRED_PRODUCTS.md`.
+
 ## Decisions
 
 Product decisions are in `docs/product/` (decision log, open questions, context). **D-COST-001 — Zero Additional Cost for Development** is binding: no paid API or SaaS is added or turned on without the founder's approval; see `docs/product/LAFTA_ZERO_ADDITIONAL_COST_POLICY.md` and `CLAUDE.md`.
@@ -156,6 +158,7 @@ A Postgres exclusion constraint refuses two live bookings for the same provider 
 
 ## The app frame (UX prototype, not final)
 
+- **Look (2026-11-13, D-REORG-003):** the LAFTA design system, first version. The tokens and components are in `src/app/design-system.css`, the icons in `src/app/app/shell/icons.tsx`, and the rules in `docs/design/LAFTA_DESIGN_SYSTEM.md`, with the founder's two references beside it. The ERP's sections are listed in the side menu, and a section's pages show as pills on the page. Screenshots of the same pages before and after: `PLATFORM_URL=… node scripts/browser/identity-shots.mjs`. Choices are PROPOSED (Q-DESIGN-02, Q-DESIGN-03).
 - **Company dashboard** (`/app`), adaptive per decision D-UX-ADAPT-001 (`src/modules/dashboard/adaptive.ts`): today's numbers for the branches the member may see (or the branch they chose), up to three first actions, one setup step when the company's main product still misses its first step, what needs attention, branches this month (only with two or more), and "أنظمة الشركة" with each product's state (مفعّل / محتاج إعداد / غير مفعّل). The company's activities only change the order and the setup step; permissions, branches and products that are off decide what may appear. A cashier gets the till (shift state, latest receipts, no amounts). The order and look are code defaults, not approved (Q-UX-03, Q-UX-05, Q-UX-07).
 - **Product workspaces**: each product (`/app/bookings`, `/app/crm`, `/app/erp`, `/app/ops`, `/app/store`, `/app/website`, `/app/marketplace`, `/app/analytics`) has one header, its maturity ("شغال" / "نسخة أولى، فيها أجزاء ناقصة"), the tabs the member may open, and what is still missing. A page the member may not open, a product they have no role in, and a product the company switched off each show a clear state; the services refuse on their own too.
 - **Branch context**: the branch chooser in the menu lists only branches the member may see; the choice (cookie `lafta_branch`) is checked again on every read and cleared when switching company.

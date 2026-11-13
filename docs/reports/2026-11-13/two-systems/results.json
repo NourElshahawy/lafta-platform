@@ -1,0 +1,218 @@
+{
+  "ranAt": "2026-11-13T13:42:52.920Z",
+  "platform": "http://localhost:3150",
+  "passed": 42,
+  "failed": 0,
+  "results": [
+    {
+      "name": "sign-up names only systems the platform offers",
+      "pass": true,
+      "detail": "هيظهرلك الأول في لوحة الشركة: الحجوزات. وانت اللي بتختار تفتح أو تقفل أي نظام متاح من الإعدادات."
+    },
+    {
+      "name": "the catalog offers Booking and the ERP only",
+      "pass": true,
+      "detail": "booking,erp"
+    },
+    {
+      "name": "CRM, operations, store, website, directory and analytics are listed as deferred, never selectable",
+      "pass": true,
+      "detail": "6 deferred"
+    },
+    {
+      "name": "the menu shows Booking, the ERP and the shared customers page",
+      "pass": true,
+      "detail": "لوحة الشركة | العملاء | الإشعارات | الحجوزات | المخازن والحسابات (ERP) | استكشف الأنظمة | الشركة والفريق"
+    },
+    {
+      "name": "the menu shows no deferred system",
+      "pass": true,
+      "detail": "لوحة الشركة | العملاء | الإشعارات | الحجوزات | المخازن والحسابات (ERP) | استكشف الأنظمة | الشركة والفريق"
+    },
+    {
+      "name": "the dashboard does not break and names no deferred system as working",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "/app/crm says the system is deferred and offers the way back",
+      "pass": true,
+      "detail": "200 مؤجّل"
+    },
+    {
+      "name": "/app/ops says the system is deferred and offers the way back",
+      "pass": true,
+      "detail": "200 مؤجّل"
+    },
+    {
+      "name": "/app/store says the system is deferred and offers the way back",
+      "pass": true,
+      "detail": "200 مؤجّل"
+    },
+    {
+      "name": "/app/website says the system is deferred and offers the way back",
+      "pass": true,
+      "detail": "200 مؤجّل"
+    },
+    {
+      "name": "/app/marketplace says the system is deferred and offers the way back",
+      "pass": true,
+      "detail": "200 مؤجّل"
+    },
+    {
+      "name": "/app/analytics says the system is deferred and offers the way back",
+      "pass": true,
+      "detail": "200 مؤجّل"
+    },
+    {
+      "name": "the deferred analytics page points at expenses inside the ERP",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "/app/crm/customers does not open (no data, no error screen)",
+      "pass": true,
+      "detail": "200 العملاء (CRM) / مؤجّل /  / العملاء (CRM) مؤجّل على منصة لفتة دلوقتي. المنصة شغّالة حاليًا بنظامي"
+    },
+    {
+      "name": "/app/ops/incidents does not open (no data, no error screen)",
+      "pass": true,
+      "detail": "200 التشغيل / مؤجّل /  / التشغيل مؤجّل على منصة لفتة دلوقتي. المنصة شغّالة حاليًا بنظامين: الحجوزات "
+    },
+    {
+      "name": "/app/store/products does not open (no data, no error screen)",
+      "pass": true,
+      "detail": "200 المتجر الإلكتروني / مؤجّل /  / المتجر الإلكتروني مؤجّل على منصة لفتة دلوقتي. المنصة شغّالة حاليً"
+    },
+    {
+      "name": "the company id is known to the page (for the API checks)",
+      "pass": true,
+      "detail": "user,organizations"
+    },
+    {
+      "name": "GET /api/orgs/:org/crm/leads is refused (403)",
+      "pass": true,
+      "detail": "403 {\"error\":{\"code\":\"forbidden\",\"message\":\"missing permission c"
+    },
+    {
+      "name": "GET /api/orgs/:org/ops/tasks is refused (403)",
+      "pass": true,
+      "detail": "403 {\"error\":{\"code\":\"forbidden\",\"message\":\"missing permission o"
+    },
+    {
+      "name": "GET /api/orgs/:org/store is refused (403)",
+      "pass": true,
+      "detail": "403 {\"error\":{\"code\":\"forbidden\",\"message\":\"missing permission s"
+    },
+    {
+      "name": "GET /api/orgs/:org/analytics is refused (404)",
+      "pass": true,
+      "detail": "404 {\"error\":{\"code\":\"not_found\",\"message\":\"analytics not found\""
+    },
+    {
+      "name": "POST a CRM lead through the API is refused",
+      "pass": true,
+      "detail": "403 {\"error\":{\"code\":\"forbidden\",\"message\":\"missing permission c"
+    },
+    {
+      "name": "the Booking API still answers",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "the customers page opens for the owner",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "a customer is added from the customers page and listed",
+      "pass": true,
+      "detail": "/app/customers?ok=%D8%A7%D8%AA%D8%B6%D8%A7%D9%81%20%D8%A7%D9%84%D8%B9%D9%85%D9%8A%D9%84."
+    },
+    {
+      "name": "the top search finds the customer and points at the customers page",
+      "pass": true,
+      "detail": "/app/customers?q=01011112222"
+    },
+    {
+      "name": "/app/erp/expenses opens inside the ERP",
+      "pass": true,
+      "detail": "المخازن والحسابات (ERP) / شغال / نظرة عامة /  / البيع والكاشير /  / الكاشير / المبيعات / المرتجع"
+    },
+    {
+      "name": "the old address /app/analytics/documents leads to the ERP expenses",
+      "pass": true,
+      "detail": "/app/erp/expenses"
+    },
+    {
+      "name": "the ERP lists «المصروفات وقراءة الفواتير»",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "/app/bookings works",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "/app/erp works",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "/app/erp/pos works",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "/app/erp/items works",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "/app/erp/sales works",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "/app/erp/reports works",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "/app/settings/team works",
+      "pass": true,
+      "detail": "200"
+    },
+    {
+      "name": "the owner adds a receptionist (the role carries CRM permissions that stay closed)",
+      "pass": true,
+      "detail": "?ok=اتعملتله دعوة. ابعتله الرابط اللي تحت."
+    },
+    {
+      "name": "the public directory page does not exist while it is deferred (404)",
+      "pass": true,
+      "detail": "404"
+    },
+    {
+      "name": "the directory API returns no company",
+      "pass": true,
+      "detail": "200 {\"listings\":[]}"
+    },
+    {
+      "name": "/app fits a phone (no sideways scroll)",
+      "pass": true,
+      "detail": "0"
+    },
+    {
+      "name": "/app/customers fits a phone (no sideways scroll)",
+      "pass": true,
+      "detail": "0"
+    },
+    {
+      "name": "/app/crm fits a phone (no sideways scroll)",
+      "pass": true,
+      "detail": "0"
+    }
+  ]
+}

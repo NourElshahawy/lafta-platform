@@ -13,6 +13,7 @@ import { issueInvoiceForBooking, recordPayment } from "@/modules/billing/service
 import { getOrganization } from "@/modules/orgs/service";
 import { errorMessage, ORG_COOKIE, poundsToPiasters, requireSession, zonedToIso } from "./lib";
 import { BRANCH_COOKIE, visibleBranches } from "./shell/context";
+import { onboardingCookie } from "@/modules/dashboard/onboarding";
 
 async function run(back: string, okMessage: string, fn: (tx: Tx, ctx: Ctx) => Promise<unknown>): Promise<never> {
   const { user, org } = await requireSession();
@@ -46,7 +47,7 @@ export async function addProvider(f: FormData) {
 }
 
 export async function addCustomer(f: FormData) {
-  const back = text(f, "back") === "bookings" ? "/app/bookings" : "/app/setup";
+  const back = { bookings: "/app/bookings", customers: "/app/customers" }[text(f, "back")] ?? "/app/setup";
   await run(back, "اتضاف العميل.", (tx, ctx) =>
     createCustomer(tx, ctx, { name: text(f, "name"), phone: text(f, "phone") || null }),
   );
@@ -102,6 +103,16 @@ export async function switchOrganization(f: FormData) {
   jar.set(ORG_COOKIE, id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 });
   jar.delete(BRANCH_COOKIE); // a branch belongs to one company
   redirect("/app");
+}
+
+/**
+ * Closes the first-run guide for this company, for good, in this browser. It changes no
+ * company data and no access: the guide is only a set of links.
+ */
+export async function dismissOnboarding() {
+  const { org } = await requireSession();
+  (await cookies()).set(onboardingCookie(org.id), "off", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 365 });
+  redirect("/app?ok=" + encodeURIComponent("قفلنا خطوات البداية. كل الشاشات موجودة في القائمة."));
 }
 
 /** The branch the person looks at ("" = all branches they may see). Only a branch they may see is kept. */

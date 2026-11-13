@@ -7,3 +7,10 @@ next-env.d.ts
 .env.local
 .lafta-mail/
 .lafta-demo/
+
+# browser acceptance output (screenshots, results)
+solo-out/
+two-systems-out/
+identity-out/
+theme-out/
+brand-shots-out/

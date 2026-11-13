@@ -1096,3 +1096,144 @@ Source: the founder's written direction of 2026-11-11 (decision checkpoint and t
 | Store with several branches | One store ships from one warehouse; every stock effect is checked against that warehouse's branch; the warehouse cannot change while orders are open; nothing is taken from another branch. | Automatic branch choice, split fulfilment, inter-branch transfer (Q-STORE-01). |
 | Custom roles | The six system roles plus individual allow/deny exceptions. | A role editor and the role catalogue (Q-ROLE-01), DEFERRED. |
 | Platform operator console | Read-only; counts and company metadata; its own authorization (`platform_operators`, written only by the database owner); every view audited; no impersonation, no company actions, no billing. | Support access to a company's data, destructive actions, billing (Q-UX-02): denied by default. |
+
+## Founder direction checkpoint — 2026-11-11 (site entry, showcase, first run)
+
+Source: the founder's written task and decision checkpoint of 2026-11-11 for LAFTA Studio and onboarding (`LAFTA_STUDIO_HANDOFF/DECISION_CHECKPOINT.md`). IDs below were checked against this file and the rest of the repository and were not in use. All earlier decisions are unchanged. Nothing proposed here was turned into a confirmed decision.
+
+### CONFIRMED (experience requirements)
+
+| ID | Decision | Rationale | Implementation status |
+|---|---|---|---|
+| D-SITE-ENTRY-001 | The customer's way in is the existing LAFTA Studio website, which leads to the platform's own sign-up, a business-first first run, and the company dashboard the person is allowed to see. No second marketing page is built inside the platform. | One door for visitors; the platform keeps its one sign-up. | WORKING locally: the site links to `/signup?activity=…` and `/login` through `NEXT_PUBLIC_PLATFORM_URL` (laftastudio branch `feat/real-screens-showcase-20261111`). The platform accepts the activity as a preselection only (`src/app/signup/page.tsx`). No public address exists (hosting DEFERRED) |
+| D-SITE-SHOWCASE-001 | The site must show real, cleaned screenshots of the demo dashboard, concrete step-by-step examples for different kinds of company, and plain, non-technical guidance, so a visitor understands the product before signing up. No invented screens, competitors' screens, real companies' numbers, made-up testimonials or unproven results. | A visitor should understand by looking. | WORKING in the site branch: 50 screenshots from `lafta_acceptance_demo` (made-up data, emails and phones masked), three journeys of four steps, and a real screenshot on each of the ten system pages, each labelled as from a demo with its date. The site's drawn previews stay for what is planned and are labelled as illustrations |
+| D-SITE-MOTION-001 | Motion on the site is light, accessible and there to explain, and keeps LAFTA's own identity (paper, ink, the dot, the pen). No parallax, autoplay, endless loops or scroll-jacking; reduced motion is respected. | Motion should help reading, not compete with it. | WORKING in the site branch: the pen and the dot as before, plus one addition (a screenshot is put down like a sheet when it comes into view); nothing moves with `prefers-reduced-motion`. The addition needs the founder's approval (Q-SITE-01) |
+| D-COST-001 (restated) | No paid service, payment, hosting, domain or trial for this work. "Subscribe" means creating an account in a non-commercial local trial. | Unchanged. | Enforced: no new dependency, host or outside call in either repository; `tests/zero-cost-default.test.ts` passes |
+
+### PROPOSED (built as a careful first version; NOT approved designs)
+
+| Area | What was built | Stays open |
+|---|---|---|
+| First-run guide | The company's owner (`org.manage`) sees up to three optional steps on the dashboard: choose the systems, add the first item or service (by the company's activity), add the first employee (or a branch when there is none). Each step is a link to a screen that already existed. It can be closed for good (a cookie per company, in that browser) and leaves by itself when the first item/service and a second member exist. It adds no permission, switches no product, and is never shown to invited members (`src/modules/dashboard/onboarding.ts`, `tests/onboarding.test.tsx`). | The steps, their wording and where "closed" is remembered (Q-ONB-01) |
+| Sign-up | The main activity must be chosen (no default), a `?activity=` link preselects it, and a line under it names the systems that will come first on the dashboard for that activity, saying all systems stay available and the person chooses. Sign-in and sign-up say how an invited employee gets in, and link back to the site when `LAFTA_SITE_URL` is set. | Which activity fits which system (Q-UX-07, unchanged) |
+| Systems page | A "مناسب لنشاطك" mark beside the systems that fit the company's activities. A hint only: nothing is switched. | Q-UX-01, Q-UX-07 (unchanged) |
+| The site's showcase | On the platform site (laftastudio `main`, Arabic and English): a real-screenshot section on the front page in place of the drawn dashboard, «شغّال النهارده» on every system page, a four-step example on the shop and salon activity pages, and a new `/start` page. Sign-up links appear only when the platform's address is configured; otherwise the early-access button stays. | Final visual design, copy and placement (Q-SITE-01); the corrected marketing claims and the plans section (Q-SITE-02); the remaining planned copy (Q-SITE-03) |
+
+### DEFERRED by the founder (unchanged)
+
+G-01 to G-04, pricing and plans, card payments, WhatsApp, SMS, real email, hosting, domain, trials, production.
+
+## Founder direction checkpoint — 2026-11-11 (solo owner, ERP workspace, systems catalog)
+
+Source: the founder's checkpoint "Owner-operated ERP/POS & usable back-office UX" of 2026-11-11, with a screenshot of `/app/erp/pos` for a company owner who could not sell. IDs below were checked against this file and the rest of the repository and were not in use. All earlier decisions are unchanged; nothing proposed here was turned into a confirmed decision.
+
+### CONFIRMED
+
+| ID | Decision | Rationale | Implementation status |
+|---|---|---|---|
+| D-POS-OWNER-001 | An owner who holds the effective permission to sell runs the point of sale with their own account. No second user, cashier account or invited employee is needed. A register or shift or stock place may still be required where it protects stock and the books, but never a fictitious worker. The real actor is recorded. | A one-person shop must be able to sell. | WORKING: `setupPointOfSale()` (`src/modules/pos/service.ts`), the cashier page, `tests/solo-owner.test.ts`, browser acceptance `scripts/browser/solo-owner.mjs` (40 checks passed locally on 2026-11-12). Root cause of the block is in the architecture note |
+| D-POS-NOCRM-001 | Selling through the ERP and the cashier never needs the CRM product. A walk-in sale has no customer; naming one is optional and makes no CRM lead and no marketing enrolment. | Selling is not customer-relationship management. | WORKING: a sale's customer is optional (as before); a customer can be recorded at the counter by whoever sells (`CUSTOMER_WRITERS`), with CRM and bookings off; tested, including "CRM switched on later: one customer, no lead" |
+| D-ERP-SCOPE-001 | The ERP is one operational workspace for the approved core workflows: items, stock, purchases and suppliers, sales and the cashier, internal accounting and reports. This approves no new tax or accounting policy, no official tax invoicing, and not every imaginable ERP feature. | One place to run the shop. | WORKING as one grouped workspace over the existing routes. Accounting, tax, returns and payroll policies are unchanged and still await the accountant (Q-ERP-01, Q-ERP-07, Q-PAY-01, Q-BOOK-01) |
+| D-SYSTEMS-CATALOG-001 | Right after a company is created its owner sees the complete catalog of LAFTA systems with truthful states (available, needs setup, partial, planned, locked). Seeing is not activating: paid or unfinished systems never become active by themselves. After the owner chooses, daily navigation shows only the systems that are on and that the person may open. The owner can return to the catalog; employees see only their authorised systems. | Discovery without clutter. | WORKING: `src/modules/products/catalog.ts`, `/app/settings/systems` (first screen after sign-up with `?welcome=1`), «استكشف الأنظمة» in the menu, tests in `tests/solo-owner.test.ts`. What "skip" should leave on is PROPOSED (Q-SYS-01) |
+| D-UX-BACKOFFICE-001 | Operational dashboards and the ERP are practical, intuitive and professional, and need not copy the site's illustrative paper-and-ink treatment: task-first hierarchy, sensible density, mobile and RTL usability, useful empty states. | The back office is a tool. | WORKING as an improved working UI: neutral surfaces, grouped ERP sections instead of a sideways tab row, the four-question ERP overview, clear first steps. NOT a final visual approval (Q-UX-03 stays OPEN) |
+| D-DELIVERY-001 | Finished work is committed, preserved and pushed as safe feature branches or pull requests when repository and deployment settings allow; no unsafe direct deployment, no bypass of GitHub protections, no paid resource. | Work must not be lost or shipped by accident. | Followed: see the handoff for branches, commits and what was and was not pushed |
+| D-COST-001 (restated) | No external charging, paid API or service, or unintended hosted preview. Recording a cash sale locally is not payment processing. | Unchanged. | Enforced; `tests/zero-cost-default.test.ts` passes; no new dependency or outside call |
+
+### PROPOSED implementation choices (built as the careful reading; NOT business policy)
+
+| Area | What the code does | Stays open |
+|---|---|---|
+| The first place of a company with no branch | A sale must leave a real stock place, and a warehouse belongs to a branch. A company that signed up without a branch gets its one place when the owner sets the point of sale up: the owner types the place's name, and it is recorded as the company's first branch with the first warehouse and the register, in one transaction. Nothing else is created (no member, stock, price, cash or entry). It counts against the plan like any branch. | Whether a stock place should exist without a branch (Q-POS-01) |
+| Words | "نقطة البيع" for the register (a till), never "كاشير" for it; the person who sells is whoever is signed in. | Final names (Q-UX-08, unchanged) |
+| A customer at the counter | Whoever may sell, take a sales order, manage bookings or manage CRM may record a customer (name, optional phone). Before, only `booking.manage` could, so a company without bookings could not name a customer on a receipt. | Whether a cashier should be limited to choosing existing customers (Q-POS-02) |
+| After a sale | The page goes straight to the internal receipt, with «بيع جديد» beside «اطبع». | — |
+| ERP sections | The same twelve routes and permissions under five headings (selling and the cashier; items and stock; purchases and suppliers; accounts and treasury; reports), as a side list on wide screens and one menu on narrow ones. | The grouping and names (Q-UX-03) |
+| Catalog: first choice | At sign-up the systems that fit the activity are ticked as a suggestion; the owner saves a choice (others are switched off, data kept) or explicitly keeps everything on. A company's choice is recorded as one row per product. Companies that existed before are untouched. | Should a new company start with nothing on until the owner chooses? Does the plan decide? (Q-SYS-01, Q-UX-01) |
+| Catalog: what is not selectable | Card and wallet payment, WhatsApp, real email and AI reading are shown as "locked: paid service", from the server's cost policy; custom roles, e-invoicing and offline selling are shown as "planned". None can be ticked. | The list itself (Q-SYS-02) |
+| Back-office look | Neutral grey surfaces and white cards inside the company app only; the brand stays in the wordmark and the highlighter accent. Public pages keep the paper look. | Final design (Q-UX-03) |
+
+### Unchanged boundaries
+
+Invoice tax and VAT rules, returns posting, payroll, forced approvals, credit and refund policies stay as previously approved and await the accountant. No launch to real customers, paid subscriptions, production hosting, domain work or external payment gateways.
+
+## Founder direction checkpoint — 2026-11-13 (two systems; the rest deferred)
+
+Sources: the founder's task "LAFTA — Active Product Consolidation & Visual Identity" of 2026-11-13, the checkpoint document `LAFTA_TWO_SYSTEMS_DELIVERY_CHECKPOINT_2026-11-13` (not in the repository), and four answers the founder gave the same day. The checkpoint names D-REORG-001, D-REORG-002 and D-REORG-003. Their text is neither in this repository nor on the working machine, so it is recorded as UNKNOWN (Q-SCOPE-04) and nothing was built from it. The IDs below were checked against this file and the rest of the repository and were not in use.
+
+### CONFIRMED
+
+| ID | Decision | Rationale | Implementation status |
+|---|---|---|---|
+| D-SCOPE-001 | The platform's active product is two systems, **Booking** and the **ERP**, with the shared core: accounts, companies, branches, roles and permissions, tenant isolation, audit, notifications, search and customers. Everything else is Draft/Deferred. Its code, tables, data, research and history are kept; nothing is deleted. | Reach a clean, stable `main` with two working systems. | WORKING as a code default (`DEFAULT_OFFERED` in `products/activation.ts`). Tests: `tests/two-systems.test.ts`. Browser check: `scripts/browser/two-systems.mjs`. |
+| D-SCOPE-002 | Deferred: CRM, operations, the online store, the website and customer portal, the LAFTA directory and the analytics workspace. A shared «العملاء» page serves Booking and the ERP. «المصروفات وقراءة الفواتير» is part of the ERP. The customer portal is deferred with the website. | Founder answer, 2026-11-13. | WORKING. `/app/customers`; `/app/erp/expenses`; the deferred list is in `docs/drafts/DEFERRED_PRODUCTS.md`. |
+| D-SCOPE-003 | One list of offered systems in the code, which an environment variable can override (`LAFTA_ACTIVE_PRODUCTS`). A deferred system is closed on the server for every company: screens, forms, API and public pages. It is never shown as working. | Founder answer, 2026-11-13. It reuses the product switch of D-UX-001 / PR #29, which is already tested. | WORKING. `docs/architecture/LAFTA_ARCHITECTURE_PLATFORM_OFFER.md`. |
+| D-SCOPE-004 | O-015 (whoever creates a manual journal entry may not approve it) stays as it is. How a solo owner proceeds is an open question. | Founder answer, 2026-11-13. It is not changed unilaterally. | Unchanged. Q-ACC-01. |
+| D-SCOPE-005 | A feature is marked Working only with evidence from the code and the right tests. Merging into `main` is not evidence of release readiness. Public pages do not promise features that are not built (for example offline selling or mixed payments). | Founder task, 2026-11-13. | Applied in the feature registry and the reports. The public site's content is part of the visual identity work (D-DESIGN-001). |
+| D-DESIGN-001 | A new visual identity for the official site and the dashboard, from two reference images: right-to-left first; lime green, charcoal black, white and cream backgrounds; strong type; rounded cards and buttons; responsive; loading, empty, error and success states; accessibility. | Founder task, 2026-11-13. | The images were received later on 2026-11-13 (D-REORG-003). The work is on its own branch and PR. |
+
+### PROPOSED implementation choices (built as the careful reading; NOT business policy)
+
+| Area | What the code does | Stays open |
+|---|---|---|
+| Giving a role while a product is closed | A grantor must hold each permission of a role in that place (D-ORG-021). A closed product takes its permissions from everyone, so an owner could not give the receptionist role, which includes `crm.*` and `ops.*`. This was already true on `main` for a company that switched CRM off. The check now counts what the grantor would hold with every product on (`Access.held`, `requireToGive`), denies included. What the person receives stays closed while the product is closed. | — (a fix that keeps D-ORG-021) |
+| Search | Whoever may read the customer list (`CUSTOMER_READERS`, the same rule as the list) finds customers. The result links to CRM when CRM is open for them, and to `/app/customers?q=` otherwise. Leads, tasks and store orders follow their own permissions as before. | Q-CRM-01, Q-CUST-02 |
+| Store products (Q-STORE-03) | Publishing or withdrawing a store product needs `store.manage` in the shipping branch, like the rest of the store. Before, any branch was enough. This is a security fix, made although the store is deferred. | — |
+| A company created while products are deferred | Its saved choice writes rows only for offered products. A deferred product that comes back opens for it, as for any company that never switched it off. | Q-SCOPE-03 |
+| Old addresses | `/app/analytics/documents` redirects to `/app/erp/expenses` (`next.config.ts`), so old links keep working. | — |
+| Tests | The suite runs with every product offered (`vitest.config.ts`), so the deferred code keeps its tests. `tests/two-systems.test.ts` checks the default. | — |
+
+### Unchanged boundaries
+
+Returns posting, invoice tax and VAT, posting rules, credit and refund policies, plans and prices, and every paid service (D-COST-001) are as before. G-01 to G-04 stay DEFERRED. No production, hosting, domain or real payment.
+
+## Founder decision checkpoint — 2026-11-13 (reorganization: D-REORG-001 to D-REORG-003)
+
+Source: `LAFTA_REORG_DECISION_CHECKPOINT_2026-11-13.md`, which the founder gave on 2026-11-13 together with the two visual references. A copy is in `docs/reports/2026-11-13/LAFTA_REORG_DECISION_CHECKPOINT_2026-11-13.md`. It was written before the two-systems task of the same day and is recorded here as given (append-only). The IDs were checked against this file and the rest of the repository and were not in use; the two-systems checkpoint above had recorded them as UNKNOWN (Q-SCOPE-04, now closed).
+
+### CONFIRMED
+
+| ID | Decision | Not approved by it | Status in the code |
+|---|---|---|---|
+| D-REORG-001 | Continue LAFTA in the same GitHub repository, on a new dedicated branch for the Booking + ERP reorganization, never directly on `main`. Inspect and assess what exists before deciding what to reuse, refactor, replace or rewrite. | A specific branch name, code changes, a PR, a merge, a removal, a data migration (all by this decision alone). | Followed. The audit and the Phase 1 review came first. The work is on `revamp/two-systems-20261113` from `main` (`a70c3d9`). The proposed name `revamp/booking-erp-v2` was not used: the later task named the branches. |
+| D-REORG-002 | Near-term active work: (1) Booking and (2) the ERP (accounting and inventory), with the minimal shared foundations they need (organization, identity, branch access, customers, permissions). Other capabilities keep their code, notes, designs and proposals, labelled DRAFT / DEFERRED for active development. Do not delete, disable or move shared code before a dependency and behaviour review. | The exact MVP, deleting other products, a new production scope. It is a work priority, not a cancellation of the long-term vision. | Followed, with D-SCOPE-001..003 (the later task of the same day). The dependency map was made first (`LAFTA_PHASE1_BOOKING_ERP_REVIEW.md` §6). Nothing was deleted or moved. Deferred products are closed reversibly (`LAFTA_ACTIVE_PRODUCTS`). The shared parts the two systems need (customers, expenses) stay open. See Q-REORG-01. |
+| D-REORG-003 | The two founder-supplied visual references (the Arabic RTL LAFTA dashboard and the LAFTA homepage) are the common design direction for the website, the dashboard and the Booking and ERP screens: RTL-first Arabic, bright lime highlights, charcoal text and controls, warm white and cream surfaces, rounded cards and buttons, clear type, spacious layouts. | Exact colour codes, typefaces, component geometry, full responsive behaviour, and the correctness of the illustrative numbers and flows in the pictures. | D-DESIGN-001 is no longer blocked. The design system is built as PROPOSED tokens (Q-DESIGN-02). The illustrative numbers in the pictures (including the currency) are never used as data. |
+
+### Relationship to the earlier V1 direction
+
+`LAFTA_PROJECT_CONTEXT_FULL_V1.md` records an earlier founder direction that the whole general business platform is in V1. D-REORG-002 and D-SCOPE-001 make Booking and the ERP the active work. The earlier text is kept as history and is not overwritten; how the two relate is Q-REORG-01.
+
+## Implementation checkpoint — 2026-11-13 (design system, first version)
+
+Built on `design/visual-identity-20261113` after D-REORG-003 and D-DESIGN-001. The direction is CONFIRMED; every choice below is PROPOSED and open to screen-by-screen approval (Q-DESIGN-02, Q-DESIGN-03). No permission, rule, figure or data changed.
+
+| Area | What the code does | Stays open |
+|---|---|---|
+| Tokens | Lime `#D4F04A` only as a background behind dark text, charcoal `#1C1C1A`, cream page `#F7F5EF`, white cards with 18px corners, 12px controls, Readex Pro 400–700 (`src/app/design-system.css`, `docs/design/LAFTA_DESIGN_SYSTEM.md`). | Q-DESIGN-02 |
+| Side menu | Logo, the company card (the whole card opens the company list when the person has several), the branch, the dashboard, Booking, the ERP with its five sections listed in the menu itself, customers, then the systems catalog and settings. Notifications moved to the top bar. | Q-DESIGN-03 |
+| ERP pages | The page names its section («البيع والكاشير») and shows that section's pages as pills that wrap. The side list inside the ERP and its phone menu are gone; the side menu (a drawer on phones) carries the sections. Same links and permissions (`visibleLinks`). | Q-DESIGN-03 |
+| Top bar | Search with an icon, the bell, the first quick action as a dark button with the others in its menu, and the person's menu (account, notifications, sign out). | Q-DESIGN-03 |
+| Dashboard | Figures as cards with icons, quick actions as big buttons (the first one lime), the first-run steps with numbered lime circles, and a card listing items at or below their reorder level. The card uses the same service, permission and branch scope as the existing count (`reorderAlerts`, `inventory.view`). While the first-run steps show, the heading reads «ابدأ شغلك في لفتة بسهولة». | Q-DESIGN-03 |
+| States | A loading skeleton for every company page (`app/app/loading.tsx`), the error card, empty boxes, and success and error messages with icons. | — |
+| Icons | Drawn for LAFTA (`src/app/app/shell/icons.tsx`), no library and no third-party artwork. | — |
+| Not taken from the pictures | Their numbers, names and currency (ر.س); the barcode scanner and laptop photo; a «recent activity» list (there is no such feature, and it is not added). | — |
+
+## Implementation checkpoint — 2026-11-13 evening (dark appearance, side menu, sideways scroll)
+
+Built on `design/sidebar-darkmode-20261113` after the founder's request of the same evening. PROPOSED, like the rest of the design system (Q-DESIGN-02, Q-DESIGN-04). No permission, rule, figure, API or migration changed.
+
+| Area | What the code does | Stays open |
+|---|---|---|
+| Dark appearance | Its own token values (`src/app/design-system.css`, `docs/design/LAFTA_DESIGN_SYSTEM.md`), chosen in the top bar or on the signed-out pages. The first visit follows the device; the choice is kept in the browser only and applied before paint (`src/app/theme.tsx`). Companies' public pages, printing and receipts stay light. | Q-DESIGN-02 |
+| Side menu | Identity, a list that scrolls on its own, and a foot with the catalog, settings and the account. Collapses to icons on wide screens; a drawer on phones. Same links and permissions. | Q-DESIGN-03 |
+| Sideways scroll | Two causes fixed. The hidden checkbox that opens the phone menu sat past the window's edge in RTL (+17px at 768px). A file field's natural width pushed the expenses page sideways at 320px (+43px). Checked on 16 pages at 1440, 768, 390 and 320px (about 400% zoom), in both appearances. | — |
+| Logo | The approved logo pack has not reached the working machine; the drawn mark stays in one place until it does. | Q-DESIGN-04 |
+
+## Implementation checkpoint — 2026-11-13, late evening (approved logo, page scrollbar, workspace)
+
+Built on `design/logo-scrollbar-20261113` on top of the dark-appearance branch. No permission, rule, figure, API or migration changed.
+
+| Area | What the code does | Stays open |
+|---|---|---|
+| Logo | The founder's pack V2, from its transparent PNGs (the traced SVGs are not used): light and dark horizontal logos, the mark in the collapsed menu, the pack's favicons and app icon. One component (`shell/brand.tsx`); the drawn mark and the Aref Ruqaa font are removed. | — (Q-DESIGN-04 closed) |
+| Page scrollbar | The window's own scrollbar styled in both appearances (12px, charcoal-grey thumb, hover and dragged states), boxes that scroll on their own in the same colours, the side menu kept lighter. Firefox gets the standard thin scrollbar in the same colours. Never hidden. | Q-DESIGN-02 (values) |
+| Workspace | Old archives and handoffs moved to `D:\Projects\_archive\lafta-2026-11-13\` (outside every repository), with exact duplicates and generated files deleted. The list and reasons are in the archive's README and in this branch's report. | `platform-verify` worktree kept (only copy of a demo-accounts file) |

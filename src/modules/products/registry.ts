@@ -8,7 +8,7 @@
 //   partial  — a first path works; known parts are missing (see `gapsAr`)
 // Whether a company uses a product (on/off) is separate: products/activation.ts.
 import type { Permission } from "@/server/kernel/permissions";
-import type { ProductKey } from "./activation";
+import { isOffered, type ProductKey } from "./activation";
 
 export type Maturity = "working" | "partial";
 
@@ -24,8 +24,8 @@ export interface SystemInfo {
   gapsAr: string[];
   /** Permission needed to open it. */
   permission: Permission | null;
-  /** Workspace links: label, href, permission. */
-  links: { labelAr: string; href: string; permission: Permission | readonly Permission[] | null }[];
+  /** Workspace links: label, href, permission, and the heading it sits under when the workspace is grouped. */
+  links: { labelAr: string; href: string; permission: Permission | readonly Permission[] | null; groupAr?: string }[];
 }
 
 export const MATURITY_AR: Record<Maturity, string> = { working: "شغال", partial: "نسخة أولى، فيها أجزاء ناقصة" };
@@ -60,18 +60,21 @@ export const SYSTEMS: readonly SystemInfo[] = [
     href: "/app/erp", maturity: "working", permission: "inventory.view",
     gapsAr: ["ترحيل المرتجعات متوقف لحد اعتماد السياسة", "الفاتورة الإلكترونية (ETA) مش متاحة", "تسوية البنك الكاملة مش متاحة"],
     links: [
+      // The order is the order a person meets them in: sell, stock, buy, money, reports.
+      // The headings only group the same pages and permissions (D-UX-BACKOFFICE-001); they add nothing.
       { labelAr: "نظرة عامة", href: "/app/erp", permission: "inventory.view" },
-      { labelAr: "الكاشير", href: "/app/erp/pos", permission: "pos.sell" },
-      { labelAr: "الأصناف", href: "/app/erp/items", permission: "inventory.view" },
-      { labelAr: "المخزون", href: "/app/erp/stock", permission: "inventory.view" },
-      { labelAr: "المشتريات", href: "/app/erp/purchases", permission: "purchase.manage" },
-      { labelAr: "المبيعات", href: "/app/erp/sales", permission: "sales.manage" },
-      { labelAr: "المرتجعات", href: "/app/erp/returns", permission: ["pos.sell", "sales.manage", "purchase.manage", "return.approve"] },
-      { labelAr: "الخزنة والبنك", href: "/app/erp/treasury", permission: "journal.view" },
-      { labelAr: "التقارير المالية", href: "/app/erp/reports", permission: "reports.view" },
-      { labelAr: "التصنيع", href: "/app/erp/manufacturing", permission: "manufacturing.manage" },
-      { labelAr: "المرتبات", href: "/app/erp/payroll", permission: "payroll.manage" },
-      { labelAr: "الأصول", href: "/app/erp/assets", permission: "assets.manage" },
+      { labelAr: "الكاشير", href: "/app/erp/pos", permission: "pos.sell", groupAr: "البيع والكاشير" },
+      { labelAr: "المبيعات", href: "/app/erp/sales", permission: "sales.manage", groupAr: "البيع والكاشير" },
+      { labelAr: "المرتجعات", href: "/app/erp/returns", permission: ["pos.sell", "sales.manage", "purchase.manage", "return.approve"], groupAr: "البيع والكاشير" },
+      { labelAr: "الأصناف", href: "/app/erp/items", permission: "inventory.view", groupAr: "الأصناف والمخزون" },
+      { labelAr: "المخزون", href: "/app/erp/stock", permission: "inventory.view", groupAr: "الأصناف والمخزون" },
+      { labelAr: "التصنيع", href: "/app/erp/manufacturing", permission: "manufacturing.manage", groupAr: "الأصناف والمخزون" },
+      { labelAr: "المشتريات", href: "/app/erp/purchases", permission: "purchase.manage", groupAr: "المشتريات والموردون" },
+      { labelAr: "الخزنة والبنك", href: "/app/erp/treasury", permission: "journal.view", groupAr: "الحسابات والخزنة" },
+      { labelAr: "المرتبات", href: "/app/erp/payroll", permission: "payroll.manage", groupAr: "الحسابات والخزنة" },
+      { labelAr: "الأصول", href: "/app/erp/assets", permission: "assets.manage", groupAr: "الحسابات والخزنة" },
+      { labelAr: "المصروفات وقراءة الفواتير", href: "/app/erp/expenses", permission: "expense.record", groupAr: "الحسابات والخزنة" },
+      { labelAr: "التقارير المالية", href: "/app/erp/reports", permission: "reports.view", groupAr: "التقارير" },
     ],
   },
   {
@@ -124,7 +127,7 @@ export const SYSTEMS: readonly SystemInfo[] = [
     gapsAr: ["دقة قراءة الأرقام العربية ضعيفة؛ الشخص بيراجع دايمًا"],
     links: [
       { labelAr: "التحليلات", href: "/app/analytics", permission: "reports.view" },
-      { labelAr: "قراءة الفواتير", href: "/app/analytics/documents", permission: "expense.record" },
+      { labelAr: "قراءة الفواتير", href: "/app/erp/expenses", permission: "expense.record" },
     ],
   },
 ];
@@ -158,13 +161,18 @@ export function entryHref(s: SystemInfo, access: Grants): string {
   return visibleLinks(s, access).find((l) => l.permission !== null)?.href ?? s.href;
 }
 
-export type WorkspaceState = "open" | "off" | "no_access";
+export type WorkspaceState = "open" | "off" | "no_access" | "deferred";
+
+/** The key a system is offered under (products/activation.ts OFFER_KEYS), or null for a system that is always there. */
+export const offerKeyOf = (s: SystemInfo): string | null => s.product ?? (s.key === "ai" ? "analytics" : null);
 
 /**
  * Whether the member can work in this system: "off" when the company switched
  * the product off, "no_access" when none of its pages is allowed to them.
  */
 export function workspaceState(s: SystemInfo, access: Grants): WorkspaceState {
+  const k = offerKeyOf(s);
+  if (k && !isOffered(k)) return "deferred"; // not offered on the platform now (activation.ts)
   if (s.product && access.disabledProducts.has(s.product)) return "off";
   return visibleLinks(s, access).some((l) => l.permission !== null) ? "open" : "no_access";
 }

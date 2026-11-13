@@ -3,6 +3,7 @@
 // customer sees their own bookings, invoices, online orders and support
 // tickets, and can open a new ticket. Every query here is filtered by the
 // link's customer, on top of row level security for the organization.
+import { isOffered } from "@/modules/products/activation";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
@@ -62,6 +63,7 @@ export async function openPortal(tx: Tx, enterOrg: (orgId: string) => Promise<vo
   if (!dir.rows[0]) return null;
   await enterOrg(dir.rows[0].org_id);
   // The customer portal is part of the website product.
+  if (!isOffered("website")) return null; // the website and portal are deferred on the platform
   if (!(await tx.query<{ on: boolean }>("SELECT app_product_enabled(app_current_org(), 'website') AS on")).rows[0]!.on) return null;
   const l = await tx.query<{ customer_id: string; name: string; org: string }>(
     `SELECT l.customer_id, c.name, o.name AS org FROM portal_links l JOIN customers c ON c.id = l.customer_id

@@ -13,12 +13,19 @@ import type { Permission } from "./permissions";
 
 export interface Access {
   membershipId: string;
-  /** Products the company switched off; their permissions are already removed from grants. */
+  /** Products the company switched off, and products the platform does not offer now; their permissions are already removed from grants. */
   disabledProducts: Set<string>;
   /** permission -> "*" for the whole organization, or the set of branch ids (after denies) */
   grants: Map<string, "*" | Set<string>>;
   /** permission -> "*" denied everywhere, or the denied branch ids */
   denied: Map<string, "*" | Set<string>>;
+  /**
+   * The grants as they would be with every product on (denies applied). Only for giving access to
+   * someone else (D-ORG-021: the grantor holds the permission in that place): a product switched off,
+   * or deferred on the platform, takes its permissions from everyone, and that must not stop an owner
+   * from giving a role that includes them. Never use it to decide what this member may do.
+   */
+  held: Map<string, "*" | Set<string>>;
 }
 
 type Grants = Map<string, "*" | Set<string>>;
@@ -45,25 +52,30 @@ export async function accessForMembership(tx: PoolClient, membershipId: string):
   // A product the company switched off takes its permissions away from everyone (products/activation.ts).
   const off = await tx.query<{ product: string }>("SELECT product FROM product_directory WHERE org_id = app_current_org() AND NOT enabled");
   const disabledProducts = new Set(off.rows.map((x) => x.product));
+  // A product the platform does not offer now is closed for every company the same way.
+  const { PRODUCT_PERMISSIONS, PRODUCT_KEYS, isOffered } = await import("@/modules/products/activation");
+  for (const p of PRODUCT_KEYS) if (!isOffered(p)) disabledProducts.add(p);
+  const held: Grants = new Map([...grants].map(([k, v]) => [k, v === "*" ? "*" : new Set(v)] as const));
   if (disabledProducts.size) {
-    const { PRODUCT_PERMISSIONS } = await import("@/modules/products/activation");
     for (const p of disabledProducts) for (const perm of PRODUCT_PERMISSIONS[p as keyof typeof PRODUCT_PERMISSIONS] ?? []) grants.delete(perm);
   }
   let allBranches: string[] | null = null;
-  for (const [permission, d] of denied) {
-    const g = grants.get(permission);
-    if (!g) continue;
-    if (d === "*") { grants.delete(permission); continue; }
-    if (g === "*") {
-      allBranches ??= (await tx.query<{ id: string }>("SELECT id FROM branches")).rows.map((b) => b.id);
-      grants.set(permission, new Set(allBranches.filter((b) => !d.has(b))));
-    } else {
-      for (const b of d) g.delete(b);
+  for (const m of [grants, held]) {
+    for (const [permission, d] of denied) {
+      const g = m.get(permission);
+      if (!g) continue;
+      if (d === "*") { m.delete(permission); continue; }
+      if (g === "*") {
+        allBranches ??= (await tx.query<{ id: string }>("SELECT id FROM branches")).rows.map((b) => b.id);
+        m.set(permission, new Set(allBranches.filter((b) => !d.has(b))));
+      } else {
+        for (const b of d) g.delete(b);
+      }
+      const left = m.get(permission);
+      if (left !== "*" && left && left.size === 0) m.delete(permission);
     }
-    const left = grants.get(permission);
-    if (left !== "*" && left && left.size === 0) grants.delete(permission);
   }
-  return { membershipId, grants, denied, disabledProducts };
+  return { membershipId, grants, denied, disabledProducts, held };
 }
 
 export async function loadAccess(tx: PoolClient, userId: string): Promise<Access | null> {
@@ -86,6 +98,16 @@ export function can(access: Access, permission: Permission, branchId?: string): 
 
 export function requirePermission(access: Access, permission: Permission, branchId?: string): void {
   if (!can(access, permission, branchId)) throw forbidden(permission);
+}
+
+/**
+ * For giving (or taking back) a permission or a role: the grantor holds the permission in that place
+ * (D-ORG-021), counting permissions of products that are switched off or deferred (Access.held). What
+ * the person receives stays closed while the product is off, because it is removed from everyone.
+ */
+export function requireToGive(access: Access, permission: Permission, branchId?: string): void {
+  const g = access.held.get(permission);
+  if (!g || (g !== "*" && (branchId === undefined || !g.has(branchId)))) throw forbidden(permission);
 }
 
 /** For organization-wide records (like customers) used from any branch: the permission in at least one branch is enough. */

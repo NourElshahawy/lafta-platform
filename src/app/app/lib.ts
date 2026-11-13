@@ -144,12 +144,12 @@ export function errorMessage(e: unknown): string {
       case "already_paid": return "الفاتورة دي اتدفعت بالكامل.";
       case "not_billable": return "الحجز الملغي أو اللي ماحضرش مايتعملوش فاتورة.";
       case "bad_transition": return "مينفعش تعمل الخطوة دي في الحالة الحالية.";
-      case "insufficient_stock": return "الكمية المتاحة في المخزن مش كفاية.";
+      case "insufficient_stock": return "الكمية المتاحة في المخزن مش كفاية. راجع الموجود في «المخزون»، أو أدخل رصيد المخزون لو لسه ماتدخلش.";
       case "reserved_stock": return "العدد أقل من الكمية المحجوزة لأوامر بيع.";
       case "nothing_to_bill": return "مفيش بضاعة مستلمة لسه ماتفوترتش.";
       case "duplicate_bill": return "فاتورة المورد دي متسجّلة قبل كده.";
       case "closed": return "ده اتقفل خلاص ومينفعش يتغيّر.";
-      case "session_open": return "الكاشير ده عليه وردية مفتوحة بالفعل.";
+      case "session_open": return "نقطة البيع دي عليها وردية مفتوحة بالفعل.";
       case "session_closed": return "الوردية دي اتقفلت.";
       case "rejected":
         if (e.message.includes("is closed")) return "الفترة المحاسبية دي مقفولة.";

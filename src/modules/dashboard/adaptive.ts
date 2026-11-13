@@ -35,7 +35,7 @@ export type SystemStatus = "ready" | "needs_setup" | "off";
 export interface PlanSystem {
   key: string;
   /** "open" the person can work in it; "off" the company switched it off; "no_access" none of its pages is theirs. */
-  state: "open" | "off" | "no_access";
+  state: "open" | "off" | "no_access" | "deferred";
 }
 
 export interface PlanAction { labelAr: string; href: string; permission: Permission; system: string | null }

@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { requirePermission } from "@/server/kernel/access";
+import { requirePermission, requireToGive } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { isPermission, SYSTEM_ROLES } from "@/server/kernel/permissions";
@@ -193,7 +193,7 @@ export async function addMember(tx: Tx, ctx: Ctx, input: z.input<typeof addMembe
   for (const { permission } of perms.rows) {
     if (!isPermission(permission)) continue;
     if (SENSITIVE.includes(permission)) requirePermission(ctx.access, "org.manage");
-    requirePermission(ctx.access, permission, data.branchId ?? undefined);
+    requireToGive(ctx.access, permission, data.branchId ?? undefined);
   }
 
   let user = await findUserByEmail(tx, data.email);
