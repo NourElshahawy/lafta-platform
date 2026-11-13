@@ -61,7 +61,7 @@ The same tokens are used by the company app (`src/app/design-system.css`) and by
 | Card | `.card` | White, 18px radius, soft shadow, 20–24px padding |
 | KPI | `.figure` | Card with an icon tile, label, big value, note |
 | Quick actions | `.action-row` | Big buttons with icons; the first one is lime |
-| Steps | `.guide-steps` | Numbered lime circles, arrows between steps on wide screens |
+| Steps | `.guide-steps` | Numbered lime circles. Arrows between steps and an icon per step (as in the reference and on the site) are **not built yet** in the app |
 | Table | `.table` inside `.table-wrap` | Rounded container, quiet head row, comfortable rows |
 | States | `.state.*`, `.badge` | Pills. Posted and done: lime tint. Pending: warn. Approved: info. Disabled or below level: danger |
 | Side menu | `.rail` | White, logo, company card, icon rows; the current row is a lime-tint pill. The ERP's sections are listed in the menu itself; the pages of one section are pills at the top of the page |
