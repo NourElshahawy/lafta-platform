@@ -25,6 +25,12 @@ export const PERMISSIONS = [
   "reports.view",
   "pos.sell",
   "pos.manage",
+  /**
+   * Sell on credit at the cashier: the customer owes the sale (ERP phase 2, P2-PERM-01). It is
+   * separate from payment.collect: selling on credit does not allow taking money, the first
+   * payment of that same sale included, and collecting does not allow creating a debt.
+   */
+  "sale.credit",
   /** Sell at a price other than the item's own (cashier or quote). */
   "price.override",
   /** Give a discount at the cashier. */
@@ -72,7 +78,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       "members.manage", "branches.manage", "catalog.manage", "booking.view", "booking.manage",
       "payment.collect", "invoice.issue", "journal.view", "dashboard.view", "audit.view",
       "crm.view", "crm.manage", "inventory.view", "inventory.manage", "purchase.manage", "purchase.approve",
-      "sales.manage", "reports.view", "pos.sell", "pos.manage", "price.override", "discount.give", "price.manage", "return.approve", "return.refund", "payroll.manage", "manufacturing.manage", "assets.manage",
+      "sales.manage", "reports.view", "pos.sell", "pos.manage", "sale.credit", "price.override", "discount.give", "price.manage", "return.approve", "return.refund", "payroll.manage", "manufacturing.manage", "assets.manage",
       "ops.view", "ops.work", "ops.manage", "store.view", "store.manage", "site.view", "site.manage",
       "market.manage", "expense.record", "integrations.manage",
     ],

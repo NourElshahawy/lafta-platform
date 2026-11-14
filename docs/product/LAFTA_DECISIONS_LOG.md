@@ -1321,3 +1321,34 @@ Review asked by the founder; no production policy was changed.
 |---|---|---|---|
 | ERP-FIX-DIGITS-02 | Bug (High), fixed | «١٢٫٥٠» typed key by key in the purchase price became 50. Cause: the fields were browser number fields. Such a field reads an unfinished «12.» as an empty value, and the first fix changed the value between key presses, which emptied it. (Turning the field into text only while typing does not hold either: React puts a field's `type` back after each change.) Now every amount and quantity field (63 of them) is a text field marked `data-number`, with a numeric keypad. The text is kept exactly while typing; Arabic and Persian digits and the Arabic decimal mark show as Latin ones; a letter or a second decimal mark is not taken; a paste must be one whole number or it is refused as a whole with a message. The field's own `min`, `max` and `step` are applied by `numberProblem` (`src/app/app/shell/digits.ts`) with the rules of a number field, so no amount or quantity rule changed and nothing is rounded: a third decimal in an amount, or a fraction in a whole-number field, stops the form with an Arabic message. The server's checks are unchanged. | — |
 | ERP-FIX-DIGITS-03 | Bug (High + Medium), fixed | Third independent test: the text fields dropped what they did not like, so «-2» in the cashier's discount became a discount of 2, «12.3.4» became 12.34 and «12abc» became 12. Now nothing typed or pasted is ever removed: only Arabic and Persian digits and the Arabic decimal mark are shown in Latin (one character for one). A minus where the field's minimum is 0, a letter, a second decimal mark or a comma stays in the field, is named at once in Arabic, marks the field, and stops the form (button, Enter and a form sent by code). «12.» is unfinished, not wrong. Typing and pasting share one rule (`numberProblem`); a paste is only rewritten when it is one whole number with grouping marks. The server no longer reads a comma as a decimal mark («1,250» is refused, never 1.25). No amount, quantity, tax or accounting rule changed. | — |
+
+## ERP phase 2 — 2026-11-14
+
+Source: the founder's explicit go-ahead of 2026-11-14 and the phase 2 package (kickoff, permissions and approvals V2, collection and allocation V9 which replaces V1 to V8, operational policies, the specification and its decisions map). Base: phase 1 at commit `7400a71`, accepted after the independent tests. Branch `feat/erp-phase2-20261114`, its own worktree and test database. No merge and no deployment.
+
+### Confirmed by the founder (recorded here from the package; not all built)
+
+| ID | Decision |
+|---|---|
+| P2-KICKOFF-2026-11-14 | Phase 2 starts, in slices: A invoice on credit and partial payment, B collections and allocation, C customer purchase credit, D permissions and one-off manager approval, E voids, returns and corrections, F customer discount, branding, print and PDF. |
+| P2-PERM-01 / P2-PERM-02 | Selling on credit and collecting money are separate rights, each given and taken back on its own. One «grant both» control is a shortcut over two separate grants. |
+| P2-APPROVAL-01 | A cashier without the right may ask a manager for one approval of one exact operation, from the manager's own account; nothing is posted before it; the draft is kept. |
+| PH2-COL-ALLOC-01/02, PH2-COL-DUE-FALLBACK-03 | A receipt is suggested against the invoices due first, then issued first; an invoice with no due date uses its issue date for that order; the person may change the split before confirming. |
+| PH2-COL-OVERPAY-04, -CREDIT-USE-05, -PARTIAL-06, -NO-CASHOUT-07, -PERM-08 | An excess is kept as purchase credit only if the customer agrees then; it is suggested on a later sale, used in whole or in part after an explicit confirmation, by someone who may collect; no routine cash-out. |
+| PH2-INV-ADJUST-09, P2-OP-03 | Issued documents are never edited or deleted; a linked reversal, return or correction, approved by a manager; a return reduces the debt first; refund rights the law gives are not replaced by store credit. |
+| P2-OP-01 | No VAT is assumed; the internal document is never called an official e-invoice. Legal treatment is a release gate, to be reviewed by a qualified accountant. |
+| P2-OP-02 | A manager's approval while the internet is down counts only on a trusted branch-local server; otherwise the operation waits. Not built; nothing pretends it is. |
+| LOCAL-BRANCH-INDEPENDENCE-2026-11-14 | Each branch must keep its core work going without the internet or the other branches, and reconcile later. A requirement; the design is open and nothing of it is built. |
+
+### Slice A — a cashier sale on credit, with or without a first payment (built)
+
+| ID | What the code does |
+|---|---|
+| P2-A-01 | A cashier sale may be «آجل»: the whole sale is owed by a named customer. It stays one cashier sale (stock out, cost and revenue once, in its own entry: Dr العملاء 1201 / Cr المبيعات 4102, VAT when the company charges it, Dr التكلفة / Cr المخزون). No parallel system: the debt is a row of `invoices` (`pos_sale_id`, optional `due_date`) that posts no entry of its own, so revenue is recognized once. |
+| P2-A-02 | What is paid with the sale is a payment record of its own (`payments`, Dr الصندوق or البنك / Cr العملاء), never part of the sale. Example: sold 1000, received 300: invoice 1000, payment 300, the customer owes 700, the till holds 300. A first payment that covers the sale is refused: that is a cash sale. |
+| P2-A-03 | A new permission `sale.credit`, separate from `payment.collect`. The sale checks each on the server: credit without `sale.credit` is refused; a first payment without `payment.collect` is refused and nothing is recorded; a plain cash sale needs neither. Owner and admin hold `sale.credit` by their role; a cashier gets it from the owner, person by person. |
+| P2-A-04 | The receipt's fixed copy says «آجل», what was received with the sale, what was left and the due date; the page shows what is owed now. The sales list and the shift say what was sold on credit; the drawer expects cash sales plus cash payments taken at the till. |
+| P2-A-05 | One idempotency key covers the sale, its invoice and its first payment: a retry returns the first sale; the same key with other terms is refused. |
+| P2-A-06 | A return of a sale on credit is refused until slice E (it must reduce the debt before any money goes back). Cash sales return as before. |
+
+Dependency notes (the package allows a reorder with a written reason): a saved draft in the database belongs to slice D, where an approval must bind to an exact draft revision; in slice A a refused sale goes back to the form with everything the seller chose, as in phase 1. The screen that collects later payments across invoices is slice B; the payment service already takes a later payment of one invoice.

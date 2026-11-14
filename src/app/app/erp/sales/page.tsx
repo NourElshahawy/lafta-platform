@@ -52,7 +52,9 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   <td>{new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeStyle: "short", timeZone: d.tz }).format(new Date(p.createdAt))}</td>
                   <td>{p.customerName ?? <span className="muted">من غير عميل</span>}</td>
                   <td>{money(p.total)}</td>
-                  <td><span className="state posted">مدفوعة ({p.method === "card" ? "كارت" : "كاش"})</span></td>
+                  <td>{p.method === "credit"
+                    ? <span className={`state ${p.total === p.paid ? "posted" : (p.paid ?? 0) > 0 ? "pending" : "disabled"}`}>{p.total === p.paid ? "آجل · اتسدّدت" : (p.paid ?? 0) > 0 ? `آجل · مدفوع ${money(p.paid ?? 0)} · باقي ${money(p.total - (p.paid ?? 0))}` : `آجل · غير مدفوعة · ${money(p.total)}`}</span>
+                    : <span className="state posted">مدفوعة ({p.method === "card" ? "كارت" : "كاش"})</span>}</td>
                   <td><Link href={`/app/erp/pos/receipts/${p.id}`}>الإيصال</Link></td>
                 </tr>
               ))}

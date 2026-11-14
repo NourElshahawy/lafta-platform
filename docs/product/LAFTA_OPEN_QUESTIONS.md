@@ -226,3 +226,17 @@ The checkpoint's own questions, with what the work since then has shown. Nothing
 | Q-PURCHASE-SIMPLE-01 | OPEN (proposal) | A one-step «اشتريت بضاعة»: supplier, items, quantities, cost, and what was paid now. It can be built from the steps that exist, in one transaction and with their own entries: order, approval, receipt (stock in at cost), supplier bill (payable), and an optional payment. Decisions it needs: may one person do order + approval in one step (today they are two permissions); is a supplier's bill number required; does the bill carry the supplier's tax for a shop that is not VAT-registered (then the tax is part of the cost, not recoverable input tax). | Not built. The purchases page is unchanged. |
 | Q-CLEAN-01 | PARTLY CLOSED 2026-11-14 | See the decisions log. Still open: the two companies of 2026-11-07 in `lafta`, and the three «محل فحص» companies in `lafta_acceptance_erp`. | Kept. |
 | Q-RATE-01 | OPEN | Is 5 new accounts per address per hour the right sign-up limit for production? Several owners behind one shared address (an office, a mobile carrier's shared address) count together, and the fixed clock-hour window allows up to 10 in a short time across the hour's edge. Whether to add a limit that does not depend on the address is part of the same question. | Unchanged: 5 per address per clock hour (`LIMITS.signupIp`). Browser checks prepare their extra company in their own database instead of signing up again. |
+
+## ERP phase 2 (2026-11-14)
+
+Legal and tax points are release gates for a qualified accountant or lawyer, not questions of taste for the founder (P2-OP-01, P2-OP-03).
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-P2-TAX-01 | OPEN (release gate) | For a VAT-registered company: is VAT on a sale on credit due at issue (as posted now) in every case, and what must the document carry to be a tax invoice? ETA e-invoice and e-receipt duties per company. | VAT is posted at issue with the sale, by the company's own status; no rate is assumed. Every document says it is internal and not an official e-invoice. No ETA submission exists or is claimed. |
+| Q-P2-CREDIT-LIMIT-01 | OPEN | Is there a limit on what one customer may owe, or on how long? | No limit. The owner sees what each customer owes in the debts list. |
+| Q-P2-DUE-01 | OPEN | Default payment term when no due date is given. | None is invented: the invoice has no due date, and collections use the issue date for ordering only (PH2-COL-DUE-FALLBACK-03). |
+| Q-P2-ROLE-01 | OPEN | Which system roles hold `sale.credit` by default. | Owner and admin. Branch manager, cashier and accountant do not; the owner gives it person by person. |
+| Q-P2-RETURN-CREDIT-01 | OPEN until slice E | Return of a sale on credit. | Refused with a clear message. |
+| Q-P2-OFFLINE-01 | OPEN (architecture gate) | Trusted branch-local approval and offline collection (P2-OP-02, LOCAL-BRANCH-INDEPENDENCE). | Not built. Every sale, payment and approval needs the server; nothing is queued in the browser. |
+| Q-LOCAL-03 | OPEN | While disconnected, does each branch own its stock, calendar and sales, with company reports delayed? | Not built. |

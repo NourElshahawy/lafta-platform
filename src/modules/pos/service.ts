@@ -20,6 +20,7 @@ import { checkItemQty, isStockItem, stockOut, warehouseBranch } from "@/modules/
 import { lineAmount } from "@/server/kernel/quantity";
 import { createBranch } from "@/modules/orgs/service";
 import { saleTaxRate } from "@/modules/tax/status";
+import { openInvoiceForPosSale, recordPayment, type SaleDebt } from "@/modules/billing/service";
 
 export const registerSchema = z.object({ name: z.string().trim().min(1).max(80), warehouseId: z.uuid() });
 
@@ -96,17 +97,24 @@ export interface RegisterView {
   branchId: string;
   warehouseId: string;
   warehouseName: string;
-  openSession: { id: string; openedAt: string; openingCash: number; sales: number; cashSales: number; cardSales: number; cashRefunds: number; count: number } | null;
+  openSession: {
+    id: string; openedAt: string; openingCash: number; sales: number; cashSales: number; cardSales: number; cashRefunds: number; count: number;
+    /** Sold on credit in this shift (owed, not received), and the cash and card payments taken at this till. */
+    creditSales: number; cashCollected: number; cardCollected: number;
+  } | null;
 }
 
 export async function listRegisters(tx: Tx, ctx: Ctx): Promise<RegisterView[]> {
   const scope = branchesFor(ctx.access, "pos.sell");
   if (scope !== "*" && scope.length === 0) requirePermission(ctx.access, "pos.sell");
-  const r = await tx.query<{ id: string; name: string; branch_id: string; warehouse_id: string; warehouse: string; session_id: string | null; opened_at: Date | null; opening_cash: string | null; cash: string; card: string; refunds: string; n: number }>(
+  const r = await tx.query<{ id: string; name: string; branch_id: string; warehouse_id: string; warehouse: string; session_id: string | null; opened_at: Date | null; opening_cash: string | null; cash: string; card: string; credit: string; got_cash: string; got_card: string; refunds: string; n: number }>(
     `SELECT g.id, g.name, g.branch_id, g.warehouse_id, w.name AS warehouse,
             s.id AS session_id, s.opened_at, s.opening_cash,
             COALESCE((SELECT sum(total) FROM pos_sales p WHERE p.session_id = s.id AND p.method = 'cash'), 0) AS cash,
             COALESCE((SELECT sum(total) FROM pos_sales p WHERE p.session_id = s.id AND p.method = 'card'), 0) AS card,
+            COALESCE((SELECT sum(total) FROM pos_sales p WHERE p.session_id = s.id AND p.method = 'credit'), 0) AS credit,
+            COALESCE((SELECT sum(amount) FROM payments y WHERE y.pos_session_id = s.id AND y.method = 'cash'), 0) AS got_cash,
+            COALESCE((SELECT sum(amount) FROM payments y WHERE y.pos_session_id = s.id AND y.method <> 'cash'), 0) AS got_card,
             COALESCE((SELECT sum(amount) FROM refunds f WHERE f.pos_session_id = s.id AND f.method = 'cash'), 0) AS refunds,
             (SELECT count(*)::int FROM pos_sales p WHERE p.session_id = s.id) AS n
        FROM pos_registers g JOIN warehouses w ON w.id = g.warehouse_id
@@ -120,7 +128,8 @@ export async function listRegisters(tx: Tx, ctx: Ctx): Promise<RegisterView[]> {
     openSession: g.session_id
       ? {
           id: g.session_id, openedAt: g.opened_at!.toISOString(), openingCash: toMinor(g.opening_cash),
-          cashSales: toMinor(g.cash), cardSales: toMinor(g.card), cashRefunds: toMinor(g.refunds), sales: toMinor(g.cash) + toMinor(g.card), count: g.n,
+          cashSales: toMinor(g.cash), cardSales: toMinor(g.card), cashRefunds: toMinor(g.refunds), sales: toMinor(g.cash) + toMinor(g.card) + toMinor(g.credit), count: g.n,
+          creditSales: toMinor(g.credit), cashCollected: toMinor(g.got_cash), cardCollected: toMinor(g.got_card),
         }
       : null,
   }));
@@ -188,8 +197,17 @@ async function lockSession(tx: Tx, sessionId: string) {
 
 export const saleSchema = z.object({
   sessionId: z.uuid(),
-  method: z.enum(["cash", "card"]),
+  /** cash and card: paid in full now. credit: the customer owes the sale (needs sale.credit and a customer). */
+  method: z.enum(["cash", "card", "credit"]),
   customerId: z.uuid().nullable().default(null),
+  /**
+   * Credit only: what the customer pays now, in piasters (0: nothing). It is recorded as a payment
+   * of its own, by someone who may collect (payment.collect), never as part of the sale.
+   */
+  paidNow: z.number().int().nonnegative().default(0),
+  paidMethod: z.enum(["cash", "card"]).default("cash"),
+  /** Credit only: the day the rest is due (YYYY-MM-DD), or null when none was agreed. */
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
   lines: z.array(z.object({
     itemId: z.uuid(),
     qty: z.number().positive(),
@@ -202,11 +220,27 @@ export const saleSchema = z.object({
   idempotencyKey: z.string().min(8).max(100).optional(),
 });
 
-export interface SaleResult { id: string; number: string; subtotal: number; discount: number; tax: number; total: number; cost: number }
+/** A real day of the calendar written YYYY-MM-DD (2099-02-31 is not one). */
+function isCalendarDate(s: string): boolean {
+  const t = Date.parse(`${s}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s;
+}
+
+export interface SaleResult {
+  id: string; number: string; subtotal: number; discount: number; tax: number; total: number; cost: number;
+  /** A sale on credit: its invoice, what was received with it and what is still owed. Absent on a sale paid in full. */
+  credit?: { invoiceId: string; invoiceNumber: string; paid: number; due: number; dueDate: string | null };
+}
 
 export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>): Promise<SaleResult> {
   const d = saleSchema.parse(input);
-  const hash = requestHash({ sessionId: d.sessionId, method: d.method, customerId: d.customerId, lines: d.lines });
+  const onCredit = d.method === "credit";
+  if (!onCredit && (d.paidNow !== 0 || d.dueDate !== null)) throw invalid("a first payment and a due date belong to a sale on credit");
+  // The terms are part of what a retried request must repeat exactly (a cash sale's hash is unchanged).
+  const hash = requestHash({
+    sessionId: d.sessionId, method: d.method, customerId: d.customerId, lines: d.lines,
+    ...(onCredit ? { paidNow: d.paidNow, paidMethod: d.paidMethod, dueDate: d.dueDate } : {}),
+  });
   if (d.idempotencyKey) {
     await lockKey(tx, "pos_sale", d.idempotencyKey);
     const prior = await tx.query<{ id: string; number: string; subtotal: string; discount: string; tax: string; total: string; cost: string; request_hash: string | null }>(
@@ -216,12 +250,28 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
     const p = prior.rows[0];
     if (p) {
       assertSameRequest(p.request_hash, hash);
-      return { id: p.id, number: p.number, subtotal: toMinor(p.subtotal), discount: toMinor(p.discount), tax: toMinor(p.tax), total: toMinor(p.total), cost: toMinor(p.cost) };
+      const debt = await saleDebt(tx, p.id);
+      return {
+        id: p.id, number: p.number, subtotal: toMinor(p.subtotal), discount: toMinor(p.discount), tax: toMinor(p.tax), total: toMinor(p.total), cost: toMinor(p.cost),
+        ...(debt ? { credit: { invoiceId: debt.invoiceId, invoiceNumber: debt.invoiceNumber, paid: debt.paid, due: debt.due, dueDate: debt.dueDate } } : {}),
+      };
     }
   }
   const s = await lockSession(tx, d.sessionId);
   requirePermission(ctx.access, "pos.sell", s.register.branch_id);
   if (s.status !== "open") throw new AppError(409, "session_closed", "this session is closed");
+  const branchId = s.register.branch_id;
+  const today = await orgToday(tx);
+  if (onCredit) {
+    // Two separate rights, each checked here whatever the screen showed (P2-PERM-01): creating the
+    // debt, and taking money. Holding one never stands in for the other.
+    if (!can(ctx.access, "sale.credit", branchId)) throw new AppError(403, "credit_not_allowed", "missing permission sale.credit");
+    if (d.paidNow > 0 && !can(ctx.access, "payment.collect", branchId)) throw new AppError(403, "collect_not_allowed", "missing permission payment.collect");
+    if (!d.customerId) throw new AppError(400, "credit_needs_customer", "a sale on credit needs a customer");
+    const c = await tx.query("SELECT 1 FROM customers WHERE id = $1", [d.customerId]); // this company's (row-level security)
+    if (!c.rowCount) throw notFound("customer");
+    if (d.dueDate !== null && (!isCalendarDate(d.dueDate) || d.dueDate < today)) throw new AppError(400, "bad_due_date", "the due date cannot be before today");
+  }
 
   const saleId = randomUUID();
   const ref = { kind: "pos" as const, refType: "pos_sale", refId: saleId };
@@ -253,8 +303,12 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
   const tax = lines.reduce((a, l) => a + l.tax, 0);
   const cost = lines.reduce((a, l) => a + l.cost, 0);
   const total = subtotal - discount + tax;
+  if (onCredit) {
+    if (total <= 0) throw new AppError(400, "credit_nothing_owed", "a sale of zero is not a sale on credit");
+    // Paying all of it now is a cash sale; more than all of it is not this sale's money.
+    if (d.paidNow >= total) throw new AppError(400, "credit_paid_in_full", "the first payment covers the whole sale");
+  }
 
-  const today = await orgToday(tx);
   const number = await nextNumber(tx, ctx.orgId, "POS", today);
   // The receipt as printed now; later changes to names or prices do not touch it.
   const now = (await tx.query<{ t: Date }>("SELECT now() AS t")).rows[0]!.t;
@@ -268,6 +322,7 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
       taxBp: l.taxBp, tax: l.tax, total: l.gross - l.discount + l.tax,
     })),
     subtotal, discount, tax, total,
+    ...(onCredit ? { credit: { paidAtIssue: d.paidNow, paidMethod: d.paidNow > 0 ? d.paidMethod : null, dueAtIssue: total - d.paidNow, dueDate: d.dueDate } } : {}),
   };
   await tx.query(
     `INSERT INTO pos_sales (id, org_id, session_id, number, customer_id, method, subtotal, discount, tax, total, cost, idempotency_key, created_by, request_hash, snapshot)
@@ -282,17 +337,38 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
     );
   }
   const entry: LineInput[] = [];
-  if (total > 0) entry.push({ accountCode: d.method === "cash" ? ACCOUNT.cash : ACCOUNT.bank, debit: total });
+  // Paid now: the till or the bank. On credit: the customer owes all of it; what they pay with the
+  // sale is a payment of its own below (Dr cash / Cr receivable), so cash is never counted before it is received.
+  if (total > 0) entry.push({ accountCode: onCredit ? ACCOUNT.receivable : d.method === "cash" ? ACCOUNT.cash : ACCOUNT.bank, debit: total });
   if (subtotal - discount > 0) entry.push({ accountCode: ACCOUNT.salesRevenue, credit: subtotal - discount });
   if (tax > 0) entry.push({ accountCode: ACCOUNT.vatPayable, credit: tax });
   if (cost > 0) entry.push({ accountCode: ACCOUNT.costOfSales, debit: cost }, { accountCode: ACCOUNT.inventory, credit: cost });
+  let entryId: string | null = null;
   if (entry.length >= 2) {
-    const entryId = await postSystemEntry(tx, ctx, {
-      date: today, branchId: s.register.branch_id, memo: `كاشير ${number}`, sourceType: "pos_sale", sourceId: saleId, lines: entry,
+    entryId = await postSystemEntry(tx, ctx, {
+      date: today, branchId, memo: onCredit ? `كاشير ${number} (آجل)` : `كاشير ${number}`, sourceType: "pos_sale", sourceId: saleId, lines: entry,
     });
     await tx.query("UPDATE pos_sales SET journal_entry_id = $2 WHERE id = $1", [saleId, entryId]);
   }
-  await audit(tx, ctx, "pos.sale", "pos_sale", saleId, { number, total, method: d.method });
+  let credit: SaleResult["credit"];
+  if (onCredit) {
+    const inv = await openInvoiceForPosSale(tx, ctx, {
+      posSaleId: saleId, saleNumber: number, branchId, customerId: d.customerId!, issueDate: today, dueDate: d.dueDate,
+      journalEntryId: entryId, lines: snapshot.lines, subtotal, discount, tax, total,
+    });
+    let paid = 0;
+    if (d.paidNow > 0) {
+      // The first payment: an ordinary payment record with its own entry and its own permission
+      // (payment.collect, checked again inside). The sale's key covers it: a retry returned above.
+      const p = await recordPayment(tx, ctx, {
+        invoiceId: inv.id, amount: d.paidNow, method: d.paidMethod,
+        ...(d.idempotencyKey ? { idempotencyKey: `${d.idempotencyKey}:first` } : {}),
+      }, { posSessionId: d.sessionId });
+      paid = p.invoice.paid;
+    }
+    credit = { invoiceId: inv.id, invoiceNumber: inv.number, paid, due: total - paid, dueDate: d.dueDate };
+  }
+  await audit(tx, ctx, "pos.sale", "pos_sale", saleId, { number, total, method: d.method, ...(credit ? { invoiceId: credit.invoiceId, paidNow: credit.paid, due: credit.due, dueDate: credit.dueDate } : {}) });
   const changed = lines.filter((l) => l.unitPrice !== l.listPrice || l.discount > 0);
   if (changed.length) {
     await audit(tx, ctx, "pos.price_change", "pos_sale", saleId, {
@@ -300,7 +376,18 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
       lines: changed.map((l) => ({ itemId: l.itemId, listPrice: l.listPrice, unitPrice: l.unitPrice, discount: l.discount })),
     });
   }
-  return { id: saleId, number, subtotal, discount, tax, total, cost };
+  return { id: saleId, number, subtotal, discount, tax, total, cost, ...(credit ? { credit } : {}) };
+}
+
+/** The debt of a cashier sale made on credit, as it stands now; null for a sale paid in full. Callers check who may read it. */
+export async function saleDebt(tx: Tx, saleId: string): Promise<SaleDebt | null> {
+  const r = await tx.query<{ id: string; number: string; total: string; paid: string; due_date: string | null }>(
+    "SELECT id, number, total, paid, to_char(due_date, 'YYYY-MM-DD') AS due_date FROM invoices WHERE pos_sale_id = $1",
+    [saleId],
+  );
+  const i = r.rows[0];
+  if (!i) return null;
+  return { invoiceId: i.id, invoiceNumber: i.number, total: toMinor(i.total), paid: toMinor(i.paid), due: toMinor(i.total) - toMinor(i.paid), dueDate: i.due_date };
 }
 
 /**
@@ -324,7 +411,12 @@ export async function closeSession(
     "SELECT COALESCE(sum(amount), 0) AS cash FROM refunds WHERE pos_session_id = $1 AND method = 'cash'",
     [sessionId],
   );
-  const expected = toMinor(s.opening_cash) + toMinor(c.rows[0]!.cash) - toMinor(out.rows[0]!.cash);
+  // Cash payments taken at this till during the shift (the first payment of a sale on credit).
+  const got = await tx.query<{ cash: string }>(
+    "SELECT COALESCE(sum(amount), 0) AS cash FROM payments WHERE pos_session_id = $1 AND method = 'cash'",
+    [sessionId],
+  );
+  const expected = toMinor(s.opening_cash) + toMinor(c.rows[0]!.cash) + toMinor(got.rows[0]!.cash) - toMinor(out.rows[0]!.cash);
   const difference = countedCash - expected;
   let entryId: string | null = null;
   if (difference !== 0) {
@@ -423,22 +515,23 @@ export async function getReceipt(tx: Tx, ctx: Ctx, saleId: string): Promise<Docu
   };
 }
 
-export interface RecentSaleView { id: string; number: string; registerName: string; createdAt: string; method: string; total: number; customerName: string | null }
+export interface RecentSaleView { id: string; number: string; registerName: string; createdAt: string; method: string; total: number; customerName: string | null; /** A sale on credit: received so far. */ paid: number | null }
 
 /** The latest cashier sales in the branches this person sells in or manages. */
 export async function recentSales(tx: Tx, ctx: Ctx, limit = 20): Promise<RecentSaleView[]> {
   const scope = branchesFor(ctx.access, "pos.sell");
   if (scope !== "*" && scope.length === 0) return [];
-  const r = await tx.query<{ id: string; number: string; register: string; created_at: Date; method: string; total: string; customer: string | null }>(
-    `SELECT p.id, p.number, g.name AS register, p.created_at, p.method, p.total, c.name AS customer
+  const r = await tx.query<{ id: string; number: string; register: string; created_at: Date; method: string; total: string; customer: string | null; paid: string | null }>(
+    `SELECT p.id, p.number, g.name AS register, p.created_at, p.method, p.total, c.name AS customer, i.paid
        FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id JOIN pos_registers g ON g.id = s.register_id
        LEFT JOIN customers c ON c.id = p.customer_id
+       LEFT JOIN invoices i ON i.pos_sale_id = p.id
       WHERE ($1::uuid[] IS NULL OR g.branch_id = ANY($1))
       ORDER BY p.created_at DESC, p.number DESC LIMIT $2`,
     [scope === "*" ? null : scope, limit],
   );
   return r.rows.map((p) => ({
     id: p.id, number: p.number, registerName: p.register, createdAt: p.created_at.toISOString(), method: p.method,
-    total: toMinor(p.total), customerName: p.customer,
+    total: toMinor(p.total), customerName: p.customer, paid: p.paid === null ? null : toMinor(p.paid),
   }));
 }

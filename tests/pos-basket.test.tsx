@@ -54,7 +54,12 @@ describe("the basket travels in the address", () => {
       lines: [{ item: "a", qty: "3", disc: "5" }, { item: "", qty: "", disc: "" }, { item: "c", qty: "1.5", disc: "" }, ...Array.from({ length: BASKET_ROWS - 3 }, () => ({ item: "", qty: "", disc: "" }))],
       customer: "k",
       method: "card",
+      paidNow: "", paidMethod: "cash", dueDate: "",
     });
+    // A sale on credit that failed comes back with its terms as typed (phase 2); a cash sale carries none.
+    const credit = basketFrom(Object.fromEntries(new URLSearchParams(basketQuery(form({ sessionId: "s1", item_0: "a", qty_0: "1", customerId: "k", method: "credit", paidNow: "300", paidMethod: "card", dueDate: "2099-01-31" })))));
+    expect(credit).toMatchObject({ method: "credit", paidNow: "300", paidMethod: "card", dueDate: "2099-01-31", customer: "k" });
+    expect(basketQuery(form({ sessionId: "s1", item_0: "a", method: "cash", paidNow: "300", dueDate: "2099-01-31" }))).not.toMatch(/paid|due/);
     expect(q).not.toContain("formKey");
     expect(q).not.toContain("other");
     expect(new URLSearchParams(q).get("error")).toBe("رسالة");

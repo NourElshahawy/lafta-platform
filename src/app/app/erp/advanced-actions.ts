@@ -83,15 +83,22 @@ export async function sellAction(f: FormData) {
       // The quantity is used exactly as typed: an empty, zero or bad quantity is an error, never 1.
       if (itemId) lines.push({ itemId, qty: formQty(f, `qty_${i}`), discount: money0(f, `disc_${i}`) });
     }
+    const method = text(f, "method");
+    const onCredit = method === "credit";
     const r = await withOrg(user.id, org.id, (tx, ctx) => sell(tx, ctx, {
       sessionId: text(f, "sessionId"),
-      method: text(f, "method") === "card" ? "card" : "cash",
+      method: onCredit ? "credit" : method === "card" ? "card" : "cash",
       customerId: text(f, "customerId") || null,
       lines,
+      // The terms of a sale on credit, exactly as typed: an empty first payment is none, a wrong one is an error.
+      ...(onCredit ? { paidNow: money0(f, "paidNow"), paidMethod: text(f, "paidMethod") === "card" ? "card" as const : "cash" as const, dueDate: text(f, "dueDate") || null } : {}),
       idempotencyKey: text(f, "formKey") || undefined,
     }));
     // Straight to the receipt: the proof of the sale, ready to print.
-    target = `/app/erp/pos/receipts/${r.id}?ok=${encodeURIComponent(`اتسجّل البيع ${r.number} بـ ${money(r.total)}.`)}`;
+    const said = r.credit
+      ? `اتسجّل البيع ${r.number} بـ ${money(r.total)} آجل: ${r.credit.paid > 0 ? `اتحصّل ${money(r.credit.paid)} و` : ""}الباقي على العميل ${money(r.credit.due)}.`
+      : `اتسجّل البيع ${r.number} بـ ${money(r.total)}.`;
+    target = `/app/erp/pos/receipts/${r.id}?ok=${encodeURIComponent(said)}`;
   } catch (e) {
     // Nothing was recorded; the form comes back as the seller left it (pos/basket.ts).
     target = `/app/erp/pos?${basketQuery(f, { error: errorMessage(e) })}`;

@@ -2,21 +2,23 @@
 // check does not have to sign up again and again (sign-up is limited per address and hour, and
 // that limit is not touched here: no counter is read, changed or removed).
 //
-//   DATABASE_URL=<app role url of lafta_acceptance_checks> npx tsx scripts/browser/check-company.ts "اسم المحل"
+//   DATABASE_URL=<app role url of lafta_acceptance_checks…> npx tsx scripts/browser/check-company.ts "اسم المحل" [--cashier]
 //
 // It calls the same functions the sign-up route calls (account, company, the ERP as the chosen
-// system), so the company is what a sign-up would have made. It is a developer's command that
-// needs database credentials; it adds no route and no setting to the app.
+// system), so the company is what a sign-up would have made. With --cashier it also adds one
+// cashier of the first branch, the way the owner adds a member («استقبال»: sells and collects,
+// and holds no right to sell on credit). It is a developer's command that needs database
+// credentials; it adds no route and no setting to the app.
 //
 // It refuses every database except the browser checks' own (lafta_acceptance_checks…): never
 // lafta, lafta_test, the founder's review database or a production database.
 //
-// Output: one JSON line { email, password, orgName } on stdout, for the calling check only.
-// The password is random, used for that run, and written nowhere.
+// Output: one JSON line { email, password, orgName, cashier? } on stdout, for the calling check
+// only. The passwords are random, used for that run, and written nowhere.
 import { randomBytes } from "node:crypto";
-import { getPool, withNewOrg } from "@/server/kernel/db";
+import { getPool, withNewOrg, withOrg, withUser } from "@/server/kernel/db";
 import { createUser } from "@/modules/identity/service";
-import { createOrganization, newOrgId } from "@/modules/orgs/service";
+import { addMember, createOrganization, newOrgId } from "@/modules/orgs/service";
 import { DEFAULT_BRANCH_NAME, initialProducts, recordInitialChoice } from "@/modules/onboarding/first-run";
 
 export const CHECKS_DB = /^lafta_acceptance_checks(_[a-z0-9]+)?$/;
@@ -29,17 +31,31 @@ async function main() {
   if (process.env.NODE_ENV === "production" || process.env.VERCEL) throw new Error("refusing to run in a production environment");
 
   const tag = randomBytes(4).toString("hex");
-  const orgName = process.argv[2]?.trim() || `محل فحص ${tag}`;
+  const named = process.argv.slice(2).find((x) => !x.startsWith("--"));
+  const orgName = named?.trim() || `محل فحص ${tag}`;
   const email = `check-${tag}@example.com`;
   const password = `Check-${randomBytes(9).toString("base64url")}-9`;
   const orgId = newOrgId();
+  let ownerId = "";
   await withNewOrg("", orgId, async (tx) => {
     const user = await createUser(tx, { email, name: "صاحب المحل", password });
+    ownerId = user.id;
     await createOrganization(tx, user.id, orgId, { name: orgName, businessType: "retail", secondaryActivities: [], branchName: DEFAULT_BRANCH_NAME });
     await recordInitialChoice(tx, { orgId, userId: user.id }, initialProducts(["erp"])!);
   });
+
+  let cashier: { email: string; password: string } | undefined;
+  if (process.argv.includes("--cashier")) {
+    const c = { email: `cashier-${tag}@example.com`, password: `Cash-${randomBytes(9).toString("base64url")}-9` };
+    await withUser(null, (tx) => createUser(tx, { email: c.email, name: "كاشير الفحص", password: c.password }));
+    await withOrg(ownerId, orgId, async (tx, ctx) => {
+      const b = await tx.query<{ id: string }>("SELECT id FROM branches ORDER BY created_at LIMIT 1");
+      await addMember(tx, ctx, { email: c.email, name: "كاشير الفحص", roleKey: "receptionist", branchId: b.rows[0]!.id });
+    });
+    cashier = c;
+  }
   await getPool().end();
-  process.stdout.write(JSON.stringify({ email, password, orgName }) + "\n");
+  process.stdout.write(JSON.stringify({ email, password, orgName, ...(cashier ? { cashier } : {}) }) + "\n");
 }
 
 main().catch((e) => { console.error((e as Error).message); process.exit(1); });

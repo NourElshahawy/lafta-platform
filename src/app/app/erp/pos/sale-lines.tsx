@@ -16,15 +16,26 @@ const num = (v: string) => { const n = Number(toLatin(String(v))); return Number
 let seq = 0;
 const row = (l: SaleLine) => ({ ...l, key: ++seq });
 
-export function SaleLines({ items, initial, canDiscount, max, taxNote }: {
+/** How the sale is paid. A cashier who may not sell on credit sees cash and card only, as before. */
+export interface SalePay {
+  canCredit: boolean; canCollect: boolean; /** The company's date today (the earliest due date). */ today: string;
+  method: "cash" | "card" | "credit"; paidNow: string; paidMethod: "cash" | "card"; dueDate: string;
+}
+
+export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
   items: SaleItem[]; initial: SaleLine[]; canDiscount: boolean; max: number; /** Shown under the total for a VAT-registered company. */ taxNote: string | null;
+  pay: SalePay;
 }) {
+  // A basket that came back asking for credit from someone who may not give it falls back to cash.
+  const [method, setMethod] = useState<SalePay["method"]>(pay.method === "credit" && !pay.canCredit ? "cash" : pay.method);
+  const [paidNow, setPaidNow] = useState(pay.canCollect ? pay.paidNow : "");
   const start = initial.filter((l) => l.item);
   const [rows, setRows] = useState(() => (start.length ? start : [{ item: "", qty: "1", disc: "" }]).map(row));
   const set = (key: number, patch: Partial<SaleLine>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const byId = new Map(items.map((i) => [i.id, i]));
   const lineTotal = (r: SaleLine) => { const it = byId.get(r.item); return it ? Math.max(0, Math.round(it.price * num(r.qty)) - Math.round(num(r.disc) * 100)) : 0; };
   const total = rows.reduce((a, r) => a + lineTotal(r), 0);
+  const paid = Math.round(num(paidNow) * 100);
   return (
     <div className="sale-lines">
       {rows.map((r, i) => {
@@ -55,6 +66,43 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote }: {
       {rows.length < max && <button type="button" className="secondary sale-add" onClick={() => setRows((rs) => [...rs, row({ item: "", qty: "1", disc: "" })])}>+ إضافة صنف آخر</button>}
       <p className="sale-total" role="status"><span>الإجمالي</span><strong>{pounds(total)}</strong></p>
       {taxNote && <p className="muted small">{taxNote}</p>}
+      <div className="sale-pay">
+        <label>الدفع
+          <select name="method" value={method} onChange={(e) => setMethod(e.target.value as SalePay["method"])}>
+            <option value="cash">كاش</option>
+            <option value="card">كارت (تسجيل بس)</option>
+            {pay.canCredit && <option value="credit">آجل (على حساب العميل)</option>}
+          </select>
+        </label>
+        {method === "credit" && (
+          <>
+            {pay.canCollect ? (
+              <>
+                <label>المدفوع دلوقتي (جنيه)
+                  <input name="paidNow" type="text" data-number="" inputMode="decimal" min={0} step="0.01" placeholder="0 = مفيش دفعة" value={paidNow} onChange={(e) => setPaidNow(e.target.value)} />
+                </label>
+                {paid > 0 && (
+                  <label>الدفعة دي
+                    <select name="paidMethod" defaultValue={pay.paidMethod}><option value="cash">كاش</option><option value="card">كارت (تسجيل بس)</option></select>
+                  </label>
+                )}
+              </>
+            ) : <p className="muted small full">مالكش صلاحية تحصيل الفلوس، فالبيعة هتتسجّل آجل بالكامل من غير دفعة.</p>}
+            <label>ميعاد السداد (اختياري)
+              <input name="dueDate" type="date" min={pay.today} defaultValue={pay.dueDate} dir="ltr" />
+            </label>
+            <p className="sale-owed full" role="status">
+              <span>المدفوع دلوقتي <strong>{pounds(Math.min(paid, total))}</strong></span>
+              <span>الباقي على العميل <strong>{pounds(Math.max(0, total - paid))}</strong></span>
+            </p>
+            <p className="muted small full">
+              البيع الآجل لازم يكون على عميل مختار فوق. الدفعة بتتسجّل كتحصيل مستقل عن البيعة.
+              {paid >= total && total > 0 ? " المدفوع بيغطي البيعة كلها: اختار «كاش» أو «كارت» بدل الآجل." : ""}
+              {taxNote ? " الباقي النهائي بيتحسب بعد الضريبة ويظهر في الإيصال." : ""}
+            </p>
+          </>
+        )}
+      </div>
     </div>
   );
 }

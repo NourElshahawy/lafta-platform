@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
+import { orgToday } from "@/server/kernel/numbers";
 import { listWarehouses } from "@/modules/inventory/service";
 import { listRegisters, posReadiness, recentClosedSessions, recentSales, registerStock, sellableItems } from "@/modules/pos/service";
 import { getOrganization } from "@/modules/orgs/service";
@@ -45,6 +46,10 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
       canAddCustomer: CUSTOMER_WRITERS.some((p) => has(p)),
       customers: await listCustomers(tx, ctx),
       canDiscount: Object.fromEntries(registers.map((g) => [g.id, can(ctx.access, "discount.give", g.branchId)])),
+      // Two separate rights (P2-PERM-01): selling on credit, and taking money for a debt. The sale checks both again.
+      canCredit: Object.fromEntries(registers.map((g) => [g.id, can(ctx.access, "sale.credit", g.branchId)])),
+      canCollect: Object.fromEntries(registers.map((g) => [g.id, can(ctx.access, "payment.collect", g.branchId)])),
+      today: await orgToday(tx),
     };
   });
   const noRegister = d.registers.length === 0;
@@ -116,7 +121,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
             </form>
           ) : (
             <>
-              <p className="small">من {clock(g.openSession.openedAt, d.tz)} · {count(g.openSession.count)} عملية · كاش {money(g.openSession.cashSales)} · كارت {money(g.openSession.cardSales)}</p>
+              <p className="small">من {clock(g.openSession.openedAt, d.tz)} · {count(g.openSession.count)} عملية · كاش {money(g.openSession.cashSales)} · كارت {money(g.openSession.cardSales)}{g.openSession.creditSales > 0 ? ` · آجل ${money(g.openSession.creditSales)} (اتحصّل منه في الوردية ${money(g.openSession.cashCollected + g.openSession.cardCollected)})` : ""}</p>
               <form action={sellAction} className="stack sale-form">
                 <input type="hidden" name="sessionId" value={g.openSession.id} />
                 <input type="hidden" name="formKey" value={randomUUID()} />
@@ -147,22 +152,23 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
                   canDiscount={!!d.canDiscount[g.id]}
                   max={BASKET_ROWS}
                   taxNote={d.vat === "registered" ? "الإجمالي ده قبل ضريبة القيمة المضافة؛ الضريبة بتتحسب وتظهر في الإيصال." : null}
+                  pay={{
+                    canCredit: !!d.canCredit[g.id], canCollect: !!d.canCollect[g.id], today: d.today,
+                    method: b?.method ?? "cash", paidNow: b?.paidNow ?? "", paidMethod: b?.paidMethod ?? "cash", dueDate: b?.dueDate ?? "",
+                  }}
                 />
                 {/* 3. how it was paid, and confirm */}
                 <div className="sale-confirm">
-                  <label>الدفع
-                    <select name="method" defaultValue={b?.method ?? "cash"}><option value="cash">كاش</option><option value="card">كارت (تسجيل بس)</option></select>
-                  </label>
                   <button className="primary big">تأكيد البيع</button>
                 </div>
-                <p className="muted small">البيع من هنا مدفوع بالكامل (كاش أو كارت). الدفع تسجيل داخلي: لفتة مابتسحبش من أي كارت. بعد التأكيد بيطلعلك الإيصال تطبعه.</p>
+                <p className="muted small">{d.canCredit[g.id] ? "كاش أو كارت: مدفوع بالكامل. آجل: الباقي بيتسجّل على العميل." : "البيع من هنا مدفوع بالكامل (كاش أو كارت)."} الدفع تسجيل داخلي: لفتة مابتسحبش من أي كارت. بعد التأكيد بيطلعلك الإيصال تطبعه.</p>
               </form>
               <form action={closeSessionAction} className="row">
                 <input type="hidden" name="sessionId" value={g.openSession.id} />
                 <label>عدّيت الدرج فيه كام؟<input name="countedCash" type="text" data-number="" inputMode="decimal" min={0} step="0.01" required /></label>
                 <button className="secondary">اقفل الوردية</button>
               </form>
-              <p className="muted small">المفروض في الدرج: {money(g.openSession.openingCash + g.openSession.cashSales - g.openSession.cashRefunds)}{g.openSession.cashRefunds > 0 ? ` (بعد ${money(g.openSession.cashRefunds)} اترد للعملاء)` : ""}</p>
+              <p className="muted small">المفروض في الدرج: {money(g.openSession.openingCash + g.openSession.cashSales + g.openSession.cashCollected - g.openSession.cashRefunds)}{g.openSession.cashRefunds > 0 ? ` (بعد ${money(g.openSession.cashRefunds)} اترد للعملاء)` : ""}</p>
             </>
           )}
         </section>
@@ -180,7 +186,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
                   <tr key={s.id}>
                     <td><bdi dir="ltr">{s.number}</bdi></td><td>{s.registerName}</td>
                     <td>{new Date(s.createdAt).toLocaleDateString("ar-EG", { timeZone: d.tz })} {clock(s.createdAt, d.tz)}</td>
-                    <td>{s.customerName ?? "-"}</td><td>{s.method === "card" ? "كارت" : "كاش"}</td><td>{money(s.total)}</td>
+                    <td>{s.customerName ?? "-"}</td><td>{s.method === "credit" ? `آجل${(s.paid ?? 0) < s.total ? ` · باقي ${money(s.total - (s.paid ?? 0))}` : " · اتسدّدت"}` : s.method === "card" ? "كارت" : "كاش"}</td><td>{money(s.total)}</td>
                     <td><Link href={`/app/erp/pos/receipts/${s.id}`}>الإيصال</Link></td>
                   </tr>
                 ))}

@@ -35,8 +35,13 @@ export interface DocSnapshot {
   /** Cashier receipts only. */
   register?: string;
   cashier?: string;
-  /** cash, card, transfer; an invoice issued on credit has none. */
+  /** cash, card, transfer; an invoice issued on credit has none; a cashier sale on credit says "credit". */
   method: string | null;
+  /**
+   * A sale on credit, as it stood when it was issued: what was received with it and when the
+   * rest is due (null: no date was agreed). What was paid later is not part of the printed copy.
+   */
+  credit?: { paidAtIssue: number; paidMethod: string | null; dueAtIssue: number; dueDate: string | null };
   /** What the document was issued for, e.g. a sales order number. */
   source: string | null;
   /** What `source` is, e.g. "فاتورة" or "إيصال بيع"; defaults to a sales order. */

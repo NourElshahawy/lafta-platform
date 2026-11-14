@@ -8,7 +8,11 @@
 export const BASKET_ROWS = 12;
 
 export interface BasketLine { item: string; qty: string; disc: string }
-export interface Basket { session: string; lines: BasketLine[]; customer: string; method: "cash" | "card" }
+export interface Basket {
+  session: string; lines: BasketLine[]; customer: string; method: "cash" | "card" | "credit";
+  /** A sale on credit: what is paid now, how, and the due date, as typed. */
+  paidNow: string; paidMethod: "cash" | "card"; dueDate: string;
+}
 
 const cut = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
 const ID = 64; // a uuid is 36 characters
@@ -30,7 +34,15 @@ export function basketQuery(f: FormData, extra: Record<string, string> = {}): st
   }
   const customer = cut(f.get("customerId"), ID);
   if (customer) q.set("customer", customer);
-  if (cut(f.get("method"), 8) === "card") q.set("method", "card");
+  const method = cut(f.get("method"), 8);
+  if (method === "card" || method === "credit") q.set("method", method);
+  if (method === "credit") {
+    const paid = cut(f.get("paidNow"), NUM);
+    if (paid) q.set("paid", paid);
+    if (cut(f.get("paidMethod"), 8) === "card") q.set("paidMethod", "card");
+    const due = cut(f.get("dueDate"), 10);
+    if (due) q.set("due", due);
+  }
   for (const [k, v] of Object.entries(extra)) q.set(k, v);
   return q.toString();
 }
@@ -42,6 +54,7 @@ export function basketFrom(sp: Record<string, string | string[] | undefined>): B
     session: one("session", ID),
     lines: Array.from({ length: BASKET_ROWS }, (_, i) => ({ item: one(`item_${i}`, ID), qty: one(`qty_${i}`, NUM), disc: one(`disc_${i}`, NUM) })),
     customer: one("customer", ID),
-    method: one("method", 8) === "card" ? "card" : "cash",
+    method: one("method", 8) === "card" ? "card" : one("method", 8) === "credit" ? "credit" : "cash",
+    paidNow: one("paid", NUM), paidMethod: one("paidMethod", 8) === "card" ? "card" : "cash", dueDate: one("due", 10),
   };
 }

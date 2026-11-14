@@ -133,13 +133,16 @@ const CREATE_PERMISSION = { pos_sale: "pos.sell", sales_order: "sales.manage", s
 async function loadSource(tx: Tx, kind: ReturnKind, id: string): Promise<Source> {
   if (!z.uuid().safeParse(id).success) throw notFound("document");
   if (kind === "pos_sale") {
-    const r = await tx.query<{ number: string; created_at: Date; customer_id: string | null; branch_id: string; warehouse_id: string }>(
-      `SELECT p.number, p.created_at, p.customer_id, g.branch_id, g.warehouse_id
+    const r = await tx.query<{ number: string; created_at: Date; customer_id: string | null; branch_id: string; warehouse_id: string; method: string }>(
+      `SELECT p.number, p.created_at, p.customer_id, g.branch_id, g.warehouse_id, p.method
          FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id JOIN pos_registers g ON g.id = s.register_id WHERE p.id = $1`,
       [id],
     );
     const p = r.rows[0];
     if (!p) throw notFound("sale");
+    // A return of a cashier sale refunds money. A sale on credit may not have been paid: its return
+    // must reduce the debt first (ERP phase 2, slice E). Until that exists it is refused, not guessed.
+    if (p.method === "credit") throw new AppError(409, "credit_sale_return", "a return of a sale on credit is not available yet");
     const ls = await tx.query<{ id: string; item_id: string; name: string; unit: string; qty: number; unit_price: string; discount: string; tax_bp: number; tax: string; cost: string }>(
       `SELECT l.id, l.item_id, i.name, i.unit, l.qty, l.unit_price, l.discount, l.tax_bp, l.tax, l.cost
          FROM pos_sale_lines l JOIN items i ON i.id = l.item_id WHERE l.sale_id = $1 ORDER BY l.id`,

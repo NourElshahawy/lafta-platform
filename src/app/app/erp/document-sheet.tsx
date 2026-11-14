@@ -3,7 +3,7 @@
 import type { DocSnapshot } from "@/server/kernel/document";
 import { count, money } from "../lib";
 
-const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل" };
+const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل", credit: "آجل (على حساب العميل)" };
 const KIND: Record<DocSnapshot["kind"], string> = {
   pos_receipt: "إيصال بيع", invoice: "فاتورة", credit_note: "إشعار دائن (مرتجع من عميل)", debit_note: "إشعار مدين (مرتجع لمورد)",
 };
@@ -56,6 +56,13 @@ export function DocumentSheet({ doc, rebuilt, children }: { doc: DocSnapshot; re
         {doc.discount > 0 && <><dt>الخصم</dt><dd>- {money(doc.discount)}</dd></>}
         <dt>الضريبة</dt><dd>{money(doc.tax)}</dd>
         <dt><strong>الإجمالي</strong></dt><dd><strong>{money(doc.total)}</strong></dd>
+        {doc.credit && (
+          <>
+            <dt>المدفوع وقت البيع</dt><dd>{doc.credit.paidAtIssue > 0 ? `${money(doc.credit.paidAtIssue)} (${METHOD[doc.credit.paidMethod ?? "cash"]})` : "مفيش"}</dd>
+            <dt><strong>الباقي على العميل وقت البيع</strong></dt><dd><strong>{money(doc.credit.dueAtIssue)}</strong></dd>
+            <dt>ميعاد السداد</dt><dd>{doc.credit.dueDate ? <bdi dir="ltr">{doc.credit.dueDate}</bdi> : "من غير ميعاد محدد"}</dd>
+          </>
+        )}
       </dl>
       {children}
       <p className="doc-note small">مستند داخلي من نظام لفتة للشركة، وليس فاتورة ضريبية إلكترونية رسمية.</p>

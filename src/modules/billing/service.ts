@@ -180,6 +180,57 @@ export async function issueInvoiceForSalesOrder(
   return getInvoice(tx, invoiceId);
 }
 
+/**
+ * The invoice of a cashier sale made on credit: what the customer owes for it (ERP phase 2, slice A).
+ *
+ * It records the debt and nothing else. The sale's own journal entry already debited the
+ * receivable and credited revenue (pos.sell), so this posts NO entry: revenue is recognized once.
+ * The invoice points at that entry. Whoever may sell on credit may create it: the caller has
+ * checked sale.credit, and invoice.issue (issuing invoices for bookings and orders) is not asked.
+ * Payments are separate records (recordPayment), each with its own permission.
+ */
+export async function openInvoiceForPosSale(
+  tx: Tx,
+  ctx: Ctx,
+  sale: {
+    posSaleId: string; saleNumber: string; branchId: string; customerId: string; issueDate: string; dueDate: string | null;
+    journalEntryId: string | null; lines: DocLine[]; subtotal: number; discount: number; tax: number; total: number;
+  },
+): Promise<InvoiceView> {
+  if (sale.total <= 0) throw invalid("nothing is owed on a sale of zero");
+  if (sale.dueDate !== null && sale.dueDate < sale.issueDate) throw invalid("the due date cannot be before the sale");
+  const { currency } = await orgSettings(tx);
+  const year = Number(sale.issueDate.slice(0, 4));
+  const { seq, number } = await nextInvoiceNumber(tx, ctx.orgId, year);
+  const now = (await tx.query<{ t: Date }>("SELECT now() AS t")).rows[0]!.t;
+  const snapshot: DocSnapshot = {
+    version: 1, kind: "invoice", number, issuedAt: now.toISOString(), date: sale.issueDate,
+    ...(await docParties(tx, sale.branchId, sale.customerId)),
+    method: null, source: sale.saleNumber, sourceLabel: "إيصال بيع", lines: sale.lines,
+    subtotal: sale.subtotal, discount: sale.discount, tax: sale.tax, total: sale.total,
+  };
+  // The invoice's subtotal is what was sold after the discount (its table keeps total = subtotal + tax).
+  const net = sale.subtotal - sale.discount;
+  const inv = await tx.query<{ id: string }>(
+    `INSERT INTO invoices (org_id, branch_id, number, year, seq, customer_id, pos_sale_id, issue_date, due_date, currency, subtotal, tax, total, journal_entry_id, created_by, snapshot)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
+    [ctx.orgId, sale.branchId, number, year, seq, sale.customerId, sale.posSaleId, sale.issueDate, sale.dueDate, currency, net, sale.tax, sale.total, sale.journalEntryId, ctx.userId, JSON.stringify(snapshot)],
+  );
+  const invoiceId = inv.rows[0]!.id;
+  for (const l of sale.lines) {
+    await tx.query(
+      `INSERT INTO invoice_lines (org_id, invoice_id, description, quantity, unit_price, tax_bp, subtotal, tax)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [ctx.orgId, invoiceId, l.description, l.qty, l.unitPrice, l.taxBp, l.total - l.tax, l.tax],
+    );
+  }
+  await audit(tx, ctx, "invoice.issue", "invoice", invoiceId, { number, total: sale.total, posSaleId: sale.posSaleId, dueDate: sale.dueDate });
+  return getInvoice(tx, invoiceId);
+}
+
+/** What a customer still owes on the invoice of a cashier sale, for the receipt page and the sales list. */
+export interface SaleDebt { invoiceId: string; invoiceNumber: string; total: number; paid: number; due: number; dueDate: string | null }
+
 async function invoiceSnapshot(
   tx: Tx,
   d: { number: string; issueDate: string; branchId: string; customerId: string; source: string | null; lines: DocLine[] },
@@ -289,6 +340,8 @@ export async function recordPayment(
   tx: Tx,
   ctx: Ctx,
   input: z.input<typeof paymentSchema>,
+  /** The till shift the money was taken in (set by the cashier's own code, never read from a request). */
+  at: { posSessionId?: string } = {},
 ): Promise<{ paymentId: string; invoice: InvoiceView }> {
   const d = paymentSchema.parse(input);
 
@@ -318,9 +371,9 @@ export async function recordPayment(
 
   const { timezone } = await orgSettings(tx);
   const p = await tx.query<{ id: string }>(
-    `INSERT INTO payments (org_id, branch_id, invoice_id, amount, method, idempotency_key, created_by, request_hash)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [ctx.orgId, inv.branch_id, d.invoiceId, d.amount, d.method, d.idempotencyKey ?? null, ctx.userId, d.idempotencyKey ? hash : null],
+    `INSERT INTO payments (org_id, branch_id, invoice_id, amount, method, idempotency_key, created_by, request_hash, pos_session_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [ctx.orgId, inv.branch_id, d.invoiceId, d.amount, d.method, d.idempotencyKey ?? null, ctx.userId, d.idempotencyKey ? hash : null, at.posSessionId ?? null],
   );
   const paymentId = p.rows[0]!.id;
 
