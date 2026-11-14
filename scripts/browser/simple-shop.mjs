@@ -18,6 +18,7 @@ if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(P)) throw new Error('loca
 const OUT = process.env.SHOP_OUT || './simple-shop-out';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
+const notRun = [];
 const T0 = Date.now();
 let p = null;
 const check = async (name, pass, detail = '') => {
@@ -63,8 +64,26 @@ try {
   const ticked = await p.eval(`[...document.querySelectorAll('input[name=product]:checked')].map((i) => i.value)`);
   await check('a shop gets the ERP ticked as a suggestion, and Booking left out', ticked.join() === 'erp', ticked.join());
   await p.eval(`document.querySelector('form button[type=submit]').click()`);
-  await p.waitFor(`location.pathname === '/app'`, 40000); await sleep(1500); await p.eval(HELP);
-  await check('after sign-up the owner lands on the company dashboard, with no second «choose your systems» screen', await p.eval(`location.pathname === '/app'`));
+  const signedUp = await p.waitFor(`location.pathname === '/app'`, 20000).then(() => true, () => false);
+  if (signedUp) {
+    await sleep(1500); await p.eval(HELP);
+    await check('after sign-up the owner lands on the company dashboard, with no second «choose your systems» screen', await p.eval(`location.pathname === '/app'`));
+  } else {
+    // The sign-up limit of this hour is used up (5 per address; it is left alone). The rest of the journey
+    // does not depend on HOW the company was made, so it goes on with a company prepared in the checks'
+    // own database, and says plainly that the sign-up step itself was not checked in this run.
+    const said = await p.eval(`document.body.innerText`);
+    if (!process.env.CHECKS_DATABASE_URL || !/كتير|حاول|بعد شوية|محاولات/.test(said)) throw new Error('sign-up did not finish, and it was not the hourly limit: ' + said.slice(0, 200).replace(/\s+/g, ' '));
+    notRun.push('sign-up itself (creating the company from the form and landing on the dashboard): the hourly sign-up limit was reached; `tests/rate-limits.test.ts` and `tests/simple-shop.test.ts` cover the route');
+    console.log('NOT RUN  sign-up from the form: the hourly limit answered. Going on with a prepared company.');
+    const out = execFileSync(process.execPath, [tsxCli, 'scripts/browser/check-company.ts', shop], { env: { ...process.env, DATABASE_URL: process.env.CHECKS_DATABASE_URL }, encoding: 'utf8' });
+    const acc = JSON.parse(out.trim().split('\n').at(-1));
+    await go('/login');
+    await p.eval(`(() => { const f = document.querySelector('form'); window.__set(f.elements.email, ${JSON.stringify(acc.email)}); window.__set(f.elements.password, ${JSON.stringify(acc.password)}); })()`);
+    await sleep(300);
+    await p.eval(`document.querySelector('form button[type=submit]').click()`);
+    await p.waitFor(`location.pathname === '/app'`, 40000); await sleep(1500); await p.eval(HELP);
+  }
   const menu = await p.eval(`[...document.querySelectorAll('.rail a')].map((a) => a.innerText.replace(/\\s+/g, ' ').trim())`);
   await check('the daily menu is the ERP only: no Booking, no systems catalog', menu.some((m) => m.includes('البيع والكاشير')) && !menu.some((m) => /الحجوزات|استكشف الأنظمة/.test(m)), menu.join(' | '));
   const dash = await body();
@@ -237,49 +256,82 @@ try {
   await check('leaving the field: it still holds 12.50 and is valid', left.value === '12.50' && left.valid, JSON.stringify(left));
 
   // Latin digits key by key, then deleting, then editing in the middle
+  const F = (name) => `${ITEM}.elements.${name}`;
+  const state = (name) => p.eval(`(() => { const e = ${F(name)}; return { value: e.value, valid: e.validity.valid, msg: e.validationMessage, marked: e.getAttribute('aria-invalid') === 'true', formOk: e.form.checkValidity() }; })()`);
+  const retype = async (name, text) => { await focus(name); await p.eval(`${F(name)}.select()`); await typeKeys(text); return state(name); };
   const latin = [];
-  await focus('salePrice'); await p.eval(`(() => { const e = ${ITEM}.elements.salePrice; e.setSelectionRange(e.value.length, e.value.length); })()`);
+  await focus('salePrice'); await p.eval(`(() => { const e = ${F('salePrice')}; e.setSelectionRange(e.value.length, e.value.length); })()`);
   await typeKeys('12.50', latin, 'salePrice');
   await press('Backspace', 8); await press('Backspace', 8);
-  const afterDelete = await val('salePrice');              // 12.
-  await typeKeys('٧٥');
+  const afterDelete = await state('salePrice');            // 12. : unfinished, no complaint
+  await typeKeys('٥');
+  const completed = await state('salePrice');              // 12.5
+  await typeKeys('٠'); await press('Backspace', 8); await press('Backspace', 8); await typeKeys('٧٥');
   const afterRetype = await val('salePrice');              // 12.75
-  await p.eval(`${ITEM}.elements.salePrice.setSelectionRange(1, 1)`);
+  await p.eval(`${F('salePrice')}.setSelectionRange(1, 1)`);
   await typeKeys('٣');
-  const afterMiddle = await val('salePrice');              // 132.75
-  await p.eval(`${ITEM}.elements.salePrice.setSelectionRange(2, 2)`);
+  const afterMiddle = await p.eval(`(() => { const e = ${F('salePrice')}; return e.value + ' @' + e.selectionStart; })()`);   // 132.75, cursor after the 3
   await press('Backspace', 8);
   const afterMiddleDelete = await val('salePrice');        // 12.75
-  await p.eval(`(() => { const e = ${ITEM}.elements.salePrice; e.setSelectionRange(e.value.length, e.value.length); })()`);
-  await typeKeys('x'); await typeKeys('٫');
-  const junk = await val('salePrice');                     // a letter and a second decimal mark are not taken
-  await check('Latin digits key by key, deleting, retyping, and editing in the middle of the number all keep what is on screen', latin.join('|') === '1|12|12.|12.5|12.50' && afterDelete === '12.' && afterRetype === '12.75' && afterMiddle === '132.75' && afterMiddleDelete === '12.75' && junk === '12.75', JSON.stringify({ latin, afterDelete, afterRetype, afterMiddle, afterMiddleDelete, junk }));
+  await check('Latin digits key by key; «12.» is unfinished and not an error, then 5 makes 12.5; deleting, retyping and editing in the middle keep the text and the cursor',
+    latin.join('|') === '1|12|12.|12.5|12.50' && afterDelete.value === '12.' && afterDelete.valid && !afterDelete.marked && completed.value === '12.5' && completed.valid && afterRetype === '12.75' && afterMiddle === '132.75 @2' && afterMiddleDelete === '12.75',
+    JSON.stringify({ latin, afterDelete, completed, afterRetype, afterMiddle, afterMiddleDelete }));
 
-  // pasting: a whole number in Arabic or Latin digits is taken; anything else is refused, never cut down
-  await p.eval(`${ITEM}.elements.salePrice.select()`);
+  // wrong text is kept as typed, named in Arabic at once, and stops the form. Nothing is dropped to leave a number.
+  const arabic = (m) => /[؀-ۿ]/.test(m);
+  const minus = await retype('refCost', '-2');
+  await check('«-2» in the purchase price stays «-2» (not 2), with an Arabic «no negative» message, and the form cannot be sent', minus.value === '-2' && !minus.valid && minus.marked && /بالسالب/.test(minus.msg) && minus.formOk === false, JSON.stringify(minus));
+  const twoPoints = await retype('refCost', '12.3.4');
+  await check('«12.3.4» stays «12.3.4» (not 12.34), with an Arabic «not a number» message, and the form cannot be sent', twoPoints.value === '12.3.4' && !twoPoints.valid && twoPoints.marked && /مش رقم صحيح/.test(twoPoints.msg) && twoPoints.formOk === false, JSON.stringify(twoPoints));
+  const letters = await retype('refCost', '12abc');
+  await check('«12abc» stays «12abc» (not 12), with an Arabic «not a number» message, and the form cannot be sent', letters.value === '12abc' && !letters.valid && letters.marked && arabic(letters.msg) && /مش رقم صحيح/.test(letters.msg) && letters.formOk === false, JSON.stringify(letters));
+  await blur();
+  const leftWrong = await state('refCost');
+  // trying to save the item anyway: the name is filled, so only the wrong number stops it
+  const itemsBefore = await p.eval(`document.querySelectorAll('table tbody tr').length`);
+  await p.eval(`${ITEM}.querySelector('button[type=submit]').click()`); await sleep(1500);
+  const tried = await p.eval(`({ same: location.pathname === '/app/erp/items' && !/[?&](ok|error)=/.test(location.search), rows: document.querySelectorAll('table tbody tr').length })`);
+  await p.eval(`${ITEM}.requestSubmit()`).catch(() => {}); await sleep(1500);
+  const tried2 = await p.eval(`({ same: location.pathname === '/app/erp/items' && !/[?&](ok|error)=/.test(location.search), rows: document.querySelectorAll('table tbody tr').length })`);
+  await check('leaving the field keeps «12abc» wrong, and neither the button nor a sent form saves an item from it', leftWrong.value === '12abc' && !leftWrong.valid && tried.same && tried.rows === itemsBefore && tried2.same && tried2.rows === itemsBefore, JSON.stringify({ leftWrong, tried, tried2 }));
+  for (let k = 0; k < 3; k++) { await focus('refCost'); await p.eval(`(() => { const e = ${F('refCost')}; e.setSelectionRange(e.value.length, e.value.length); })()`); await press('Backspace', 8); }
+  const repaired = await state('refCost');                 // 12 after the person deletes «abc» themselves
+  const again = await retype('refCost', '١٢٫٥٠');
+  await check('once the person deletes the letters the field is fine again (12), and ١٢٫٥٠ typed again is 12.50', repaired.value === '12' && repaired.valid && !repaired.marked && again.value === '12.50' && again.valid, JSON.stringify({ repaired, again }));
+
+  // pasting follows the same rules as typing
+  await focus('salePrice'); await p.eval(`${F('salePrice')}.select()`);
   const pastedAr = await paste('salePrice', '٢٣');
-  await p.eval(`${ITEM}.elements.salePrice.select()`);
-  const pastedBad = await paste('salePrice', '45abc');
-  const badMsg = await p.eval(`${ITEM}.elements.salePrice.validationMessage`);
-  await p.eval(`${ITEM}.elements.salePrice.select()`);
+  await p.eval(`${F('salePrice')}.select()`);
+  await paste('salePrice', '45abc');
+  const pastedBad = await state('salePrice');
+  await p.eval(`${F('salePrice')}.select()`);
+  await paste('salePrice', '-5');
+  const pastedMinus = await state('salePrice');
+  await p.eval(`${F('salePrice')}.select()`);
   const pastedGrouped = await paste('salePrice', '١٬٢٥٠٫٥');
-  // the field's own rules still stop the form: an amount has two decimals at most, and the message is Arabic
-  await p.eval(`${ITEM}.elements.salePrice.select()`);
+  await check('pasting ٢٣ gives 23 and ١٬٢٥٠٫٥ gives 1250.5; pasting «45abc» leaves «45abc» refused (not 45) and «-5» leaves «-5» refused (not 5), each with an Arabic message and the form stopped',
+    pastedAr === '23' && pastedGrouped === '1250.5' && pastedBad.value === '45abc' && !pastedBad.valid && /مش رقم صحيح/.test(pastedBad.msg) && pastedBad.formOk === false && pastedMinus.value === '-5' && !pastedMinus.valid && /بالسالب/.test(pastedMinus.msg),
+    JSON.stringify({ pastedAr, pastedGrouped, pastedBad, pastedMinus }));
+  // the field's own rules still stop the form: an amount has two decimals at most; it is not rounded
+  await p.eval(`${F('salePrice')}.select()`);
   await paste('salePrice', '1.234');
-  const tooFine = await p.eval(`(() => { const e = ${ITEM}.elements.salePrice; return { value: e.value, valid: e.validity.valid, msg: e.validationMessage, formOk: ${ITEM}.checkValidity() }; })()`);
-  await check('an amount with a third decimal (1.234) is shown as typed and refused by the form with an Arabic message; it is not rounded', tooFine.value === '1.234' && !tooFine.valid && /كسور/.test(tooFine.msg) && tooFine.formOk === false, JSON.stringify(tooFine));
-  await p.eval(`${ITEM}.elements.salePrice.select()`);
-  const pastedLatin = await paste('salePrice', '23');
-  await check('pasting ٢٣ gives 23; pasting «45abc» is refused with a message and the field keeps 23 (not 45); ١٬٢٥٠٫٥ gives 1250.5; 23 gives 23', pastedAr === '23' && pastedBad === '23' && /مش رقم/.test(badMsg) && pastedGrouped === '1250.5' && pastedLatin === '23', JSON.stringify({ pastedAr, pastedBad, badMsg, pastedGrouped, pastedLatin }));
+  const tooFine = await state('salePrice');
+  await check('an amount with a third decimal (1.234) is shown as typed and refused with an Arabic message; it is not rounded', tooFine.value === '1.234' && !tooFine.valid && /كسور/.test(tooFine.msg) && tooFine.formOk === false, JSON.stringify(tooFine));
+  await p.eval(`${F('salePrice')}.select()`);
+  await paste('salePrice', '23');
   await blur();
 
-  // an unfinished number left behind is the number typed so far, and an emptied field is empty (not 0)
-  await focus('openingQty'); await typeKeys('٥٫'); await blur();
+  // an unfinished number left behind is the number typed so far, and an emptied field is empty (not 0);
+  // a quantity field that takes decimals takes 2.5
+  await focus('openingQty'); await typeKeys('٢٫٥');
+  const fraction = await state('openingQty');
+  await p.eval(`${F('openingQty')}.select()`); await typeKeys('٥٫'); await blur();
   const unfinished = await val('openingQty');
   await p.eval(`(() => { const d = ${ITEM}.querySelector('details.more-fields'); if (d) d.open = true; })()`); await sleep(150);
-  await focus('reorderLevel'); await p.eval(`${ITEM}.elements.reorderLevel.select()`); await typeKeys('٧'); await press('Backspace', 8); await blur();
-  const emptied = await p.eval(`(() => { const e = ${ITEM}.elements.reorderLevel; return { value: e.value, type: e.type }; })()`);
-  await check('«٥٫» left unfinished is 5; a number typed then deleted leaves the field empty, not 0', unfinished === '5' && emptied.value === '', JSON.stringify({ unfinished, emptied }));
+  await focus('reorderLevel'); await p.eval(`${F('reorderLevel')}.select()`); await typeKeys('٧'); await press('Backspace', 8); await blur();
+  const emptied = await state('reorderLevel');
+  await check('a quantity that takes decimals accepts 2.5; «٥٫» left unfinished is 5; a number typed then deleted leaves the field empty and valid, not 0', fraction.value === '2.5' && fraction.valid && unfinished === '5' && emptied.value === '' && emptied.valid, JSON.stringify({ fraction, unfinished, emptied }));
 
   const typedAr = await p.eval(`(() => { const f = ${ITEM}; return { cost: f.elements.refCost.value, price: f.elements.salePrice.value, qty: f.elements.openingQty.value }; })()`);
   await check('the form now holds what was typed: bought at 12.50, sold at 23, 5 on hand', Number(typedAr.cost) === 12.5 && typedAr.price === '23' && typedAr.qty === '5', JSON.stringify(typedAr));
@@ -291,15 +343,45 @@ try {
   // ---- one cash sale of one unit
   await go('/app/erp/pos');
   await submit(`window.__t('.vat-answers button', 'لا، مش مسجّل').click()`);
-  await p.eval(`document.querySelector('input[name=openingCash]').focus()`); await sleep(250);
+  const CASH = `document.querySelector('input[name=openingCash]')`;
+  const stateOf = (expr) => p.eval(`(() => { const e = ${expr}; return { value: e.value, valid: e.validity.valid, msg: e.validationMessage, marked: e.getAttribute('aria-invalid') === 'true' }; })()`);
+  await p.eval(`${CASH}.focus()`); await sleep(250);
+  await typeKeys('-٥');
+  const cashMinus = await stateOf(CASH);
+  await p.eval(`window.__href = location.href; window.__t('button', 'ابدأ البيع').click()`); await sleep(1500);
+  const notOpened = await p.eval(`({ stillAsking: !!document.querySelector('input[name=openingCash]'), sale: !![...document.querySelectorAll('form')].find((f) => f.elements.item_0), flash: location.href !== window.__href })`);
+  await check('the shift: «-5» in the drawer stays «-5» (not 5), is refused in Arabic, and «ابدأ البيع» does not open a shift', cashMinus.value === '-5' && !cashMinus.valid && /بالسالب/.test(cashMinus.msg) && notOpened.stillAsking && !notOpened.sale && !notOpened.flash, JSON.stringify({ cashMinus, notOpened }));
+  await p.eval(`${CASH}.select()`);
   await typeKeys('٠');
-  const drawer = await p.eval(`document.querySelector('input[name=openingCash]').value`);
+  const drawer = await p.eval(`${CASH}.value`);
   await submit(`window.__t('button', 'ابدأ البيع').click()`);
   const SALE2 = `[...document.querySelectorAll('form')].find((f) => f.elements.item_0)`;
   await p.eval(`(() => { const f = ${SALE2}; const o = [...f.elements.item_0.options].find((o) => o.text.includes('صنف الاختبار')); const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('change', { bubbles: true })); }; set(f.elements.item_0, o.value); })()`); await sleep(250);
+  // the cashier's discount: «-2» must never become a discount of 2
+  const DISC = `(${SALE2}).elements.disc_0`;
+  const QTY = `(${SALE2}).elements.qty_0`;
+  await p.eval(`${DISC}.focus()`); await sleep(250);
+  await typeKeys('-2');
+  const discMinus = await stateOf(DISC);
+  await p.eval(`window.__href = location.href; window.__t('button', 'تأكيد البيع').click()`); await sleep(1500);
+  const notSold = await p.eval(`({ onCashier: location.pathname === '/app/erp/pos', flash: location.href !== window.__href, form: !![...document.querySelectorAll('form')].find((f) => f.elements.item_0) })`);
+  await check('the cashier: «-2» in the discount stays «-2» (not 2), is refused in Arabic, and «تأكيد البيع» records no sale', discMinus.value === '-2' && !discMinus.valid && discMinus.marked && /بالسالب/.test(discMinus.msg) && notSold.onCashier && !notSold.flash && notSold.form, JSON.stringify({ discMinus, notSold }));
+  await p.eval(`${DISC}.select()`); await typeKeys('1abc');
+  const discLetters = await stateOf(DISC);
+  await p.eval(`${QTY}.focus()`); await sleep(200); await p.eval(`${QTY}.select()`); await typeKeys('1.2.3');
+  const qtyBad = await stateOf(QTY);
+  await p.eval(`window.__href = location.href; window.__t('button', 'تأكيد البيع').click()`); await sleep(1500);
+  const notSold2 = await p.eval(`location.href === window.__href`);
+  await check('…and «1abc» in the discount or «1.2.3» in the quantity are kept, refused, and record no sale', discLetters.value === '1abc' && !discLetters.valid && qtyBad.value === '1.2.3' && !qtyBad.valid && notSold2, JSON.stringify({ discLetters, qtyBad, notSold2 }));
+  // the person corrects both by hand; the sale then goes through with no discount
+  await p.eval(`${DISC}.focus()`); await sleep(200); await p.eval(`${DISC}.select()`); await press('Backspace', 8);
+  await p.eval(`${QTY}.focus()`); await sleep(200); await p.eval(`${QTY}.select()`); await typeKeys('١');
+  const fixed = await p.eval(`({ disc: ${DISC}.value, discOk: ${DISC}.validity.valid, qty: ${QTY}.value, qtyOk: ${QTY}.validity.valid })`);
+  await check('after correcting them (discount emptied, quantity ١) the form is fine', fixed.disc === '' && fixed.discOk && fixed.qty === '1' && fixed.qtyOk, JSON.stringify(fixed));
   await submit(`window.__t('button', 'تأكيد البيع').click()`);
   const doc2 = n(await body());
   await check('the drawer takes an Arabic ٠ as 0, and the receipt of the sale is 23 with no VAT', drawer === '0' && !(await flash()).error && /23/.test(doc2) && doc2.includes(shop2) && !/14\s*%/.test(doc2), JSON.stringify({ drawer, flash: await flash() }));
+  await check('the receipt carries no discount (the refused «-2» left nothing behind)', !/خصم\s*[:：]?\s*-?2\b/.test(doc2) && /23 جنيه/.test(doc2), '');
 
   // ---- the books: treasury 23, stock left 50, profit of the sale 10.50, nothing from the opening stock
   await go('/app/erp/treasury');
@@ -325,10 +407,33 @@ try {
   await check('the stock page has «رصيد أول المدة» (said to be neither profit nor expense) apart from «الجرد»', forms.opening && forms.count && /مش مكسب ومش مصروف/.test(forms.text));
   await submit(`(() => { const f = window.__t('button', 'سجّل رصيد أول المدة').form; const o = [...f.elements.itemId.options].find((o) => o.text.includes('صنف الاختبار')); window.__set(f.elements.itemId, o.value); window.__set(f.elements.qty, '3'); window.__set(f.elements.unitCost, '12.5'); f.requestSubmit(); })()`);
   await check('a second opening balance for an item that already has stock is refused with a clear message', /رصيد أول المدة بيتسجّل مرة واحدة/.test((await flash()).error || ''), JSON.stringify(await flash()));
+  // ---- a sample of other number fields: the same manners everywhere
+  const levelForm = `[...document.querySelectorAll('form')].find((f) => f.elements.level)`;
+  await p.eval(`(${levelForm}).elements.level.focus()`); await sleep(250);
+  await typeKeys('-٣');
+  const levelMinus = await stateOf(`(${levelForm}).elements.level`);
+  const countForm = `window.__t('button', 'سجّل الجرد').form`;
+  await p.eval(`(${countForm}).elements.unitCost.focus()`); await sleep(250);
+  await typeKeys('٧٫٥٠');
+  const unit = await stateOf(`(${countForm}).elements.unitCost`);
+  await check('stock page: an alert level of «-3» is refused as typed; a unit cost of ٧٫٥٠ is 7.50', levelMinus.value === '-3' && !levelMinus.valid && /بالسالب/.test(levelMinus.msg) && unit.value === '7.50' && unit.valid, JSON.stringify({ levelMinus, unit }));
+  await go('/app/erp/assets');
+  const life = `document.querySelector('input[name=lifeMonths]')`;
+  if (await p.eval(`!!${life}`)) {
+    await p.eval(`${life}.focus()`); await sleep(250); await p.eval(`${life}.select()`);
+    await typeKeys('2.5');
+    const frac = await stateOf(life);
+    await p.eval(`${life}.select()`); await typeKeys('٢٤');
+    const whole = await stateOf(life);
+    await p.eval(`${life}.select()`); await typeKeys('0');
+    const under = await stateOf(life);
+    await check('a whole-number field (an asset\'s life in months) refuses 2.5 as a fraction, takes ٢٤, and refuses 0 as below its minimum; fields with decimals took 2.5 and 12.50 above', frac.value === '2.5' && !frac.valid && /من غير كسور/.test(frac.msg) && whole.value === '24' && whole.valid && under.value === '0' && !under.valid && /أقل قيمة/.test(under.msg), JSON.stringify({ frac, whole, under }));
+  } else await check('the assets page has its whole-number field', false, 'no lifeMonths field');
 } catch (e) {
   await check('the journey ran to the end', false, 'threw: ' + e.message.split('\n')[0]);
 }
 await b.close();
 const failed = results.filter((r) => !r).length;
 console.log(`\n${results.length - failed} passed, ${failed} failed`);
+for (const x of notRun) console.log('NOT RUN: ' + x);
 process.exit(failed ? 1 : 0);

@@ -12,7 +12,7 @@ export interface SaleItem { id: string; name: string; price: number; /** What th
 export interface SaleLine { item: string; qty: string; disc: string }
 
 const pounds = (piasters: number) => `${new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 2 }).format(piasters / 100)} جنيه`;
-const num = (v: string) => { const n = Number(toLatin(String(v)).replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : 0; };
+const num = (v: string) => { const n = Number(toLatin(String(v))); return Number.isFinite(n) && n > 0 ? n : 0; };
 let seq = 0;
 const row = (l: SaleLine) => ({ ...l, key: ++seq });
 

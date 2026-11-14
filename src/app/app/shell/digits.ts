@@ -1,80 +1,69 @@
 // Numbers as people type them. Shared by the browser helpers; the server has its own reader in
 // lib.ts (latinNumber).
 //
-// Arabic (٠-٩) and Persian (۰-۹) digits, the Arabic decimal mark (٫) and the Arabic thousands
-// mark (٬) become Latin ones.
+// One rule above the others: what was typed is never cut down to something else. Arabic and
+// Persian digits and the Arabic decimal mark are SHOWN as their Latin twins (the same number,
+// written in other signs); every other character stays where it was typed, and a text that is
+// not a number is said to be wrong, never repaired.
 export const HAS_ARABIC_NUMBER = /[٠-٩۰-۹٫٬]/;
 
+/** Arabic (٠-٩) and Persian (۰-۹) digits and the Arabic decimal mark (٫) as Latin ones. Nothing is removed. */
 export function toLatin(s: string): string {
   return s
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/٬/g, "")
     .replace(/٫/g, ".");
 }
 
 /**
- * The text of a number field WHILE it is being typed: digits, at most one decimal point, and a
- * leading minus when the field allows one. Unfinished states are kept as they are («12.» on the
- * way to «12.50», «.» on the way to «.5»): nothing is turned into a number here, so nothing can
- * be lost between two key presses. Characters that cannot be part of a number are not taken.
- * A comma typed as the decimal mark counts as one.
+ * The text of a number field as it is shown while typing: the same characters, one for one,
+ * with Arabic and Persian digits and the Arabic decimal mark written in Latin. The length does
+ * not change, so the cursor stays where it is. Letters, a minus, a second decimal mark, a
+ * comma: all kept, for numberProblem to name.
+ */
+export const showNumberText = toLatin;
+
+export type NumberProblem = "bad" | "minus" | "under" | "over" | "step" | null;
+export interface NumberRule { min?: string | null; max?: string | null; step?: string | null }
+
+const has = (x?: string | null): x is string => x !== undefined && x !== null && x !== "" && Number.isFinite(Number(x));
+/** A field takes a negative number only when its own minimum is below zero (or it has none). */
+export const allowsNegative = (rule: NumberRule) => !has(rule.min) || Number(rule.min) < 0;
+
+/** A whole number as written: «12», «12.50», «.5», with a minus in front where one is written. */
+const WHOLE = /^-?(\d+(\.\d+)?|\.\d+)$/;
+/** Still being typed, and could become a number: «12.», «.», «-», «-12.». */
+const UNFINISHED = /^-?(\d+\.|\.)?$/;
+
+/**
+ * What is wrong with the text of a number field, by the rules a browser's number field has
+ * from its min, max and step (no step given means whole numbers, "any" means any decimals,
+ * steps are counted from min or from 0). Nothing looser, nothing rounded.
  *
- * `caret` is where the cursor is in `raw`; the result says where it belongs in the cleaned text.
+ *   empty            not judged here (that is `required`)
+ *   «12.»            unfinished: fine while typing, and 12 when typing ends
+ *   «.» or «-» alone unfinished while typing; not a number when typing ends
+ *   «-2», min 0      "minus": said as such, never turned into 2
+ *   «12abc», «12.3.4», «1,250»   "bad": said as such, never cut down to 12, 12.34 or 1.25
+ *
+ * `final` is true when typing has ended (the cursor left the field, or the form is being sent).
  */
-export function editNumberText(raw: string, caret: number, opts: { negative?: boolean } = {}): { value: string; caret: number } {
-  const clean = (s: string, seenPoint: boolean, atStart: boolean) => {
-    let out = "";
-    let point = seenPoint;
-    for (const ch of toLatin(s)) {
-      if (ch >= "0" && ch <= "9") out += ch;
-      else if ((ch === "." || ch === ",") && !point) { out += "."; point = true; }
-      else if (ch === "-" && opts.negative && atStart && out === "") out += "-";
-    }
-    return { out, point };
-  };
-  const head = clean(raw.slice(0, caret), false, true);
-  const tail = clean(raw.slice(caret), head.point, head.out === "");
-  return { value: head.out + tail.out, caret: head.out.length };
+export function numberProblem(text: string, rule: NumberRule, final = true): NumberProblem {
+  const t = toLatin(text).trim();
+  if (t === "") return null;
+  if (t.startsWith("-") && !allowsNegative(rule) && (WHOLE.test(t) || UNFINISHED.test(t))) return "minus";
+  if (!WHOLE.test(t)) {
+    if (!UNFINISHED.test(t)) return "bad";
+    const digits = /\d/.test(t);
+    if (!digits) return final ? "bad" : null; // «.» or «-»: nothing yet
+    return judge(t.replace(/\.$/, ""), rule);  // «12.» is 12
+  }
+  return judge(t, rule);
 }
 
-/**
- * Whether a pasted text is one whole number (Arabic or Latin digits, one decimal mark, grouping
- * marks allowed). A paste that is not is refused as a whole: never cut down to the part of it
- * that happens to be digits.
- */
-export function pastedNumber(text: string, opts: { negative?: boolean } = {}): string | null {
-  let s = toLatin(text.trim()).replace(/\s/g, "");
-  // «1,250.50»: the commas group thousands. «12,5» alone: the comma is the decimal mark.
-  s = s.includes(".") ? s.replace(/,/g, "") : s.replace(",", ".");
-  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
-  if (s.startsWith("-") && !opts.negative) return null;
-  return s;
-}
-
-/** The text when typing ends: an unfinished «12.» is 12, a lone «.» or «-» is nothing. */
-export function finishNumberText(s: string): string {
-  let v = s.replace(/\.$/, "");
-  if (v === "-" || v === "") return "";
-  if (v.startsWith(".")) v = "0" + v;
-  if (v.startsWith("-.")) v = "-0" + v.slice(1);
-  return v;
-}
-
-export type NumberProblem = "bad" | "under" | "over" | "step" | null;
-
-/**
- * The checks a browser's number field makes from its min, max and step, for a number kept as
- * text. Same rules, nothing looser: no step given means whole numbers, "any" means any decimals,
- * and steps are counted from min (or from 0). An empty field is not judged here (that is `required`).
- */
-export function numberProblem(text: string, rule: { min?: string | null; max?: string | null; step?: string | null }): NumberProblem {
-  const v = finishNumberText(text);
-  if (v === "") return text.trim() === "" ? null : "bad";
-  if (!/^-?\d+(\.\d+)?$/.test(v)) return "bad";
+function judge(v: string, rule: NumberRule): NumberProblem {
   const n = Number(v);
   if (!Number.isFinite(n)) return "bad";
-  const has = (x?: string | null): x is string => x !== undefined && x !== null && x !== "" && Number.isFinite(Number(x));
   if (has(rule.min) && n < Number(rule.min)) return "under";
   if (has(rule.max) && n > Number(rule.max)) return "over";
   if (rule.step === "any") return null;
@@ -85,4 +74,29 @@ export function numberProblem(text: string, rule: { min?: string | null; max?: s
   const scale = 10 ** Math.max(decimals(v), decimals(step), decimals(base));
   const whole = (x: string) => Math.round(Number(x) * scale);
   return (whole(v) - whole(base)) % whole(step) === 0 ? null : "step";
+}
+
+/**
+ * A pasted text that is one whole number written with grouping marks («1,250.50», «١٬٢٥٠٫٥»)
+ * or spaces around it, as the plain number. Anything else returns null and is pasted as it is,
+ * to be judged like typed text: a paste and a key press follow the same rules.
+ */
+export function pastedNumber(text: string): string | null {
+  const s = toLatin(text.trim()).replace(/٬/g, ",");
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return s.replace(/,/g, "");
+  return WHOLE.test(s) ? s : null;
+}
+
+/**
+ * The text when typing ends, for a text that is a number: an unfinished «12.» is 12 and «.5»
+ * is 0.5 (the same amount, written whole). A text that is not a number is returned untouched.
+ */
+export function finishNumberText(s: string): string {
+  const t = toLatin(s).trim();
+  if (t === "") return "";
+  if (!WHOLE.test(t) && !(UNFINISHED.test(t) && /\d/.test(t))) return s;
+  let v = t.replace(/\.$/, "");
+  if (v.startsWith(".")) v = "0" + v;
+  if (v.startsWith("-.")) v = "-0" + v.slice(1);
+  return v;
 }

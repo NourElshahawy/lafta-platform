@@ -714,3 +714,6 @@ main.page > * + .card, main.page > * + section, .ws-main > section > * + .card, 
 .doc-customer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 details.quotes { margin-top: 26px; }
 details.quotes > summary { font-size: 15px; }
+
+/* A number field whose text is not a number the field accepts (form-manners.tsx). */
+input[aria-invalid="true"] { border-color: var(--danger); background: var(--danger-soft); outline-color: var(--danger); }

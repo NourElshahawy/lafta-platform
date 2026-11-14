@@ -67,15 +67,16 @@ export function clock(iso: string, timeZone: string): string {
 }
 
 /**
- * A number as people type it: Arabic (٠-٩) and Persian (۰-۹) digits, the Arabic decimal mark (٫)
- * and a comma all mean what they mean in Latin digits. «٢٣٫٥» is 23.5, never an empty value.
+ * A number as people type it: Arabic (٠-٩) and Persian (۰-۹) digits and the Arabic decimal mark (٫)
+ * mean what they mean in Latin digits. «٢٣٫٥» is 23.5, never an empty value. A comma is left as it
+ * is, so «1,250» is refused as not a number instead of being read as 1.25.
  */
 export function latinNumber(v: FormDataEntryValue | string | null | undefined): string {
   return String(v ?? "").trim()
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[٬\s]/g, "")
-    .replace(/[٫,]/g, ".");
+    .replace(/٫/g, ".");
 }
 
 /** A whole or decimal number from a form; NaN when it is not a number (callers refuse NaN). An empty field is `empty`. */

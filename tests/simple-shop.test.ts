@@ -14,7 +14,7 @@ import { addOpeningStock, countStock, createItem, listItems, listWarehouses, set
 import { trialBalance } from "@/modules/ledger/service";
 import { balanceSheet, incomeStatement } from "@/modules/reports/service";
 import { formNumber, formQty, latinNumber, poundsToPiasters } from "@/app/app/lib";
-import { editNumberText, finishNumberText, numberProblem, pastedNumber } from "@/app/app/shell/digits";
+import { finishNumberText, numberProblem, pastedNumber, showNumberText } from "@/app/app/shell/digits";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { listRegisters, openSession, sell } from "@/modules/pos/service";
@@ -261,7 +261,11 @@ describe("numbers typed with Arabic digits", () => {
     expect(latinNumber("١٬٢٥٠")).toBe("1250");
     expect(poundsToPiasters("٢٣")).toBe(2300);
     expect(poundsToPiasters("١٢٫٥٠")).toBe(1250);
-    expect(poundsToPiasters("12,5")).toBe(1250);
+    expect(() => poundsToPiasters("12,5")).toThrow();   // a comma is not read as a decimal mark
+    expect(() => poundsToPiasters("1,250")).toThrow();  // …so 1,250 is never 1.25
+    expect(() => poundsToPiasters("-2")).toThrow();
+    expect(() => poundsToPiasters("12.3.4")).toThrow();
+    expect(() => poundsToPiasters("12abc")).toThrow();
     expect(poundsToPiasters("0")).toBe(0);
     expect(() => poundsToPiasters("")).toThrow();
     expect(() => poundsToPiasters(null)).toThrow();
@@ -276,66 +280,81 @@ describe("numbers typed with Arabic digits", () => {
   });
 });
 
-// Regression (independent test of 2026-11-14): typing «١٢٫٥٠» key by key gave 50, because the
-// field was a browser number field whose value reads as empty while the number is unfinished
-// («12.»). Amounts and quantities are text fields marked data-number; these are their rules.
+// Regressions from the independent tests of 2026-11-14.
+//   1. «١٢٫٥٠» typed key by key gave 50: a browser number field reads an unfinished «12.» as empty.
+//   2. The first cure dropped what it did not like: «-2» became a discount of 2, «12.3.4» became
+//      12.34 and «12abc» became 12, with no word said.
+// Amounts and quantities are text fields marked data-number. Their text is never cut down:
+// it is shown as typed (Arabic digits in Latin) and judged. These are the rules.
 describe("typing a number key by key", () => {
-  /** Types the characters one at a time at the end of the field, as a keyboard does. */
-  const type = (keys: string, opts: { negative?: boolean } = {}) => {
-    const seen: string[] = [];
+  const money = { min: "0", step: "0.01" };
+  /** Types the characters one at a time, as a keyboard does: what the field shows, and what it says, after each key. */
+  const type = (keys: string, rule: { min?: string; max?: string; step?: string } = money) => {
     let v = "";
-    for (const k of keys) { v = editNumberText(v + k, v.length + 1, opts).value; seen.push(v); }
-    return seen;
+    return [...keys].map((k) => { v = showNumberText(v + k); return `${v}${numberProblem(v, rule, false) ? " ✗" + numberProblem(v, rule, false) : ""}`; });
   };
 
-  it("keeps every unfinished state: ١٢٫٥٠ is 1, 12, 12., 12.5, 12.50 and never 50", () => {
+  it("keeps every unfinished state without a complaint: ١٢٫٥٠ is 1, 12, 12., 12.5, 12.50 and never 50", () => {
     expect(type("١٢٫٥٠")).toEqual(["1", "12", "12.", "12.5", "12.50"]);
     expect(type("12.50")).toEqual(["1", "12", "12.", "12.5", "12.50"]);
     expect(type("۱۲٫۵")).toEqual(["1", "12", "12.", "12.5"]);
-    expect(type("12,5")).toEqual(["1", "12", "12.", "12.5"]);         // a comma typed as the decimal mark
-    expect(type("٫٥")).toEqual([".", ".5"]);                           // starting with the mark
-    expect(type("١٢٫٫٥")).toEqual(["1", "12", "12.", "12.", "12.5"]);   // a second mark is not taken
-    expect(type("12a5")).toEqual(["1", "12", "12", "125"]);            // a letter is not taken, as in a number field
-    expect(type("-5")).toEqual(["", "5"]);                             // no minus where the field starts at zero
-    expect(type("-5", { negative: true })).toEqual(["-", "-5"]);
+    expect(type("٫٥")).toEqual([".", ".5"]);
+    // «12.» then 5: no error on the way, 12.5 at the end.
+    expect(numberProblem("12.", money, false)).toBeNull();
+    expect(numberProblem("12.5", money, true)).toBeNull();
+    expect(numberProblem("١٢٫٥٠", money, true)).toBeNull();
   });
 
-  it("editing in the middle, deleting, and where the cursor goes", () => {
-    // «12.50» with ٣ typed after the 1: 132.50, cursor after the 3.
-    expect(editNumberText("1٣2.50", 2)).toEqual({ value: "132.50", caret: 2 });
-    // Deleting the point from 12.50 leaves 1250 as typed (nothing invented).
-    expect(editNumberText("1250", 2)).toEqual({ value: "1250", caret: 2 });
-    // A point typed before an existing one: the first is kept, the later one goes.
-    expect(editNumberText("1.2.50", 2)).toEqual({ value: "1.250", caret: 2 });
-    // Deleting back to nothing is nothing, not 0.
-    expect(editNumberText("", 0)).toEqual({ value: "", caret: 0 });
+  it("never drops a character to make a number: a minus, a letter, a second decimal mark and a comma stay and are named", () => {
+    // «-2» in a discount (min 0): shown as typed, refused as a minus. Never 2.
+    expect(type("-2")).toEqual(["- ✗minus", "-2 ✗minus"]);
+    expect(type("-٥")).toEqual(["- ✗minus", "-5 ✗minus"]);
+    expect(type("12.3.4")).toEqual(["1", "12", "12.", "12.3", "12.3. ✗bad", "12.3.4 ✗bad"]);   // never 12.34
+    expect(type("12abc")).toEqual(["1", "12", "12a ✗bad", "12ab ✗bad", "12abc ✗bad"]);        // never 12
+    expect(type("١٢٫٫٥")).toEqual(["1", "12", "12.", "12.. ✗bad", "12..5 ✗bad"]);
+    expect(type("1,250")).toEqual(["1", "1, ✗bad", "1,2 ✗bad", "1,25 ✗bad", "1,250 ✗bad"]);    // never 1.25
+    expect(type("2-")).toEqual(["2", "2- ✗bad"]);
+    expect(type("+5")).toEqual(["+ ✗bad", "+5 ✗bad"]);
+    // The text is the same length as what was typed, always (the cursor never jumps, nothing vanishes).
+    for (const t of ["١٢٫٥٠", "-2", "12abc", "12.3.4", "١٬٢٥٠", " 5 "]) expect(showNumberText(t)).toHaveLength(t.length);
+    // A field that may go below zero takes the minus.
+    expect(type("-5", { step: "0.01" })).toEqual(["-", "-5"]);
+    expect(type("-5", { min: "-10", step: "1" })).toEqual(["-", "-5"]);
   });
 
-  it("a paste is one whole number or it is refused; leaving the field finishes the text without changing its amount", () => {
+  it("when typing ends, an unfinished number is the number typed so far, and a text that is not a number stays wrong", () => {
+    expect(finishNumberText("12.")).toBe("12");
+    expect(finishNumberText("12.50")).toBe("12.50");
+    expect(finishNumberText(".5")).toBe("0.5");
+    expect(finishNumberText("")).toBe("");
+    // Not numbers: returned as typed, and judged wrong. Never emptied, never repaired.
+    for (const t of [".", "-", "-2x", "12abc", "12.3.4", "1,250"]) expect(finishNumberText(t)).toBe(t);
+    expect(numberProblem(".", money, false)).toBeNull();     // still typing
+    expect(numberProblem(".", money, true)).toBe("bad");     // left like that
+    expect(numberProblem("-", { step: "any" }, true)).toBe("bad");
+    expect(numberProblem("-2", money, true)).toBe("minus");
+    expect(numberProblem("12abc", money, true)).toBe("bad");
+    expect(numberProblem("12.3.4", money, true)).toBe("bad");
+    // What the server then reads is the same amount.
+    expect(poundsToPiasters(finishNumberText(showNumberText("١٢٫٥٠")))).toBe(1250);
+  });
+
+  it("a paste follows the same rules: a whole number (grouping marks allowed) is written plainly, anything else is judged as typed text", () => {
     expect(pastedNumber("١٢٫٥٠")).toBe("12.50");
     expect(pastedNumber(" 12.50 ")).toBe("12.50");
     expect(pastedNumber("١٬٢٥٠٫٥")).toBe("1250.5");
     expect(pastedNumber("1,250.50")).toBe("1250.50");
-    expect(pastedNumber("12,5")).toBe("12.5");
-    expect(pastedNumber("12abc")).toBeNull();
-    expect(pastedNumber("1.2.3")).toBeNull();
-    expect(pastedNumber("جنيه")).toBeNull();
-    expect(pastedNumber("")).toBeNull();
-    expect(pastedNumber("-5")).toBeNull();
-    expect(pastedNumber("-5", { negative: true })).toBe("-5");
-
-    expect(finishNumberText("12.")).toBe("12");
-    expect(finishNumberText("12.50")).toBe("12.50");
-    expect(finishNumberText(".5")).toBe("0.5");
-    expect(finishNumberText(".")).toBe("");
-    expect(finishNumberText("-")).toBe("");
-    expect(finishNumberText("")).toBe("");
-    // What the server then reads is the same amount.
-    expect(poundsToPiasters(finishNumberText(type("١٢٫٥٠").at(-1)!))).toBe(1250);
+    expect(pastedNumber("1,250,000")).toBe("1250000");
+    for (const t of ["45abc", "12,5", "1,25", "1.2.3", "جنيه", ""]) expect(pastedNumber(t)).toBeNull();
+    // Not a whole number: it goes into the field as it is and gets the same verdict as typing it.
+    expect(numberProblem(showNumberText("45abc"), money)).toBe("bad");
+    expect(numberProblem(showNumberText("12,5"), money)).toBe("bad");
+    // A pasted negative is a number; whether the field takes it is the field's rule, as for typing.
+    expect(pastedNumber("-5")).toBe("-5");
+    expect(numberProblem("-5", money)).toBe("minus");
   });
 
   it("the field's own min, max and step still decide, exactly as a number field's do", () => {
-    const money = { min: "0", step: "0.01" };
     expect(numberProblem("12.50", money)).toBeNull();
     expect(numberProblem("12.", money)).toBeNull();          // unfinished, still 12
     expect(numberProblem("0", money)).toBeNull();
@@ -343,15 +362,16 @@ describe("typing a number key by key", () => {
     expect(numberProblem("1.234", money)).toBe("step");      // no third decimal in an amount
     expect(numberProblem("0.1", money)).toBeNull();
     expect(numberProblem("0.07", money)).toBeNull();         // decimal arithmetic does not misjudge
-    expect(numberProblem(".", money)).toBe("bad");           // not silently nothing
-    // A whole-number quantity (no step given): no fractions get in.
+    // A whole-number field (no step given): no fractions get in. Fields with decimals take them.
     expect(numberProblem("3", { min: "1" })).toBeNull();
     expect(numberProblem("2.5", { min: "1" })).toBe("step");
+    expect(numberProblem("2.", { min: "1" }, false)).toBeNull();
     expect(numberProblem("0", { min: "1" })).toBe("under");
     expect(numberProblem("101", { min: "0", max: "100", step: "0.01" })).toBe("over");
     // A quantity whose decimals the item decides on the server: any decimals here, but not below its least.
     expect(numberProblem("2.5", { min: "0.001", step: "any" })).toBeNull();
     expect(numberProblem("0", { min: "0.001", step: "any" })).toBe("under");
+    expect(numberProblem("-1", { min: "0.001", step: "any" })).toBe("minus");
   });
 
   it("no page uses a browser number field any more, and every number field keeps a numeric keypad", () => {
