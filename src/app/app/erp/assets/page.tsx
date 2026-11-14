@@ -47,9 +47,9 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
         <input type="hidden" name="formKey" value={randomUUID()} />
         <label>الأصل<input name="name" required /></label>
         <label>الفرع<select name="branchId">{d.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-        <label>التكلفة بالجنيه<input name="cost" type="number" min={1} step="0.01" required /></label>
-        <label>قيمة الخردة<input name="salvage" type="number" min={0} step="0.01" defaultValue={0} /></label>
-        <label>العمر بالشهور<input name="lifeMonths" type="number" min={1} defaultValue={60} required /></label>
+        <label>التكلفة بالجنيه<input name="cost" type="text" data-number="" inputMode="decimal" min={1} step="0.01" required /></label>
+        <label>قيمة الخردة<input name="salvage" type="text" data-number="" inputMode="decimal" min={0} step="0.01" defaultValue={0} /></label>
+        <label>العمر بالشهور<input name="lifeMonths" type="text" data-number="" inputMode="decimal" min={1} defaultValue={60} required /></label>
         <label>بداية الاستخدام<input name="startDate" type="date" defaultValue={d.today} required /></label>
         <label>اتدفع من<select name="paidFrom" defaultValue="bank"><option value="bank">البنك</option><option value="cash">الخزينة</option></select></label>
         <OverdrawField show={d.canOverdraw} />

@@ -102,7 +102,7 @@ export default async function OpsTasksPage({ searchParams }: { searchParams: Pro
           <label>الفرع<select name="branchId">{d.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
           <label>بتتكرر<select name="frequency">{Object.entries(FREQUENCY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label>يوم الأسبوع<select name="weekday">{WEEKDAYS.map((w, i) => <option key={w} value={i}>{w}</option>)}</select></label>
-          <label>يوم الشهر<input name="dayOfMonth" type="number" min={1} max={28} defaultValue={1} /></label>
+          <label>يوم الشهر<input name="dayOfMonth" type="text" data-number="" inputMode="decimal" min={1} max={28} defaultValue={1} /></label>
           <label>من يوم<input name="startsOn" type="date" defaultValue={d.today} required /></label>
           <label>المسؤول<select name="assignee"><option value="">—</option>{d.workers.map((w) => <option key={w.membershipId} value={w.membershipId}>{w.name}</option>)}</select></label>
           <label>الأولوية<select name="priority" defaultValue="normal">{Object.entries(PRIORITY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>

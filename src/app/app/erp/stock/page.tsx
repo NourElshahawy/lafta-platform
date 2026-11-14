@@ -70,7 +70,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
                   <option value="" disabled>اختار صنف</option>
                   {d.items.map((i) => <option key={i.id} value={i.id}>{i.name} · موجود {count(i.onHand)} · {i.reorderLevel > 0 ? `حد التنبيه ${count(i.reorderLevel)}` : "من غير حد تنبيه"}</option>)}
                 </select></label>
-                <label>نبّهني لما الموجود يوصل لـ<input name="level" type="number" inputMode="decimal" min={0} step="any" required placeholder="مثال: 5" /></label>
+                <label>نبّهني لما الموجود يوصل لـ<input name="level" type="text" data-number="" inputMode="decimal" min={0} step="any" required placeholder="مثال: 5" /></label>
                 <button type="submit" className="secondary">احفظ حد التنبيه</button>
                 <p className="muted small full">{noLevel > 0 ? `${count(noLevel)} صنف من غير حد تنبيه: لفتة مابتفترضش رقم من عندها. ` : ""}اكتب 0 لو مش عايز تنبيه للصنف.</p>
               </form>
@@ -106,7 +106,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
             <label>الصنف<select name="itemId" required>{itemOptions}</select></label>
             <label>من<select name="from" required>{whOptions}</select></label>
             <label>إلى<select name="to" required defaultValue={d.warehouses[1]!.id}>{whOptions}</select></label>
-            <label>الكمية<input name="qty" type="number" min={0.001} step="any" required /></label>
+            <label>الكمية<input name="qty" type="text" data-number="" inputMode="decimal" min={0.001} step="any" required /></label>
             <button type="submit">انقل</button>
           </form>
         </>
@@ -119,8 +119,8 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           <form action={openingStockAction} className="card inline-form">
             <label>المخزن<select name="warehouseId" required>{whOptions}</select></label>
             <label>الصنف<select name="itemId" required>{itemOptions}</select></label>
-            <label>الكمية الموجودة<input name="qty" type="number" inputMode="decimal" min={0.001} step="any" required /></label>
-            <label>تكلفة الوحدة بالجنيه<input name="unitCost" type="number" inputMode="decimal" min={0} step="0.01" required /></label>
+            <label>الكمية الموجودة<input name="qty" type="text" data-number="" inputMode="decimal" min={0.001} step="any" required /></label>
+            <label>تكلفة الوحدة بالجنيه<input name="unitCost" type="text" data-number="" inputMode="decimal" min={0} step="0.01" required /></label>
             <button type="submit">سجّل رصيد أول المدة</button>
           </form>
 
@@ -129,9 +129,9 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
           <form action={countAction} className="card inline-form">
             <label>المخزن<select name="warehouseId" required>{whOptions}</select></label>
             <label>الصنف<select name="itemId" required>{itemOptions}</select></label>
-            <label>العدد الفعلي<input name="counted" type="number" min={0} step="any" required /></label>
+            <label>العدد الفعلي<input name="counted" type="text" data-number="" inputMode="decimal" min={0} step="any" required /></label>
             <label>السبب<input name="reason" required placeholder="مثال: جرد آخر الشهر" /></label>
-            <label>تكلفة الوحدة (لو المخزن كان فاضي)<input name="unitCost" type="number" min={0} step="0.01" /></label>
+            <label>تكلفة الوحدة (لو المخزن كان فاضي)<input name="unitCost" type="text" data-number="" inputMode="decimal" min={0} step="0.01" /></label>
             <button type="submit">سجّل الجرد</button>
           </form>
         </>

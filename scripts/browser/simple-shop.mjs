@@ -46,6 +46,8 @@ const tag = randomBytes(3).toString('hex');
 const shop = `محل فحص ${tag}`;
 try {
   p = await b.newPage({ width: 1280, height: 860 });
+  // Behave as the focused window of a person at the keyboard (focus events fire as they do for them).
+  await p.s('Emulation.setFocusEmulationEnabled', { enabled: true });
 
   // ---- sign in page: clear secondary actions
   await go('/login');
@@ -219,14 +221,68 @@ try {
   const cleared = await p.eval(`${ITEM}.elements.name.validity.valid`);
   await check('…and the message goes away once the field is filled', cleared === true);
 
-  // ---- Arabic digits: typed key by key, and inserted at once (IME / paste), into number fields
-  const typeKeys = async (text) => { for (const ch of text) { await p.s('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch }); await p.s('Input.dispatchKeyEvent', { type: 'keyUp', key: ch }); await sleep(60); } };
+  // ---- the number field itself (regression: «١٢٫٥٠» typed key by key became 50)
+  const typeKeys = async (text, seen = null, name = null) => { for (const ch of text) { await p.s('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch }); await p.s('Input.dispatchKeyEvent', { type: 'keyUp', key: ch }); await sleep(60); if (seen) seen.push(await p.eval(`${ITEM}.elements.${name}.value`)); } };
+  const press = async (key, code) => { await p.s('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code: key, windowsVirtualKeyCode: code }); await p.s('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code }); await sleep(60); };
   const focus = async (name) => { await p.eval(`(() => { const e = ${ITEM}.elements.${name}; e.focus(); })()`); await sleep(250); };
-  await focus('refCost'); await typeKeys('١٢٫٥٠');
-  await focus('salePrice'); await p.s('Input.insertText', { text: '٢٣' }); await sleep(200);
-  await focus('openingQty'); await typeKeys('٥');
+  const val = (name) => p.eval(`${ITEM}.elements.${name}.value`);
+  const paste = (name, text) => p.eval(`(() => { const e = ${ITEM}.elements.${name}; const dt = new DataTransfer(); dt.setData('text/plain', ${JSON.stringify(text)}); e.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return e.value; })()`);
+  const blur = async () => { await p.eval(`document.activeElement.blur()`); await sleep(150); };
+
+  const steps = [];
+  await focus('refCost'); await typeKeys('١٢٫٥٠', steps, 'refCost');
+  await check('typing ١٢٫٥٠ key by key keeps every step: 1, 12, 12., 12.5, 12.50 (it never empties and never becomes 50)', steps.join(' | ') === '1 | 12 | 12. | 12.5 | 12.50', steps.join(' | '));
+  await blur();
+  const left = await p.eval(`(() => { const e = ${ITEM}.elements.refCost; return { type: e.type, value: e.value, valid: e.validity.valid }; })()`);
+  await check('leaving the field: it still holds 12.50 and is valid', left.value === '12.50' && left.valid, JSON.stringify(left));
+
+  // Latin digits key by key, then deleting, then editing in the middle
+  const latin = [];
+  await focus('salePrice'); await p.eval(`(() => { const e = ${ITEM}.elements.salePrice; e.setSelectionRange(e.value.length, e.value.length); })()`);
+  await typeKeys('12.50', latin, 'salePrice');
+  await press('Backspace', 8); await press('Backspace', 8);
+  const afterDelete = await val('salePrice');              // 12.
+  await typeKeys('٧٥');
+  const afterRetype = await val('salePrice');              // 12.75
+  await p.eval(`${ITEM}.elements.salePrice.setSelectionRange(1, 1)`);
+  await typeKeys('٣');
+  const afterMiddle = await val('salePrice');              // 132.75
+  await p.eval(`${ITEM}.elements.salePrice.setSelectionRange(2, 2)`);
+  await press('Backspace', 8);
+  const afterMiddleDelete = await val('salePrice');        // 12.75
+  await p.eval(`(() => { const e = ${ITEM}.elements.salePrice; e.setSelectionRange(e.value.length, e.value.length); })()`);
+  await typeKeys('x'); await typeKeys('٫');
+  const junk = await val('salePrice');                     // a letter and a second decimal mark are not taken
+  await check('Latin digits key by key, deleting, retyping, and editing in the middle of the number all keep what is on screen', latin.join('|') === '1|12|12.|12.5|12.50' && afterDelete === '12.' && afterRetype === '12.75' && afterMiddle === '132.75' && afterMiddleDelete === '12.75' && junk === '12.75', JSON.stringify({ latin, afterDelete, afterRetype, afterMiddle, afterMiddleDelete, junk }));
+
+  // pasting: a whole number in Arabic or Latin digits is taken; anything else is refused, never cut down
+  await p.eval(`${ITEM}.elements.salePrice.select()`);
+  const pastedAr = await paste('salePrice', '٢٣');
+  await p.eval(`${ITEM}.elements.salePrice.select()`);
+  const pastedBad = await paste('salePrice', '45abc');
+  const badMsg = await p.eval(`${ITEM}.elements.salePrice.validationMessage`);
+  await p.eval(`${ITEM}.elements.salePrice.select()`);
+  const pastedGrouped = await paste('salePrice', '١٬٢٥٠٫٥');
+  // the field's own rules still stop the form: an amount has two decimals at most, and the message is Arabic
+  await p.eval(`${ITEM}.elements.salePrice.select()`);
+  await paste('salePrice', '1.234');
+  const tooFine = await p.eval(`(() => { const e = ${ITEM}.elements.salePrice; return { value: e.value, valid: e.validity.valid, msg: e.validationMessage, formOk: ${ITEM}.checkValidity() }; })()`);
+  await check('an amount with a third decimal (1.234) is shown as typed and refused by the form with an Arabic message; it is not rounded', tooFine.value === '1.234' && !tooFine.valid && /كسور/.test(tooFine.msg) && tooFine.formOk === false, JSON.stringify(tooFine));
+  await p.eval(`${ITEM}.elements.salePrice.select()`);
+  const pastedLatin = await paste('salePrice', '23');
+  await check('pasting ٢٣ gives 23; pasting «45abc» is refused with a message and the field keeps 23 (not 45); ١٬٢٥٠٫٥ gives 1250.5; 23 gives 23', pastedAr === '23' && pastedBad === '23' && /مش رقم/.test(badMsg) && pastedGrouped === '1250.5' && pastedLatin === '23', JSON.stringify({ pastedAr, pastedBad, badMsg, pastedGrouped, pastedLatin }));
+  await blur();
+
+  // an unfinished number left behind is the number typed so far, and an emptied field is empty (not 0)
+  await focus('openingQty'); await typeKeys('٥٫'); await blur();
+  const unfinished = await val('openingQty');
+  await p.eval(`(() => { const d = ${ITEM}.querySelector('details.more-fields'); if (d) d.open = true; })()`); await sleep(150);
+  await focus('reorderLevel'); await p.eval(`${ITEM}.elements.reorderLevel.select()`); await typeKeys('٧'); await press('Backspace', 8); await blur();
+  const emptied = await p.eval(`(() => { const e = ${ITEM}.elements.reorderLevel; return { value: e.value, type: e.type }; })()`);
+  await check('«٥٫» left unfinished is 5; a number typed then deleted leaves the field empty, not 0', unfinished === '5' && emptied.value === '', JSON.stringify({ unfinished, emptied }));
+
   const typedAr = await p.eval(`(() => { const f = ${ITEM}; return { cost: f.elements.refCost.value, price: f.elements.salePrice.value, qty: f.elements.openingQty.value }; })()`);
-  await check('Arabic digits in the money and quantity fields become the same numbers on screen: ١٢٫٥٠ → 12.50, ٢٣ → 23, ٥ → 5 (nothing dropped)', Number(typedAr.cost) === 12.5 && typedAr.price === '23' && typedAr.qty === '5', JSON.stringify(typedAr));
+  await check('the form now holds what was typed: bought at 12.50, sold at 23, 5 on hand', Number(typedAr.cost) === 12.5 && typedAr.price === '23' && typedAr.qty === '5', JSON.stringify(typedAr));
   await submit(`${ITEM}.requestSubmit()`);
   const row2 = await p.eval(`(() => { const r = window.__t('table tbody tr', 'صنف الاختبار'); return r ? [...r.cells].map((c) => c.innerText.trim()) : null; })()`);
   const r2 = row2 ? row2.map(n) : [];

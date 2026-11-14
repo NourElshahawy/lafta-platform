@@ -110,7 +110,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
           {!g.openSession ? (
             <form action={openSessionAction} className="inline-form">
               <input type="hidden" name="registerId" value={g.id} />
-              <label>كام جنيه موجود في درج الكاشير قبل أول بيعة؟<input name="openingCash" type="number" inputMode="decimal" min={0} step="0.01" required placeholder="لو الدرج فاضي اكتب 0" /></label>
+              <label>كام جنيه موجود في درج الكاشير قبل أول بيعة؟<input name="openingCash" type="text" data-number="" inputMode="decimal" min={0} step="0.01" required placeholder="لو الدرج فاضي اكتب 0" /></label>
               <button>ابدأ البيع</button>
               <p className="muted small full">ده «فتح وردية»: بنسجّل الفلوس اللي في الدرج قبل ما تبدأ، علشان آخر اليوم تعرف الدرج مظبوط ولا لأ. المبلغ ده مش مبيعات ومش بيتحسب إيراد.</p>
             </form>
@@ -159,7 +159,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
               </form>
               <form action={closeSessionAction} className="row">
                 <input type="hidden" name="sessionId" value={g.openSession.id} />
-                <label>عدّيت الدرج فيه كام؟<input name="countedCash" type="number" min={0} step="0.01" required /></label>
+                <label>عدّيت الدرج فيه كام؟<input name="countedCash" type="text" data-number="" inputMode="decimal" min={0} step="0.01" required /></label>
                 <button className="secondary">اقفل الوردية</button>
               </form>
               <p className="muted small">المفروض في الدرج: {money(g.openSession.openingCash + g.openSession.cashSales - g.openSession.cashRefunds)}{g.openSession.cashRefunds > 0 ? ` (بعد ${money(g.openSession.cashRefunds)} اترد للعملاء)` : ""}</p>

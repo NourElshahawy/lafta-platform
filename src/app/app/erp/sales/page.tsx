@@ -106,7 +106,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                     <form action={collectSaleAction} className="pay">
                       <input type="hidden" name="invoiceId" value={so.invoice.id} />
                       <input type="hidden" name="formKey" value={randomUUID()} />
-                      <input name="amount" type="number" min={0.01} step="0.01" defaultValue={due / 100} aria-label="المبلغ" />
+                      <input name="amount" type="text" data-number="" inputMode="decimal" min={0.01} step="0.01" defaultValue={due / 100} aria-label="المبلغ" />
                       <select name="method" defaultValue="cash" aria-label="طريقة الدفع"><option value="cash">كاش</option><option value="card">كارت</option><option value="transfer">تحويل</option></select>
                       <button>حصّل</button>
                     </form>
@@ -131,8 +131,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                 <option value="">{i === 0 ? "اختار صنف" : "صنف تاني (اختياري)"}</option>
                 {d.items.map((it) => <option key={it.id} value={it.id}>{it.name} ({money(it.salePrice)})</option>)}
               </select>
-              <input name={`qty_${i}`} type="number" min={0.001} step="any" placeholder="الكمية" aria-label="الكمية" />
-              <input name={`price_${i}`} type="number" min={0} step="0.01" placeholder="السعر (فاضي = سعر الصنف)" aria-label="سعر الوحدة" />
+              <input name={`qty_${i}`} type="text" data-number="" inputMode="decimal" min={0.001} step="any" placeholder="الكمية" aria-label="الكمية" />
+              <input name={`price_${i}`} type="text" data-number="" inputMode="decimal" min={0} step="0.01" placeholder="السعر (فاضي = سعر الصنف)" aria-label="سعر الوحدة" />
             </div>
           ))}
           <button type="submit">اعمل عرض السعر</button>

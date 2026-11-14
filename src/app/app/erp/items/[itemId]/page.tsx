@@ -34,7 +34,7 @@ export default async function ItemPricePage({ params, searchParams }: { params: 
       {d.canPrice ? (
         <form action={changePriceAction} className="card inline-form">
           <input type="hidden" name="itemId" value={d.item.id} />
-          <label>السعر الجديد بالجنيه<input name="newPrice" type="number" min={0} step="0.01" required /></label>
+          <label>السعر الجديد بالجنيه<input name="newPrice" type="text" data-number="" inputMode="decimal" min={0} step="0.01" required /></label>
           <label>السبب<input name="reason" required minLength={3} placeholder="مثلًا: المورد زوّد السعر" /></label>
           <button type="submit">غيّر السعر</button>
           <p className="muted small">السعر الجديد بيتطبّق على البيع الجديد بس. الإيصالات والفواتير وعروض الأسعار اللي اتعملت قبل كده بتفضل بسعرها.</p>

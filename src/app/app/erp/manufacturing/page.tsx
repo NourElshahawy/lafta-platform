@@ -45,8 +45,8 @@ export default async function ManufacturingPage({ searchParams }: { searchParams
                 {m.status === "in_progress" && (
                   <form action={moStepAction} className="pay">
                     <input type="hidden" name="moId" value={m.id} /><input type="hidden" name="step" value="complete" />
-                    <label className="small">اتنتج سليم<input name="producedQty" type="number" min={0} defaultValue={m.plannedQty} /></label>
-                    <label className="small">هالك<input name="scrapQty" type="number" min={0} defaultValue={0} /></label>
+                    <label className="small">اتنتج سليم<input name="producedQty" type="text" data-number="" inputMode="decimal" min={0} defaultValue={m.plannedQty} /></label>
+                    <label className="small">هالك<input name="scrapQty" type="text" data-number="" inputMode="decimal" min={0} defaultValue={0} /></label>
                     <button>سجّل الإنتاج</button>
                   </form>
                 )}
@@ -59,7 +59,7 @@ export default async function ManufacturingPage({ searchParams }: { searchParams
         <form action={addMoAction} className="card inline-form">
           <label>المنتج (الوصفة)<select name="bomId">{d.boms.map((b) => <option key={b.id} value={b.id}>{b.itemName} (إصدار {b.version}، كل دفعة {b.outputQty})</option>)}</select></label>
           <label>المخزن<select name="warehouseId">{d.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
-          <label>الكمية<input name="qty" type="number" min={1} required /></label>
+          <label>الكمية<input name="qty" type="text" data-number="" inputMode="decimal" min={1} required /></label>
           <button type="submit">اعمل أمر إنتاج</button>
         </form>
       )}
@@ -73,7 +73,7 @@ export default async function ManufacturingPage({ searchParams }: { searchParams
           <h3>وصفة جديدة (أو إصدار جديد لوصفة موجودة)</h3>
           <div className="row">
             <label>المنتج<select name="productId" required>{itemOptions}</select></label>
-            <label>الدفعة بتطلع كام؟<input name="outputQty" type="number" min={1} defaultValue={1} /></label>
+            <label>الدفعة بتطلع كام؟<input name="outputQty" type="text" data-number="" inputMode="decimal" min={1} defaultValue={1} /></label>
           </div>
           {[0, 1, 2, 3].map((i) => (
             <div className="row" key={i}>
@@ -81,7 +81,7 @@ export default async function ManufacturingPage({ searchParams }: { searchParams
                 <option value="">{i === 0 ? "اختار مكوّن" : "مكوّن تاني (اختياري)"}</option>
                 {itemOptions}
               </select>
-              <input name={`qty_${i}`} type="number" min={1} placeholder="الكمية" aria-label="الكمية" />
+              <input name={`qty_${i}`} type="text" data-number="" inputMode="decimal" min={1} placeholder="الكمية" aria-label="الكمية" />
             </div>
           ))}
           <button type="submit">احفظ الوصفة</button>

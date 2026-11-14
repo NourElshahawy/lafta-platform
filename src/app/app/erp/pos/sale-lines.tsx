@@ -39,11 +39,11 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote }: {
               </select>
             </label>
             <label className="sale-qty">الكمية
-              <input name={`qty_${i}`} type="number" inputMode="decimal" min={0.001} step="any" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} />
+              <input name={`qty_${i}`} type="text" data-number="" inputMode="decimal" min={0.001} step="any" value={r.qty} onChange={(e) => set(r.key, { qty: e.target.value })} />
             </label>
             {canDiscount && (
               <label className="sale-disc">خصم (جنيه)
-                <input name={`disc_${i}`} type="number" inputMode="decimal" min={0} step="0.01" placeholder="0" value={r.disc} onChange={(e) => set(r.key, { disc: e.target.value })} />
+                <input name={`disc_${i}`} type="text" data-number="" inputMode="decimal" min={0} step="0.01" placeholder="0" value={r.disc} onChange={(e) => set(r.key, { disc: e.target.value })} />
               </label>
             )}
             <span className="sale-line-total" aria-label="إجمالي الصنف">{it ? pounds(lineTotal(r)) : "—"}</span>

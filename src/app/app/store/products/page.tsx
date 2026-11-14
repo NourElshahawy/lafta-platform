@@ -29,7 +29,7 @@ export default async function StoreProductsPage({ searchParams }: { searchParams
               </div>
               <label>الوصف<input name="description" defaultValue={p.description} /></label>
               <label>لينك الصورة (https)<input name="imageUrl" type="url" defaultValue={p.imageUrl ?? ""} /></label>
-              <label style={{ flex: "0 1 90px" }}>الترتيب<input name="position" type="number" min={0} defaultValue={0} /></label>
+              <label style={{ flex: "0 1 90px" }}>الترتيب<input name="position" type="text" data-number="" inputMode="decimal" min={0} defaultValue={0} /></label>
               {p.isPublished
                 ? <><button name="publish" value="1" className="secondary">احفظ</button><button name="publish" value="0" className="secondary">شيله من المتجر</button></>
                 : <button name="publish" value="1">اعرضه في المتجر</button>}

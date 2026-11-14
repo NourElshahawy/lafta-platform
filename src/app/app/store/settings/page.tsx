@@ -28,8 +28,8 @@ export default async function StoreSettingsPage({ searchParams }: { searchParams
         <label>المخزن اللي بيتشحن منه
           <select name="warehouseId" defaultValue={s?.warehouseId}>{d.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
         </label>
-        <label>رسوم التوصيل بالجنيه<input name="deliveryFee" type="number" min={0} step="0.01" defaultValue={pounds(s?.deliveryFee) || "0"} /></label>
-        <label>توصيل مجاني لو الطلب أكتر من (اختياري)<input name="freeDeliveryOver" type="number" min={1} step="0.01" defaultValue={pounds(s?.freeDeliveryOver)} /></label>
+        <label>رسوم التوصيل بالجنيه<input name="deliveryFee" type="text" data-number="" inputMode="decimal" min={0} step="0.01" defaultValue={pounds(s?.deliveryFee) || "0"} /></label>
+        <label>توصيل مجاني لو الطلب أكتر من (اختياري)<input name="freeDeliveryOver" type="text" data-number="" inputMode="decimal" min={1} step="0.01" defaultValue={pounds(s?.freeDeliveryOver)} /></label>
         <label className="row"><input type="checkbox" name="codEnabled" defaultChecked={s?.codEnabled ?? true} /> كاش عند الاستلام</label>
         <label className="row"><input type="checkbox" name="transferEnabled" defaultChecked={s?.transferEnabled ?? false} /> تحويل (InstaPay أو بنك)</label>
         <label>تعليمات التحويل<input name="transferInstructions" defaultValue={s?.transferInstructions ?? ""} placeholder="مثال: InstaPay على 01xxxxxxxxx باسم ..." /></label>

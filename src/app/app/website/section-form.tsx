@@ -35,7 +35,7 @@ export function SectionForm({ pageId, s, first, last, disabled }: { pageId: stri
           <label className="full">العنوان<input name="heading" defaultValue={s.heading} /></label>
         )}
         {s.type === "services" && <p className="muted small full">الخدمات والأسعار بتيجي لوحدها من صفحة الخدمات، شاملة الضريبة.</p>}
-        {s.type === "products" && <label>عدد المنتجات<input name="limit" type="number" min={1} max={24} defaultValue={s.limit} /></label>}
+        {s.type === "products" && <label>عدد المنتجات<input name="limit" type="text" data-number="" inputMode="decimal" min={1} max={24} defaultValue={s.limit} /></label>}
         {s.type === "contact" && <label className="row"><input type="checkbox" name="showForm" defaultChecked={s.showForm} /> فورم رسائل (كل رسالة بتبقى عميل محتمل في CRM)</label>}
         {s.type === "faq" && (
           <label className="full">الأسئلة: كل سطر «السؤال | الإجابة»

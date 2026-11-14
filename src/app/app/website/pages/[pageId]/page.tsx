@@ -56,7 +56,7 @@ export default async function PageEditor({ params, searchParams }: { params: Pro
           <form action={pageInfoAction} className="card inline-form">
             <input type="hidden" name="pageId" value={page.id} />
             <label>اسم الصفحة<input name="title" required defaultValue={page.title} /></label>
-            <label>الترتيب في القائمة<input name="position" type="number" min={0} defaultValue={page.position} /></label>
+            <label>الترتيب في القائمة<input name="position" type="text" data-number="" inputMode="decimal" min={0} defaultValue={page.position} /></label>
             <label className="row"><input type="checkbox" name="showInNav" defaultChecked={page.showInNav} /> تظهر في القائمة</label>
             <button className="secondary">احفظ</button>
           </form>

@@ -86,8 +86,8 @@ export default async function DocumentPage({ params, searchParams }: P) {
               <label>نوع المصروف
                 <select name="accountCode" defaultValue={account}>{d.accounts.map((a) => <option key={a.code} value={a.code}>{a.nameAr}</option>)}</select>
               </label>
-              <label>المبلغ قبل الضريبة بالجنيه<input name="subtotal" type="number" min={0.01} step="0.01" required defaultValue={pounds(r?.subtotal || r?.total)} /></label>
-              <label>ضريبة القيمة المضافة بالجنيه<input name="tax" type="number" min={0} step="0.01" defaultValue={pounds(r?.vat) || "0"} /></label>
+              <label>المبلغ قبل الضريبة بالجنيه<input name="subtotal" type="text" data-number="" inputMode="decimal" min={0.01} step="0.01" required defaultValue={pounds(r?.subtotal || r?.total)} /></label>
+              <label>ضريبة القيمة المضافة بالجنيه<input name="tax" type="text" data-number="" inputMode="decimal" min={0} step="0.01" defaultValue={pounds(r?.vat) || "0"} /></label>
               {r?.total ? <p className="muted small">الإجمالي المكتوب على الفاتورة: {money(r.total)}</p> : null}
               {r && r.currency !== "EGP" ? <p className="flash error">العملة على الفاتورة {r.currency}. حوّل المبالغ للجنيه قبل التسجيل.</p> : null}
               <label>اتدفع من<select name="paidFrom" defaultValue="cash"><option value="cash">الخزنة (كاش)</option><option value="bank">البنك</option></select></label>

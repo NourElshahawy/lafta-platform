@@ -14,6 +14,9 @@ import { addOpeningStock, countStock, createItem, listItems, listWarehouses, set
 import { trialBalance } from "@/modules/ledger/service";
 import { balanceSheet, incomeStatement } from "@/modules/reports/service";
 import { formNumber, formQty, latinNumber, poundsToPiasters } from "@/app/app/lib";
+import { editNumberText, finishNumberText, numberProblem, pastedNumber } from "@/app/app/shell/digits";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
 import { listRegisters, openSession, sell } from "@/modules/pos/service";
 import { createBooking } from "@/modules/booking/service";
 import { createCustomer } from "@/modules/catalog/service";
@@ -270,5 +273,99 @@ describe("numbers typed with Arabic digits", () => {
     expect(formNumber("١٤")).toBe(14);
     expect(formNumber("", 14)).toBe(14);
     expect(Number.isNaN(formNumber("x"))).toBe(true);
+  });
+});
+
+// Regression (independent test of 2026-11-14): typing «١٢٫٥٠» key by key gave 50, because the
+// field was a browser number field whose value reads as empty while the number is unfinished
+// («12.»). Amounts and quantities are text fields marked data-number; these are their rules.
+describe("typing a number key by key", () => {
+  /** Types the characters one at a time at the end of the field, as a keyboard does. */
+  const type = (keys: string, opts: { negative?: boolean } = {}) => {
+    const seen: string[] = [];
+    let v = "";
+    for (const k of keys) { v = editNumberText(v + k, v.length + 1, opts).value; seen.push(v); }
+    return seen;
+  };
+
+  it("keeps every unfinished state: ١٢٫٥٠ is 1, 12, 12., 12.5, 12.50 and never 50", () => {
+    expect(type("١٢٫٥٠")).toEqual(["1", "12", "12.", "12.5", "12.50"]);
+    expect(type("12.50")).toEqual(["1", "12", "12.", "12.5", "12.50"]);
+    expect(type("۱۲٫۵")).toEqual(["1", "12", "12.", "12.5"]);
+    expect(type("12,5")).toEqual(["1", "12", "12.", "12.5"]);         // a comma typed as the decimal mark
+    expect(type("٫٥")).toEqual([".", ".5"]);                           // starting with the mark
+    expect(type("١٢٫٫٥")).toEqual(["1", "12", "12.", "12.", "12.5"]);   // a second mark is not taken
+    expect(type("12a5")).toEqual(["1", "12", "12", "125"]);            // a letter is not taken, as in a number field
+    expect(type("-5")).toEqual(["", "5"]);                             // no minus where the field starts at zero
+    expect(type("-5", { negative: true })).toEqual(["-", "-5"]);
+  });
+
+  it("editing in the middle, deleting, and where the cursor goes", () => {
+    // «12.50» with ٣ typed after the 1: 132.50, cursor after the 3.
+    expect(editNumberText("1٣2.50", 2)).toEqual({ value: "132.50", caret: 2 });
+    // Deleting the point from 12.50 leaves 1250 as typed (nothing invented).
+    expect(editNumberText("1250", 2)).toEqual({ value: "1250", caret: 2 });
+    // A point typed before an existing one: the first is kept, the later one goes.
+    expect(editNumberText("1.2.50", 2)).toEqual({ value: "1.250", caret: 2 });
+    // Deleting back to nothing is nothing, not 0.
+    expect(editNumberText("", 0)).toEqual({ value: "", caret: 0 });
+  });
+
+  it("a paste is one whole number or it is refused; leaving the field finishes the text without changing its amount", () => {
+    expect(pastedNumber("١٢٫٥٠")).toBe("12.50");
+    expect(pastedNumber(" 12.50 ")).toBe("12.50");
+    expect(pastedNumber("١٬٢٥٠٫٥")).toBe("1250.5");
+    expect(pastedNumber("1,250.50")).toBe("1250.50");
+    expect(pastedNumber("12,5")).toBe("12.5");
+    expect(pastedNumber("12abc")).toBeNull();
+    expect(pastedNumber("1.2.3")).toBeNull();
+    expect(pastedNumber("جنيه")).toBeNull();
+    expect(pastedNumber("")).toBeNull();
+    expect(pastedNumber("-5")).toBeNull();
+    expect(pastedNumber("-5", { negative: true })).toBe("-5");
+
+    expect(finishNumberText("12.")).toBe("12");
+    expect(finishNumberText("12.50")).toBe("12.50");
+    expect(finishNumberText(".5")).toBe("0.5");
+    expect(finishNumberText(".")).toBe("");
+    expect(finishNumberText("-")).toBe("");
+    expect(finishNumberText("")).toBe("");
+    // What the server then reads is the same amount.
+    expect(poundsToPiasters(finishNumberText(type("١٢٫٥٠").at(-1)!))).toBe(1250);
+  });
+
+  it("the field's own min, max and step still decide, exactly as a number field's do", () => {
+    const money = { min: "0", step: "0.01" };
+    expect(numberProblem("12.50", money)).toBeNull();
+    expect(numberProblem("12.", money)).toBeNull();          // unfinished, still 12
+    expect(numberProblem("0", money)).toBeNull();
+    expect(numberProblem("", money)).toBeNull();             // empty is for `required` to judge
+    expect(numberProblem("1.234", money)).toBe("step");      // no third decimal in an amount
+    expect(numberProblem("0.1", money)).toBeNull();
+    expect(numberProblem("0.07", money)).toBeNull();         // decimal arithmetic does not misjudge
+    expect(numberProblem(".", money)).toBe("bad");           // not silently nothing
+    // A whole-number quantity (no step given): no fractions get in.
+    expect(numberProblem("3", { min: "1" })).toBeNull();
+    expect(numberProblem("2.5", { min: "1" })).toBe("step");
+    expect(numberProblem("0", { min: "1" })).toBe("under");
+    expect(numberProblem("101", { min: "0", max: "100", step: "0.01" })).toBe("over");
+    // A quantity whose decimals the item decides on the server: any decimals here, but not below its least.
+    expect(numberProblem("2.5", { min: "0.001", step: "any" })).toBeNull();
+    expect(numberProblem("0", { min: "0.001", step: "any" })).toBe("under");
+  });
+
+  it("no page uses a browser number field any more, and every number field keeps a numeric keypad", () => {
+    const files: string[] = [];
+    const walk = (dir: string) => { for (const f of readdirSync(dir)) { const p = path.join(dir, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith(".tsx")) files.push(p); } };
+    walk(path.join(__dirname, "..", "src"));
+    const bad: string[] = [];
+    let fields = 0;
+    for (const f of files) {
+      const src = readFileSync(f, "utf8");
+      if (/type="number"/.test(src)) bad.push(`${f}: type="number"`);
+      for (const tag of src.match(/<input\b[^<]*?data-number[^<]*?\/>/gs) ?? []) { fields++; if (!/type="text"/.test(tag) || !/inputMode="(decimal|numeric)"/.test(tag)) bad.push(`${f}: ${tag.slice(0, 80)}`); }
+    }
+    expect(bad).toEqual([]);
+    expect(fields).toBeGreaterThan(50);
   });
 });

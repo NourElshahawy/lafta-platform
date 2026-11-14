@@ -8,7 +8,8 @@ import { useEffect } from "react";
 
 export function NumberFocus() {
   useEffect(() => {
-    const isNumber = (t: EventTarget | null): t is HTMLInputElement => t instanceof HTMLInputElement && t.type === "number";
+    // Number fields are text fields marked data-number (see form-manners.tsx).
+    const isNumber = (t: EventTarget | null): t is HTMLInputElement => t instanceof HTMLInputElement && (t.type === "number" || t.dataset.number !== undefined);
     const onFocus = (e: FocusEvent) => { if (isNumber(e.target)) { const el = e.target; requestAnimationFrame(() => { try { el.select(); } catch { /* not selectable */ } }); } };
     const onWheel = (e: WheelEvent) => { if (isNumber(e.target) && document.activeElement === e.target) e.target.blur(); };
     document.addEventListener("focusin", onFocus);

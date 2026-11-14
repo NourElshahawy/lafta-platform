@@ -36,9 +36,9 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
         )}
         <form action={addService} className="card inline-form">
           <label>اسم الخدمة<input name="name" required /></label>
-          <label>المدة بالدقايق<input name="durationMin" type="number" min={5} max={1440} defaultValue={30} required /></label>
-          <label>السعر بالجنيه<input name="price" type="number" min={0} step="0.01" required /></label>
-          <label>الضريبة %<input name="taxPercent" type="number" min={0} max={100} step="0.01" defaultValue={14} /></label>
+          <label>المدة بالدقايق<input name="durationMin" type="text" data-number="" inputMode="decimal" min={5} max={1440} defaultValue={30} required /></label>
+          <label>السعر بالجنيه<input name="price" type="text" data-number="" inputMode="decimal" min={0} step="0.01" required /></label>
+          <label>الضريبة %<input name="taxPercent" type="text" data-number="" inputMode="decimal" min={0} max={100} step="0.01" defaultValue={14} /></label>
           <button type="submit">ضيف الخدمة</button>
         </form>
       </section>

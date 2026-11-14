@@ -54,7 +54,7 @@ export default async function StorePage({ params, searchParams }: P & { searchPa
                     <input type="hidden" name="slug" value={slug} />
                     <input type="hidden" name="itemId" value={p.itemId} />
                     <label className="sr-only" htmlFor={`q-${p.itemId}`}>الكمية</label>
-                    <input id={`q-${p.itemId}`} name="qty" type="number" min={1} max={Math.min(99, p.available ?? 99)} defaultValue={1} />
+                    <input id={`q-${p.itemId}`} name="qty" type="text" data-number="" inputMode="decimal" min={1} max={Math.min(99, p.available ?? 99)} defaultValue={1} />
                     <button type="submit">ضيف للسلة</button>
                   </form>
                 )}

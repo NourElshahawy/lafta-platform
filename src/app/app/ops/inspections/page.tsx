@@ -60,8 +60,8 @@ export default async function InspectionsPage({ searchParams }: { searchParams: 
               <div key={i} className="inline-form" style={{ marginTop: 0 }}>
                 <label>بند {i + 1}<input name={`q_${i}`} required={i === 0} placeholder={i === 0 ? "مثال: درجة الحرارة" : ""} /></label>
                 <label>النوع<select name={`kind_${i}`}><option value="pass_fail">تمام / مش تمام</option><option value="number">رقم</option></select></label>
-                <label>أقل رقم<input name={`min_${i}`} type="number" step="any" /></label>
-                <label>أكبر رقم<input name={`max_${i}`} type="number" step="any" /></label>
+                <label>أقل رقم<input name={`min_${i}`} type="text" data-number="" inputMode="decimal" step="any" /></label>
+                <label>أكبر رقم<input name={`max_${i}`} type="text" data-number="" inputMode="decimal" step="any" /></label>
               </div>
             ))}
             <button type="submit">احفظ القائمة</button>

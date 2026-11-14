@@ -75,7 +75,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
             <select name="customerId" required>{d.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           </label>
           <label>الفرصة<input name="title" required placeholder="مثلًا: باقة 10 جلسات" /></label>
-          <label>القيمة بالجنيه<input name="value" type="number" min={0} step="0.01" required /></label>
+          <label>القيمة بالجنيه<input name="value" type="text" data-number="" inputMode="decimal" min={0} step="0.01" required /></label>
           <label>متوقّع تتقفل<input name="expectedClose" type="date" /></label>
           <button type="submit">افتح فرصة</button>
         </form>
@@ -99,7 +99,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
                 <form action={convertLeadAction} className="pay">
                   <input type="hidden" name="leadId" value={l.id} />
                   <input name="title" placeholder="فرصة (اختياري)" aria-label="عنوان الفرصة" />
-                  <input name="value" type="number" min={0} step="0.01" placeholder="القيمة" aria-label="القيمة" />
+                  <input name="value" type="text" data-number="" inputMode="decimal" min={0} step="0.01" placeholder="القيمة" aria-label="القيمة" />
                   <button>حوّله لعميل</button>
                 </form>
                 <form action={loseLeadAction} className="pay">

@@ -81,7 +81,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
             <form action={refundAction} className="row">
               <input type="hidden" name="returnId" value={r.id} />
               <input type="hidden" name="formKey" value={randomUUID()} />
-              <label>{r.kind === "supplier" ? "استلمنا من المورد" : "رد للعميل"}<input name="amount" type="number" min={0.01} step="0.01" max={left / 100} defaultValue={left / 100} /></label>
+              <label>{r.kind === "supplier" ? "استلمنا من المورد" : "رد للعميل"}<input name="amount" type="text" data-number="" inputMode="decimal" min={0.01} step="0.01" max={left / 100} defaultValue={left / 100} /></label>
               <select name="method" defaultValue="cash" aria-label="طريقة الرد"><option value="cash">كاش</option><option value="card">كارت</option><option value="transfer">تحويل</option></select>
               <OverdrawField show={r.canOverdraw} />
               <button>سجّل الرد</button>

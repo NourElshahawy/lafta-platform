@@ -81,13 +81,13 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
                     <input type="hidden" name="workOrderId" value={w.id} />
                     <label>قطعة غيار<select name="itemId">{d.parts.items.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
                     <label>من مخزن<select name="warehouseId">{d.parts.warehouses.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-                    <label>الكمية<input name="qty" type="number" min={1} defaultValue={1} /></label>
+                    <label>الكمية<input name="qty" type="text" data-number="" inputMode="decimal" min={1} defaultValue={1} /></label>
                     <button className="secondary">اطلب القطعة</button>
                   </form>
                 )}
                 <form action={workOrderStatusAction} className="inline-form">
                   <input type="hidden" name="workOrderId" value={w.id} />
-                  <label>دقايق الشغل<input name="laborMinutes" type="number" min={0} defaultValue={0} /></label>
+                  <label>دقايق الشغل<input name="laborMinutes" type="text" data-number="" inputMode="decimal" min={0} defaultValue={0} /></label>
                   <label>ملاحظات<input name="notes" /></label>
                   {w.status === "open" && <button name="status" value="in_progress" className="secondary">بدأنا</button>}
                   <button name="status" value="done">خلصت الصيانة</button>
@@ -108,7 +108,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
             <label>الفرع<select name="branchId">{d.manageBranches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
             <label>المكان<input name="location" /></label>
             <label>الرقم المسلسل<input name="serial" /></label>
-            <label>صيانة كل كام يوم<input name="serviceEveryDays" type="number" min={1} placeholder="مثال: 90" /></label>
+            <label>صيانة كل كام يوم<input name="serviceEveryDays" type="text" data-number="" inputMode="decimal" min={1} placeholder="مثال: 90" /></label>
             <button type="submit">سجّل</button>
           </form>
         </>

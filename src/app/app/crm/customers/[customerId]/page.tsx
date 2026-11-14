@@ -117,7 +117,7 @@ export default async function CustomerPage({
             <input type="hidden" name="customerId" value={customerId} />
             <input type="hidden" name="back" value={here} />
             <label>الفرصة<input name="title" required /></label>
-            <label>القيمة بالجنيه<input name="value" type="number" min={0} step="0.01" required /></label>
+            <label>القيمة بالجنيه<input name="value" type="text" data-number="" inputMode="decimal" min={0} step="0.01" required /></label>
             <button type="submit">افتح فرصة</button>
           </form>
 

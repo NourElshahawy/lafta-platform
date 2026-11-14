@@ -87,8 +87,8 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
         <label>نوع المصروف
           <select name="accountCode" defaultValue="5101">{d.accounts.map((a) => <option key={a.code} value={a.code}>{a.nameAr}</option>)}</select>
         </label>
-        <label>المبلغ قبل الضريبة بالجنيه<input name="subtotal" type="number" min={0.01} step="0.01" required /></label>
-        <label>ضريبة القيمة المضافة بالجنيه (لو موجودة)<input name="tax" type="number" min={0} step="0.01" defaultValue="0" /></label>
+        <label>المبلغ قبل الضريبة بالجنيه<input name="subtotal" type="text" data-number="" inputMode="decimal" min={0.01} step="0.01" required /></label>
+        <label>ضريبة القيمة المضافة بالجنيه (لو موجودة)<input name="tax" type="text" data-number="" inputMode="decimal" min={0} step="0.01" defaultValue="0" /></label>
         <label>اتدفع من<select name="paidFrom" defaultValue="cash"><option value="cash">الخزنة (كاش)</option><option value="bank">البنك</option></select></label>
         <OverdrawField show={d.canOverdraw} />
         <label>ملاحظة<input name="description" maxLength={500} /></label>

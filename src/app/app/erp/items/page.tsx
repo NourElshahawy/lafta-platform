@@ -38,9 +38,9 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
           <h3>صنف جديد</h3>
           <div className="field-grid">
             <label className="wide">اسم الصنف<input name="name" required maxLength={200} placeholder="مثال: لمبة LED 12 وات" /></label>
-            <label>سعر الشراء (بالجنيه)<input name="refCost" type="number" inputMode="decimal" min={0} step="0.01" placeholder="0" /></label>
-            <label>سعر البيع (بالجنيه)<input name="salePrice" type="number" inputMode="decimal" min={0} step="0.01" placeholder="0" required /></label>
-            <label>عندك منه كام دلوقتي؟ (اختياري)<input name="openingQty" type="number" inputMode="decimal" min={0} step="any" placeholder="0" /></label>
+            <label>سعر الشراء (بالجنيه)<input name="refCost" type="text" data-number="" inputMode="decimal" min={0} step="0.01" placeholder="0" /></label>
+            <label>سعر البيع (بالجنيه)<input name="salePrice" type="text" data-number="" inputMode="decimal" min={0} step="0.01" placeholder="0" required /></label>
+            <label>عندك منه كام دلوقتي؟ (اختياري)<input name="openingQty" type="text" data-number="" inputMode="decimal" min={0} step="any" placeholder="0" /></label>
             {d.warehouses.length > 1 && (
               <label>في أنهي مخزن؟<select name="warehouseId" defaultValue="">
                 <option value="">اختار المخزن (لو كتبت كمية)</option>
@@ -58,7 +58,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
               <label>بتبيعه بإيه؟ (الوحدة)<input name="unit" defaultValue="قطعة" maxLength={30} list="unit-ideas" /></label>
               <datalist id="unit-ideas"><option value="قطعة" /><option value="علبة" /><option value="متر" /><option value="كيلو" /><option value="لفة" /><option value="كرتونة" /></datalist>
               <label>الكود أو الباركود<input name="sku" dir="ltr" maxLength={60} /></label>
-              <label>نبّهني لما يوصل لـ (حد الطلب)<input name="reorderLevel" type="number" inputMode="decimal" min={0} step="any" placeholder="0" /></label>
+              <label>نبّهني لما يوصل لـ (حد الطلب)<input name="reorderLevel" type="text" data-number="" inputMode="decimal" min={0} step="any" placeholder="0" /></label>
               <label>بيتباع بكسور؟
                 <select name="qtyDecimals" defaultValue="0">
                   <option value="0">لا، بالوحدة الكاملة (قطعة، علبة)</option>
@@ -70,7 +70,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
               <label>النوع
                 <select name="kind" defaultValue="stock"><option value="stock">بضاعة لها مخزون</option><option value="service">خدمة (من غير مخزون)</option></select>
               </label>
-              {d.registered && <label>ضريبة القيمة المضافة على الصنف %<input name="taxPercent" type="number" inputMode="decimal" min={0} max={100} step="0.01" defaultValue={d.defaultTax} /></label>}
+              {d.registered && <label>ضريبة القيمة المضافة على الصنف %<input name="taxPercent" type="text" data-number="" inputMode="decimal" min={0} max={100} step="0.01" defaultValue={d.defaultTax} /></label>}
             </div>
             <p className="muted small">الوحدة هي اللي بتعدّ بيها الصنف وانت بتبيعه: قطعة، علبة، متر. لو مش متأكد سيبها «قطعة».</p>
           </details>

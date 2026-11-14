@@ -41,7 +41,7 @@ export default async function InspectionPage({ params, searchParams }: { params:
                   <td>{it.question}{it.kind === "number" && <span className="muted small"> (المسموح {it.min ?? "—"} لحد {it.max ?? "—"})</span>}{a && !a.passed && <span className="badge" style={{ borderColor: "var(--danger)" }}>مش تمام</span>}</td>
                   <td>
                     {it.kind === "number"
-                      ? <input name={`a_${it.id}`} type="number" step="any" defaultValue={a?.value ?? ""} disabled={!open} aria-label={it.question} />
+                      ? <input name={`a_${it.id}`} type="text" data-number="" inputMode="decimal" step="any" defaultValue={a?.value ?? ""} disabled={!open} aria-label={it.question} />
                       : (
                         <select name={`a_${it.id}`} defaultValue={a ? (a.passed ? "pass" : "fail") : ""} disabled={!open} aria-label={it.question}>
                           <option value="">—</option><option value="pass">تمام</option><option value="fail">مش تمام</option>

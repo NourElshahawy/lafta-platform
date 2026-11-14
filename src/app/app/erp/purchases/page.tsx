@@ -62,7 +62,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                       {toReceive.map((l) => (
                         <label key={l.id} className="small">{l.itemName}
                           <input type="hidden" name="lineId" value={l.id} />
-                          <input name={`qty_${l.id}`} type="number" min={0} step="any" max={qtySub(l.qty, l.receivedQty)} defaultValue={qtySub(l.qty, l.receivedQty)} />
+                          <input name={`qty_${l.id}`} type="text" data-number="" inputMode="decimal" min={0} step="any" max={qtySub(l.qty, l.receivedQty)} defaultValue={qtySub(l.qty, l.receivedQty)} />
                         </label>
                       ))}
                       <button>استلم</button>
@@ -99,8 +99,8 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                 <option value="">{i === 0 ? "اختار صنف" : "صنف تاني (اختياري)"}</option>
                 {d.items.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
               </select>
-              <input name={`qty_${i}`} type="number" min={0.001} step="any" placeholder="الكمية" aria-label="الكمية" />
-              <input name={`cost_${i}`} type="number" min={0} step="0.01" placeholder="سعر الوحدة بالجنيه" aria-label="سعر الوحدة" />
+              <input name={`qty_${i}`} type="text" data-number="" inputMode="decimal" min={0.001} step="any" placeholder="الكمية" aria-label="الكمية" />
+              <input name={`cost_${i}`} type="text" data-number="" inputMode="decimal" min={0} step="0.01" placeholder="سعر الوحدة بالجنيه" aria-label="سعر الوحدة" />
             </div>
           ))}
           <button type="submit">اعمل أمر الشراء</button>
@@ -121,7 +121,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
               <form action={paySupplierAction} className="pay">
                 <input type="hidden" name="billId" value={b.id} />
                 <input type="hidden" name="formKey" value={randomUUID()} />
-                <input name="amount" type="number" min={0.01} step="0.01" defaultValue={(b.total - b.paid) / 100} aria-label="المبلغ" />
+                <input name="amount" type="text" data-number="" inputMode="decimal" min={0.01} step="0.01" defaultValue={(b.total - b.paid) / 100} aria-label="المبلغ" />
                 <select name="method" defaultValue="transfer" aria-label="طريقة الدفع"><option value="transfer">تحويل</option><option value="cash">كاش</option></select>
                 <OverdrawField show={d.canOverdraw} />
                 <button>سدّد</button>

@@ -38,7 +38,7 @@ export default async function CartPage({ params, searchParams }: { params: Promi
                     <form action={updateCartAction} className="qty-form">
                       <input type="hidden" name="slug" value={slug} />
                       <input type="hidden" name="itemId" value={l.itemId} />
-                      <input name="qty" type="number" min={0} max={99} defaultValue={l.qty} aria-label={`كمية ${l.name}`} />
+                      <input name="qty" type="text" data-number="" inputMode="decimal" min={0} max={99} defaultValue={l.qty} aria-label={`كمية ${l.name}`} />
                       <button className="secondary">عدّل</button>
                     </form>
                   </td>

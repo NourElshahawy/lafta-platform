@@ -128,7 +128,7 @@ function BookingRow({ b, timezone }: { b: BookingView; timezone: string }) {
             <input type="hidden" name="invoiceId" value={b.invoice.id} />
             <input type="hidden" name="formKey" value={randomUUID()} />
             <label className="sr-only" htmlFor={`amt-${b.id}`}>المبلغ بالجنيه</label>
-            <input id={`amt-${b.id}`} name="amount" type="number" min={0.01} step="0.01" defaultValue={due / 100} required />
+            <input id={`amt-${b.id}`} name="amount" type="text" data-number="" inputMode="decimal" min={0.01} step="0.01" defaultValue={due / 100} required />
             <select name="method" aria-label="طريقة الدفع" defaultValue="cash">
               <option value="cash">كاش</option>
               <option value="card">كارت</option>

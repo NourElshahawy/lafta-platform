@@ -49,9 +49,9 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
                   <td colSpan={4}>
                     <form action={updateLineAction} className="row" id={`l-${l.id}`}>
                       <input type="hidden" name="lineId" value={l.id} />
-                      <input name="daysWorked" type="number" min={0} max={30} defaultValue={l.daysWorked} aria-label="أيام الشغل" />
-                      <input name="allowances" type="number" min={0} step="0.01" defaultValue={l.allowances / 100} aria-label="البدلات" />
-                      <input name="deductions" type="number" min={0} step="0.01" defaultValue={l.deductions / 100} aria-label="الخصومات" />
+                      <input name="daysWorked" type="text" data-number="" inputMode="decimal" min={0} max={30} defaultValue={l.daysWorked} aria-label="أيام الشغل" />
+                      <input name="allowances" type="text" data-number="" inputMode="decimal" min={0} step="0.01" defaultValue={l.allowances / 100} aria-label="البدلات" />
+                      <input name="deductions" type="text" data-number="" inputMode="decimal" min={0} step="0.01" defaultValue={l.deductions / 100} aria-label="الخصومات" />
                       <span>{money(l.net)}</span>
                     </form>
                   </td>
@@ -87,7 +87,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
         <label>الاسم<input name="name" required /></label>
         <label>الوظيفة<input name="jobTitle" /></label>
         <label>الفرع<select name="branchId">{d.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-        <label>المرتب الأساسي بالجنيه<input name="baseSalary" type="number" min={0} step="0.01" required /></label>
+        <label>المرتب الأساسي بالجنيه<input name="baseSalary" type="text" data-number="" inputMode="decimal" min={0} step="0.01" required /></label>
         <button type="submit">ضيف موظف</button>
       </form>
     </>

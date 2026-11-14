@@ -38,7 +38,7 @@ export default async function NewReturnPage({ searchParams }: { searchParams: Pr
                 <tr key={l.sourceLineId}>
                   <td>{l.name} <span className="muted small">({money(l.unitPrice)} لل{l.unit})</span><input type="hidden" name="lineId" value={l.sourceLineId} /></td>
                   <td>{count(l.qty)} {l.unit}</td><td>{count(l.returned)}</td>
-                  <td><input name={`qty_${l.sourceLineId}`} type="number" min={0} step="any" max={l.returnable} placeholder={`لحد ${count(l.returnable)}`} aria-label={`الكمية الراجعة من ${l.name}`} /></td>
+                  <td><input name={`qty_${l.sourceLineId}`} type="text" data-number="" inputMode="decimal" min={0} step="any" max={l.returnable} placeholder={`لحد ${count(l.returnable)}`} aria-label={`الكمية الراجعة من ${l.name}`} /></td>
                   {kind !== "supplier" && (
                     <td>
                       <select name={`cond_${l.sourceLineId}`} defaultValue="inspect" aria-label="حالة الصنف">
