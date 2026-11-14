@@ -252,8 +252,19 @@ async function customerDiscountBp(tx: Tx, customerId: string | null): Promise<nu
 /** A line's share of the customer's fixed discount: the rate on the line's gross amount, rounded half up to the piaster. */
 export const fixedDiscount = (gross: number, bp: number): number => Math.floor((gross * bp + 5000) / 10000);
 
+/** One line of a sale exactly as it was priced: what a manager's approval is bound to (modules/approvals). */
+export interface PricedLine {
+  itemId: string; qty: number; unitPrice: number;
+  /** The seller's own discount, and the customer's fixed one, on the whole line, before tax. */
+  manualDiscount: number; customerDiscount: number;
+  taxBp: number; tax: number; total: number;
+}
+export interface PricedSale { customerDiscountBp: number; lines: PricedLine[]; subtotal: number; discount: number; tax: number; total: number }
+
 export interface SaleResult {
   id: string; number: string; subtotal: number; discount: number; tax: number; total: number; cost: number;
+  /** How each line was priced. Present on the call that made the sale (not on a retry that found it). */
+  priced?: PricedSale;
   /** A sale on credit: its invoice, what was received with it and what is still owed. Absent on a sale paid in full. */
   credit?: { invoiceId: string; invoiceNumber: string; paid: number; due: number; dueDate: string | null };
   /** Settled from the customer's purchase credit (no money), and what credit they have left. Absent when none was used. */
@@ -453,19 +464,25 @@ export async function sell(
       lines: changed.map((l) => ({ itemId: l.itemId, listPrice: l.listPrice, unitPrice: l.unitPrice, discount: l.manual })),
     });
   }
-  return { id: saleId, number, subtotal, discount, tax, total, cost, ...(credit ? { credit } : {}), ...(d.useCredit > 0 ? { creditApplied: d.useCredit, creditLeft } : {}) };
+  const priced: PricedSale = {
+    customerDiscountBp: customerBp, subtotal, discount, tax, total,
+    lines: lines.map((l) => ({ itemId: l.itemId, qty: l.qty, unitPrice: l.unitPrice, manualDiscount: l.manual, customerDiscount: l.discount - l.manual, taxBp: l.taxBp, tax: l.tax, total: l.gross - l.discount + l.tax })),
+  };
+  return { id: saleId, number, subtotal, discount, tax, total, cost, priced, ...(credit ? { credit } : {}), ...(d.useCredit > 0 ? { creditApplied: d.useCredit, creditLeft } : {}) };
 }
 
 export interface SaleQuote {
   branchId: string; registerName: string;
   lines: { itemId: string; name: string; qty: number; unitPrice: number; discount: number; tax: number; total: number }[];
   subtotal: number; discount: number; tax: number; total: number;
+  /** The same line-by-line pricing sell() reports, for an approval to be bound to. */
+  priced: PricedSale;
 }
 
 /**
  * What a sale would come to if it were made now, by the same pricing rules as sell(), with
  * nothing recorded: no stock, no entry, no document. For a draft waiting for approval. The sale
- * itself prices again when it runs, and an approval is void if the total is no longer the same.
+ * itself prices again when it runs, and an approval is void if any line is no longer priced the same.
  */
 export async function quoteSale(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>): Promise<SaleQuote> {
   const d = saleSchema.parse(input);
@@ -479,6 +496,7 @@ export async function quoteSale(tx: Tx, ctx: Ctx, input: z.input<typeof saleSche
   const rate = await saleTaxRate(tx);
   const customerBp = await customerDiscountBp(tx, d.customerId);
   const lines: SaleQuote["lines"] = [];
+  const pricedLines: PricedLine[] = [];
   for (const l of d.lines) {
     const it = await tx.query<{ sale_price: string; tax_bp: number; name: string }>("SELECT sale_price, tax_bp, name FROM items WHERE id = $1 AND is_active", [l.itemId]);
     if (!it.rows[0]) throw notFound("item");
@@ -490,13 +508,16 @@ export async function quoteSale(tx: Tx, ctx: Ctx, input: z.input<typeof saleSche
     const gross = lineAmount(l.qty, unitPrice);
     const discount = l.discount + fixedDiscount(gross, customerBp);
     if (discount > gross) throw invalid("a discount cannot be more than the line");
-    const tax = taxOf(gross - discount, rate(it.rows[0].tax_bp));
+    const taxBp = rate(it.rows[0].tax_bp);
+    const tax = taxOf(gross - discount, taxBp);
     lines.push({ itemId: l.itemId, name: it.rows[0].name, qty: l.qty, unitPrice, discount, tax, total: gross - discount + tax });
+    pricedLines.push({ itemId: l.itemId, qty: l.qty, unitPrice, manualDiscount: l.discount, customerDiscount: discount - l.discount, taxBp, tax, total: gross - discount + tax });
   }
   const subtotal = lines.reduce((a, l) => a + lineAmount(l.qty, l.unitPrice), 0);
   const discount = lines.reduce((a, l) => a + l.discount, 0);
   const tax = lines.reduce((a, l) => a + l.tax, 0);
-  return { branchId: s.branch_id, registerName: s.name, lines, subtotal, discount, tax, total: subtotal - discount + tax };
+  const total = subtotal - discount + tax;
+  return { branchId: s.branch_id, registerName: s.name, lines, subtotal, discount, tax, total, priced: { customerDiscountBp: customerBp, lines: pricedLines, subtotal, discount, tax, total } };
 }
 
 /** The debt of a cashier sale made on credit, as it stands now; null for a sale paid in full. Callers check who may read it. */

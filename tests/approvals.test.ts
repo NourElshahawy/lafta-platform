@@ -260,3 +260,65 @@ describe("the two rights are given separately, with one shortcut for both", () =
     expect(await code(as(other.owner, other.orgId, (tx, ctx) => setSellingRights(tx, ctx, { membershipId: m, credit: true, collect: true })))).toBe("not_found");
   });
 });
+
+describe("an approval is bound to each line, not only to the total (independent review, finding 3)", () => {
+  it("two prices that move in opposite directions and leave the total unchanged void the approval; so does a rewritten line summary", async () => {
+    const s = await shop("محل ثبات الإجمالي");
+    const second = await as(s.org.owner, s.org.orgId, async (tx, ctx) => {
+      const itemId = await createItem(tx, ctx, { name: "غسالة", salePrice: 50000, refCost: 30000 });
+      await addOpeningStock(tx, ctx, { itemId, qty: 20, unitCost: 30000 });
+      return itemId;
+    });
+    const two = { ...s.sale, lines: [{ itemId: s.itemId, qty: 1 }, { itemId: second, qty: 1 }] };
+    const a = await ask(s, two);
+    // What the manager reads and what the approval is bound to: every line with its price, discounts and tax.
+    const mine = (await as(s.cashier, s.org.orgId, (tx, ctx) => myRequests(tx, ctx)))[0]!;
+    expect(mine.summary.priced).toMatchObject({
+      customerDiscountBp: 0, total: 150000,
+      lines: [
+        { itemId: s.itemId, qty: 1, unitPrice: 100000, manualDiscount: 0, customerDiscount: 0, taxBp: 0, tax: 0, total: 100000 },
+        { itemId: second, qty: 1, unitPrice: 50000, manualDiscount: 0, customerDiscount: 0, taxBp: 0, tax: 0, total: 50000 },
+      ],
+    });
+    await approve(s, a.requestId);
+    // +100 on one item, −100 on the other: the sale still comes to 1500.
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => changeItemPrice(tx, ctx, { itemId: s.itemId, newPrice: 110000, reason: "تغيير سعر" }));
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => changeItemPrice(tx, ctx, { itemId: second, newPrice: 40000, reason: "تغيير سعر" }));
+    expect(await code(run(s, a.requestId))).toBe("approval_stale");
+    expect(await counts(s)).toMatchObject({ sales: 0, invoices: 0, payments: 0 });
+    expect((await as(s.cashier, s.org.orgId, (tx, ctx) => myRequests(tx, ctx)))[0]!.state).toBe("approved"); // not spent
+    // Back to the approved prices: the very same approval runs.
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => changeItemPrice(tx, ctx, { itemId: s.itemId, newPrice: 100000, reason: "رجوع السعر" }));
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => changeItemPrice(tx, ctx, { itemId: second, newPrice: 50000, reason: "رجوع السعر" }));
+    expect(await run(s, a.requestId)).toMatchObject({ kind: "sale", sale: { total: 150000 } });
+
+    // The stored line details cannot be rewritten to match new prices (as someone with database access would try).
+    const b = await ask(s, two);
+    await approve(s, b.requestId);
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => changeItemPrice(tx, ctx, { itemId: s.itemId, newPrice: 110000, reason: "تغيير سعر" }));
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => changeItemPrice(tx, ctx, { itemId: second, newPrice: 40000, reason: "تغيير سعر" }));
+    await q(s.org.owner, s.org.orgId, "UPDATE operation_drafts SET summary = jsonb_set(jsonb_set(summary, '{priced,lines,0,unitPrice}', '110000'), '{priced,lines,1,unitPrice}', '40000') WHERE id = $1", [b.draftId]);
+    expect(await code(run(s, b.requestId))).toBe("approval_stale");
+    expect((await counts(s)).sales).toBe(1);
+  });
+
+  it("a customer's fixed discount or the tax of a line that changed after the approval voids it, even when the cashier's request is the same", async () => {
+    const s = await shop("محل تغيّر الخصم والضريبة");
+    const { setCustomerDiscount } = await import("@/modules/catalog/service");
+    const a = await ask(s);
+    await approve(s, a.requestId);
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => setCustomerDiscount(tx, ctx, s.customerId, 500));
+    expect(await code(run(s, a.requestId))).toBe("approval_stale");
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => setCustomerDiscount(tx, ctx, s.customerId, 0));
+    // The company registers for VAT after the approval: every line now carries tax.
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => setVatStatus(tx, ctx, "registered"));
+    expect(await code(run(s, a.requestId))).toBe("approval_stale");
+    expect((await counts(s)).sales).toBe(0);
+    // An approval raised before line details were kept (no `priced`) is void, never trusted.
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => setVatStatus(tx, ctx, "not_registered"));
+    const old = await ask(s);
+    await q(s.org.owner, s.org.orgId, "UPDATE operation_drafts SET summary = summary - 'priced' WHERE id = $1", [old.draftId]);
+    await approve(s, old.requestId);
+    expect(await code(run(s, old.requestId))).toBe("approval_stale");
+  });
+});

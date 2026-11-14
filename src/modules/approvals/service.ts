@@ -28,7 +28,7 @@ import { AppError, notFound } from "@/server/kernel/errors";
 import { requestHash } from "@/server/kernel/idempotency";
 import type { Permission } from "@/server/kernel/permissions";
 import { notify } from "@/modules/notifications/service";
-import { quoteSale, saleSchema, sell, type SaleResult } from "@/modules/pos/service";
+import { quoteSale, saleSchema, sell, type PricedSale, type SaleResult } from "@/modules/pos/service";
 import { receiptSchema, recordReceipt, type ReceiptResult } from "@/modules/collections/service";
 import { creditBalance } from "@/modules/collections/credit";
 
@@ -48,9 +48,16 @@ export interface DraftSummary {
   /** Money to take now (a first payment or a collection), its method, credit used, and what stays owed. */
   paidNow: number; paidMethod: string | null; creditUsed: number; due: number; dueDate: string | null;
   method: string;
+  /**
+   * A sale: every line as it was priced when the request was raised (item, quantity, unit price,
+   * the seller's discount, the customer's fixed discount, tax rate and tax). The approval is bound
+   * to it, and the sale must price every line exactly so when it runs.
+   */
+  priced?: PricedSale;
 }
 
-const hashOf = (b: { orgId: string; branchId: string; requestedBy: string; draftId: string; revision: number; kind: string; payload: unknown; total: number }) => requestHash(b);
+const hashOf = (b: { orgId: string; branchId: string; requestedBy: string; draftId: string; revision: number; kind: string; payload: unknown; total: number; needs: readonly string[]; priced: PricedSale | null }) => requestHash(b);
+const pounds = (n: number) => (n / 100).toFixed(2);
 
 async function customerName(tx: Tx, id: string | null): Promise<string | null> {
   if (!id) return null;
@@ -73,7 +80,7 @@ async function raise(
     `INSERT INTO approval_requests (id, org_id, branch_id, draft_id, draft_revision, requested_by, needs, bound_hash, expires_at)
      VALUES ($1, $2, $3, $4, 1, $5, $6, $7, now() + make_interval(mins => $8))`,
     [requestId, ctx.orgId, d.branchId, draftId, ctx.userId, d.needs,
-      hashOf({ orgId: ctx.orgId, branchId: d.branchId, requestedBy: ctx.userId, draftId, revision: 1, kind: d.kind, payload: d.payload, total: d.summary.total }), REQUEST_MINUTES],
+      hashOf({ orgId: ctx.orgId, branchId: d.branchId, requestedBy: ctx.userId, draftId, revision: 1, kind: d.kind, payload: d.payload, total: d.summary.total, needs: d.needs, priced: d.summary.priced ?? null }), REQUEST_MINUTES],
   );
   await audit(tx, ctx, "approval.request", "approval_request", requestId, { draftId, kind: d.kind, needs: d.needs, total: d.summary.total, customer: d.summary.customerName });
   // The people who manage the till in that branch are told (by their effective access).
@@ -104,7 +111,16 @@ export async function requestSaleApproval(tx: Tx, ctx: Ctx, input: z.input<typeo
   if (payload.useCredit > 0 && payload.useCredit > (await creditBalance(tx, payload.customerId!))) throw new AppError(409, "credit_not_enough", "the customer has less credit than that");
   const summary: DraftSummary = {
     kind: "sale", customerName: name, method: payload.method,
-    lines: q.lines.map((l) => ({ text: `${l.name} × ${l.qty}`, amount: l.total })),
+    // What the manager reads for each line is what the approval is bound to: price, discounts and tax.
+    lines: q.lines.map((l, i) => {
+      const p = q.priced.lines[i]!;
+      const parts = [`${l.name} × ${l.qty}`, `السعر ${pounds(l.unitPrice)}`];
+      if (p.manualDiscount > 0) parts.push(`خصم البائع ${pounds(p.manualDiscount)}`);
+      if (p.customerDiscount > 0) parts.push(`خصم العميل الثابت ${pounds(p.customerDiscount)}`);
+      if (p.tax > 0) parts.push(`ضريبة ${pounds(p.tax)}`);
+      return { text: parts.join(" · "), amount: l.total };
+    }),
+    priced: q.priced,
     total: q.total, paidNow: onCredit ? payload.paidNow : q.total - payload.useCredit, paidMethod: onCredit ? (payload.paidNow > 0 ? payload.paidMethod : null) : payload.method,
     creditUsed: payload.useCredit, due: onCredit ? q.total - payload.paidNow - payload.useCredit : 0, dueDate: payload.dueDate,
   };
@@ -242,7 +258,7 @@ export async function executeApproved(tx: Tx, ctx: Ctx, requestId: string): Prom
   if (r.status === "pending") throw new AppError(409, "approval_pending", "a manager has not decided yet");
   if (r.status !== "approved") throw new AppError(409, "approval_closed", "this request was refused or cancelled");
   // The draft is exactly what was approved: same revision, same content, bound to the same people and place.
-  const bound = hashOf({ orgId: ctx.orgId, branchId: r.branch_id, requestedBy: r.requested_by, draftId: r.draft_id, revision: draft.revision, kind: draft.kind, payload: draft.payload, total: draft.summary.total });
+  const bound = hashOf({ orgId: ctx.orgId, branchId: r.branch_id, requestedBy: r.requested_by, draftId: r.draft_id, revision: draft.revision, kind: draft.kind, payload: draft.payload, total: draft.summary.total, needs: r.needs, priced: draft.summary.priced ?? null });
   if (draft.status !== "open" || draft.revision !== r.draft_revision || bound !== r.bound_hash) throw new AppError(409, "approval_stale", "the draft is not what was approved");
   // The approver still holds, now, what they approved with (a right taken back voids the approval).
   const m = await tx.query<{ id: string }>("SELECT id FROM memberships WHERE user_id = $1 AND org_id = app_current_org() AND status = 'active'", [r.decided_by]);
@@ -255,8 +271,13 @@ export async function executeApproved(tx: Tx, ctx: Ctx, requestId: string): Prom
   let resultId: string;
   if (draft.kind === "sale") {
     const sale = await sell(tx, ctx, { ...(draft.payload as z.input<typeof saleSchema>), idempotencyKey: key }, grant);
-    // A price or tax that changed since the approval makes another sale than the one approved.
-    if (sale.total !== draft.summary.total) throw new AppError(409, "approval_stale", "the sale no longer comes to the approved total");
+    // The manager approved these lines at these prices, discounts and taxes. The sale prices itself
+    // again as it runs; if ANY line came out differently (a price, the customer's fixed discount,
+    // a tax rate), it is another sale than the one approved, even when the total is the same.
+    // Throwing here undoes the sale: everything is in this one transaction.
+    if (!draft.summary.priced || !sale.priced || requestHash(sale.priced) !== requestHash(draft.summary.priced) || sale.total !== draft.summary.total) {
+      throw new AppError(409, "approval_stale", "the sale is no longer priced as it was approved");
+    }
     out = { kind: "sale", sale }; resultId = sale.id;
   } else {
     const receipt = await recordReceipt(tx, ctx, { ...(draft.payload as z.input<typeof receiptSchema>), idempotencyKey: key }, grant);
