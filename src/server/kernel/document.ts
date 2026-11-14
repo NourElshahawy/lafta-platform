@@ -81,6 +81,26 @@ export async function docParties(
   };
 }
 
+/**
+ * The logo at the head of a printed document. A document issued since identities are kept
+ * (migration 0036) carries the logo version it was issued with, or none: `asIssued` is true and
+ * a later change of the company's logo does not reach it. An older document has no record of
+ * what it carried: it shows today's logo and `asIssued` is false, so its page can say so.
+ */
+export interface DocBrand { logo: string | null; asIssued: boolean }
+
+const BRAND_TABLES = { pos_sale: "pos_sales", invoice: "invoices", return: "return_documents", receipt: "receipts" } as const;
+
+export async function documentBrand(tx: Tx, kind: keyof typeof BRAND_TABLES, id: string): Promise<DocBrand> {
+  const r = await tx.query<{ identity_kept: boolean; logo: string | null }>(
+    `SELECT d.identity_kept, l.logo FROM ${BRAND_TABLES[kind]} d LEFT JOIN company_logos l ON l.id = d.logo_id WHERE d.id = $1`, [id],
+  );
+  const d = r.rows[0];
+  if (d?.identity_kept) return { logo: d.logo, asIssued: true };
+  const now = await tx.query<{ logo: string | null }>("SELECT logo FROM organizations WHERE id = app_current_org()");
+  return { logo: now.rows[0]?.logo ?? null, asIssued: false };
+}
+
 /** A document as a page shows it: the fixed copy, or (for old documents) one rebuilt from current names. */
 export interface DocumentView {
   id: string;

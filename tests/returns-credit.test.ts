@@ -272,3 +272,19 @@ describe("a cash refund of a cashier sale comes out of that till's own drawer (i
     expect(await books(s.org)).toMatchObject({ cash: 100000, owedBack: 20000 });
   });
 });
+
+describe("an invoice says what was money and what was not (independent review, finding 4)", () => {
+  it("invoice 1000: 300 and 400 received, 300 settled by a credit note: 700 received, 300 by credit notes, nothing owed, never «1000 paid»", async () => {
+    const s = await sold("محل عرض التسوية", 30000);
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => recordReceipt(tx, ctx, { customerId: s.customerId, amount: 40000, method: "cash", allocations: [{ invoiceId: s.invoiceId, amount: 40000 }] }));
+    await returned(s, 3);
+    const d = (await debt(s))!;
+    expect(d).toMatchObject({ total: 100000, paid: 100000, due: 0, settlement: { received: 70000, fromCredit: 0, creditNotes: 30000 } });
+    const inv = await as(s.org.owner, s.org.orgId, (tx, ctx) => getInvoiceDocument(tx, ctx, s.invoiceId));
+    expect(inv.settlement).toEqual({ received: 70000, fromCredit: 0, creditNotes: 30000 });
+    // The books say the same: cash 700, credit notes 300, nothing owed and nothing owed back.
+    expect(await books(s.org)).toMatchObject({ cash: 70000, returns: 30000, receivable: 0, owedBack: 0 });
+    // The three always add up to what the invoice counts as settled.
+    expect(inv.settlement.received + inv.settlement.fromCredit + inv.settlement.creditNotes).toBe(inv.paid);
+  });
+});

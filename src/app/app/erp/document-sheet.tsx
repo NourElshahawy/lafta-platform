@@ -1,6 +1,6 @@
 // One printable page for a cashier receipt or a customer invoice, drawn from
 // the copy kept when the document was issued.
-import type { DocSnapshot } from "@/server/kernel/document";
+import type { DocBrand, DocSnapshot } from "@/server/kernel/document";
 import { count, money } from "../lib";
 
 const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل", credit: "آجل (على حساب العميل)" };
@@ -11,11 +11,17 @@ const KIND: Record<DocSnapshot["kind"], string> = {
 const qty = (n: number) => (Number.isInteger(n) ? count(n) : new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 3 }).format(n));
 const percent = (bp: number) => `${new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 2 }).format(bp / 100)}٪`;
 
-export function DocumentSheet({ doc, rebuilt, children, logo }: {
+/** Said on a document issued before each document kept its own logo: the logo shown is today's, not a record of the day it was issued. */
+export function LegacyLogoNote() {
+  return <p className="doc-note small" data-legacy-logo="">اللوجو المعروض هو لوجو المحل الحالي: المستند ده صدر قبل ما لفتة تحفظ مع كل مستند اللوجو اللي صدر بيه.</p>;
+}
+
+export function DocumentSheet({ doc, rebuilt, children, brand }: {
   doc: DocSnapshot; rebuilt: boolean; children?: React.ReactNode;
-  /** The shop's logo as it is now (branding, not part of the document's fixed copy). */
-  logo?: string | null;
+  /** The logo the document was issued with; or, for one issued before logos were kept with documents, today's logo (and the page says so). */
+  brand?: DocBrand;
 }) {
+  const logo = brand?.logo ?? null;
   const when = new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeStyle: "short", timeZone: doc.timezone }).format(new Date(doc.issuedAt));
   return (
     <article className="doc-sheet">
@@ -77,6 +83,7 @@ export function DocumentSheet({ doc, rebuilt, children, logo }: {
       </dl>
       {children}
       <p className="doc-note small">مستند داخلي من نظام لفتة للشركة، وليس فاتورة ضريبية إلكترونية رسمية.</p>
+      {brand && !brand.asIssued && brand.logo && <LegacyLogoNote />}
       {rebuilt && (
         <p className="doc-note small">المستند ده اتعمل قبل ما لفتة تحفظ نسخة ثابتة من كل مستند. الكميات والأسعار والمبالغ من المستند الأصلي، والأسماء معروضة زي ما هي دلوقتي.</p>
       )}

@@ -1,4 +1,5 @@
 // Organizations, branches, members and their roles.
+import { createHash } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
@@ -323,7 +324,8 @@ export async function companyLogo(tx: Tx): Promise<string | null> {
 export async function setCompanyLogo(tx: Tx, ctx: Ctx, dataUrl: string | null): Promise<void> {
   requirePermission(ctx.access, "org.manage");
   if (dataUrl === null || dataUrl === "") {
-    await tx.query("UPDATE organizations SET logo = NULL WHERE id = app_current_org()");
+    // The versions already used stay (documents issued with them still show them); none is in use now.
+    await tx.query("UPDATE organizations SET logo = NULL, logo_id = NULL WHERE id = app_current_org()");
     await audit(tx, ctx, "org.logo", "organization", ctx.orgId, { removed: true });
     return;
   }
@@ -332,6 +334,12 @@ export async function setCompanyLogo(tx: Tx, ctx: Ctx, dataUrl: string | null): 
   const bytes = Buffer.from(m[2]!, "base64");
   if (bytes.length === 0 || bytes.length > LOGO_MAX_BYTES) throw new AppError(400, "logo_too_big", "the logo must be 200 KB or smaller");
   if (!LOGO_KINDS[m[1]!]!(bytes)) throw new AppError(400, "bad_logo", "the file is not the kind of picture it says it is");
-  await tx.query("UPDATE organizations SET logo = $1 WHERE id = app_current_org()", [dataUrl]);
+  // Every logo the company uses is kept as a version of its own, so a document issued with it
+  // still shows it after the logo changes. The same picture again is the same version.
+  const sha = createHash("sha256").update(dataUrl, "utf8").digest("hex");
+  const had = await tx.query<{ id: string }>("SELECT id FROM company_logos WHERE sha256 = $1", [sha]);
+  const versionId = had.rows[0]?.id
+    ?? (await tx.query<{ id: string }>("INSERT INTO company_logos (org_id, sha256, logo, created_by) VALUES ($1, $2, $3, $4) RETURNING id", [ctx.orgId, sha, dataUrl, ctx.userId])).rows[0]!.id;
+  await tx.query("UPDATE organizations SET logo = $1, logo_id = $2 WHERE id = app_current_org()", [dataUrl, versionId]);
   await audit(tx, ctx, "org.logo", "organization", ctx.orgId, { type: m[1], bytes: bytes.length });
 }

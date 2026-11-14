@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
 import { getReturn } from "@/modules/returns/service";
+import { documentBrand } from "@/server/kernel/document";
 import { Flash } from "../../../flash";
 import { count, errorMessage, money, requireSession } from "../../../lib";
 import { PrintButton } from "../../../print-button";
@@ -30,7 +31,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
   const { user, org } = await requireSession();
   let r;
   try {
-    r = await withOrg(user.id, org.id, async (tx, ctx) => ({ ...(await getReturn(tx, ctx, returnId)), canOverdraw: ctx.access.grants.has("payment.overdraw") }));
+    r = await withOrg(user.id, org.id, async (tx, ctx) => ({ ...(await getReturn(tx, ctx, returnId)), canOverdraw: ctx.access.grants.has("payment.overdraw"), brand: await documentBrand(tx, "return", returnId) }));
   } catch (e) {
     return <><ErpNav /><section className="card"><p>{errorMessage(e)}</p><Link href="/app/erp/returns">ارجع للمرتجعات</Link></section></>;
   }
@@ -112,7 +113,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
       {r.snapshot && (
         <>
           <div className="row no-print"><PrintButton label="اطبع الإشعار أو احفظه PDF" /></div>
-          <DocumentSheet doc={r.snapshot} rebuilt={false} />
+          <DocumentSheet doc={r.snapshot} rebuilt={false} brand={r.brand} />
         </>
       )}
     </>

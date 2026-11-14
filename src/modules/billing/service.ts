@@ -255,8 +255,35 @@ export async function settleInvoiceFromCredit(
   return { paymentId, journalEntryId };
 }
 
-/** What a customer still owes on the invoice of a cashier sale, for the receipt page and the sales list. */
-export interface SaleDebt { invoiceId: string; invoiceNumber: string; customerId: string; total: number; paid: number; due: number; dueDate: string | null }
+/**
+ * How an invoice was settled, by what really happened. `invoices.paid` is everything that
+ * lowered the debt; only part of it may be money. Screens and printed pages show these apart and
+ * never call a credit note or purchase credit «paid» or «collected».
+ */
+export interface InvoiceSettlement {
+  /** Money that came in: cash, card and transfer. */
+  received: number;
+  /** Settled from the customer's purchase credit (no money came in for it now). */
+  fromCredit: number;
+  /** Settled by credit notes: returns and corrections (no money). */
+  creditNotes: number;
+}
+
+/** Splits an invoice's settlement rows by what they are. Rows of a reversed receipt do not count. */
+export async function invoiceSettlement(tx: Tx, invoiceId: string): Promise<InvoiceSettlement> {
+  const r = await tx.query<{ received: string; from_credit: string; notes: string }>(
+    `SELECT COALESCE(sum(amount) FILTER (WHERE method IN ('cash', 'card', 'transfer')), 0) AS received,
+            COALESCE(sum(amount) FILTER (WHERE method = 'customer_credit'), 0) AS from_credit,
+            COALESCE(sum(amount) FILTER (WHERE method NOT IN ('cash', 'card', 'transfer', 'customer_credit')), 0) AS notes
+       FROM payments WHERE invoice_id = $1`,
+    [invoiceId],
+  );
+  const x = r.rows[0]!;
+  return { received: toMinor(x.received), fromCredit: toMinor(x.from_credit), creditNotes: toMinor(x.notes) };
+}
+
+/** What a customer still owes on the invoice of a cashier sale, for the receipt page and the sales list. `paid` is everything settled; `settlement` says how. */
+export interface SaleDebt { invoiceId: string; invoiceNumber: string; customerId: string; total: number; paid: number; due: number; dueDate: string | null; settlement: InvoiceSettlement }
 
 async function invoiceSnapshot(
   tx: Tx,
@@ -273,8 +300,9 @@ async function invoiceSnapshot(
 }
 
 export interface InvoiceDocument extends DocumentView {
-  /** Live state, not part of the printed copy: what was paid so far and how. */
+  /** Live state, not part of the printed copy: what was settled so far (`paid`), and how much of it was money. */
   paid: number;
+  settlement: InvoiceSettlement;
   status: "issued" | "paid";
   payments: { amount: number; method: string; receivedAt: string }[];
   /** The sales order it was issued for, if any (returns start from it). */
@@ -312,6 +340,7 @@ export async function getInvoiceDocument(tx: Tx, ctx: Ctx, invoiceId: string): P
   );
   const live = {
     paid: toMinor(i.paid), status: i.status, salesOrderId: i.sales_order_id, customerId: i.customer_id,
+    settlement: await invoiceSettlement(tx, invoiceId),
     payments: pays.rows.map((p) => ({ amount: toMinor(p.amount), method: p.method, receivedAt: p.received_at.toISOString() })),
   };
   if (i.snapshot) return { id: i.id, snapshot: i.snapshot, rebuilt: false, ...live };

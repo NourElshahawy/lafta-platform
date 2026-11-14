@@ -4,7 +4,8 @@ import { getReceipt, saleDebt } from "@/modules/pos/service";
 import { errorMessage, money, requireSession } from "../../../../lib";
 import { PrintButton } from "../../../../print-button";
 import { DocumentSheet } from "../../../document-sheet";
-import { companyLogo } from "@/modules/orgs/service";
+import { SettlementLines } from "../../../settlement-lines";
+import { documentBrand } from "@/server/kernel/document";
 import { requestCollectionApprovalAction } from "../../../advanced-actions";
 
 export default async function ReceiptPage({ params, searchParams }: { params: Promise<{ saleId: string }>; searchParams: Promise<{ ok?: string }> }) {
@@ -15,7 +16,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   try {
     doc = await withOrg(user.id, org.id, async (tx, ctx) => {
       const receipt = await getReceipt(tx, ctx, saleId); // checks who may open this branch's sales
-      return { ...receipt, logo: await companyLogo(tx), debt: await saleDebt(tx, saleId), canCollect: ctx.access.grants.has("payment.collect"), canSell: ctx.access.grants.has("pos.sell") };
+      return { ...receipt, brand: await documentBrand(tx, "pos_sale", saleId), debt: await saleDebt(tx, saleId), canCollect: ctx.access.grants.has("payment.collect"), canSell: ctx.access.grants.has("pos.sell") };
     });
   } catch (e) {
     return <section className="card"><p>{errorMessage(e)}</p><Link href="/app/erp/pos">ارجع للكاشير</Link></section>;
@@ -30,11 +31,10 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       {doc.debt && (
         <section className="card debt no-print" aria-label="حساب الفاتورة دلوقتي">
           <p>
-            <strong>بيع آجل</strong> · فاتورة <bdi dir="ltr">{doc.debt.invoiceNumber}</bdi> ·
-            الإجمالي {money(doc.debt.total)} · اتحصّل لحد دلوقتي {money(doc.debt.paid)} ·{" "}
-            <strong>{doc.debt.due > 0 ? `الباقي على العميل ${money(doc.debt.due)}` : "اتسدّدت بالكامل"}</strong>
+            <strong>بيع آجل</strong> · فاتورة <bdi dir="ltr">{doc.debt.invoiceNumber}</bdi>
             {doc.debt.due > 0 && <> · {doc.debt.dueDate ? <>ميعاد السداد <bdi dir="ltr">{doc.debt.dueDate}</bdi></> : "من غير ميعاد سداد محدد"}</>}
           </p>
+          <SettlementLines total={doc.debt.total} due={doc.debt.due} settlement={doc.debt.settlement} />
           <p className="muted small">اللي اتحصّل وقت البيع متسجّل كتحصيل مستقل، مش جزء من البيعة.</p>
           <p className="row">
             {doc.debt.due > 0 && doc.canCollect && <Link className="button secondary" href={`/app/erp/collections?customer=${doc.debt.customerId}`}>سجّل تحصيل من العميل</Link>}
@@ -52,7 +52,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
           )}
         </section>
       )}
-      <DocumentSheet doc={doc.snapshot} rebuilt={doc.rebuilt} logo={doc.logo} />
+      <DocumentSheet doc={doc.snapshot} rebuilt={doc.rebuilt} brand={doc.brand} />
     </>
   );
 }

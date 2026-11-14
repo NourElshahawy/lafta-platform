@@ -750,3 +750,9 @@ input[aria-invalid="true"] { border-color: var(--danger); background: var(--dang
   .doc-sheet { box-shadow: none; border: 0; margin: 0; padding: 0; }
   .doc-logo { max-height: 64px; }
 }
+
+
+/* How an invoice stands: money received, settlements without money, and what is owed (phase 2 review, finding 4). */
+.settlement { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin: 8px 0; max-width: 560px; }
+.settlement dt, .settlement dd { margin: 0; }
+.settlement dd { text-align: end; font-variant-numeric: tabular-nums; }

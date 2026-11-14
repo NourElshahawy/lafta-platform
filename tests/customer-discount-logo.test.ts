@@ -155,3 +155,73 @@ describe("the shop's logo", () => {
     expect(await code(q(org.owner, org.orgId, "UPDATE organizations SET logo = 'javascript:alert(1)' WHERE id = app_current_org()"))).toBe("rejected");
   });
 });
+
+describe("a document keeps the logo it was issued with (independent review, finding 5)", () => {
+  const A = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const B = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+  it("a receipt, an invoice, a credit note and a collection receipt issued under logo A still show A after the owner changes it to B or removes it", async () => {
+    const { documentBrand } = await import("@/server/kernel/document");
+    const returns = await import("@/modules/returns/service");
+    const { recordReturnPolicyApproval } = await import("./helpers");
+    const { recordReceipt } = await import("@/modules/collections/service");
+    const s = await shop("محل هوية المستند");
+    await recordReturnPolicyApproval(s.org.orgId);
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => returns.updateReturnSettings(tx, ctx, { postingEnabled: true, windowDays: null, refundNeedsSecondPerson: false }));
+    const brand = (kind: "pos_sale" | "invoice" | "return" | "receipt", id: string) => as(s.org.owner, s.org.orgId, (tx) => documentBrand(tx, kind, id));
+    const sellOnCredit = () => as(s.org.owner, s.org.orgId, (tx, ctx) => sell(tx, ctx, { sessionId: s.sessionId, method: "credit", customerId: s.customerId, lines: [{ itemId: s.itemId, qty: 2 }] }));
+    const returnOne = async (saleId: string) => {
+      const line = (await as(s.org.owner, s.org.orgId, (tx, ctx) => returns.returnableLines(tx, ctx, "pos_sale", saleId))).lines[0]!.sourceLineId;
+      const r = await as(s.org.owner, s.org.orgId, (tx, ctx) => returns.createReturn(tx, ctx, { kind: "pos_sale", sourceId: saleId, reason: "مرتجع للهوية", lines: [{ sourceLineId: line, qty: 1, condition: "sellable" }] }));
+      await as(s.org.owner, s.org.orgId, (tx, ctx) => returns.submitReturn(tx, ctx, r.id));
+      await as(s.org.owner, s.org.orgId, (tx, ctx) => returns.approveReturn(tx, ctx, r.id));
+      return r.id;
+    };
+    const collect = (invoiceId: string) => as(s.org.owner, s.org.orgId, (tx, ctx) => recordReceipt(tx, ctx, { customerId: s.customerId, amount: 1000, method: "cash", allocations: [{ invoiceId, amount: 1000 }] }));
+
+    // Issued with no logo at all: that is what they keep.
+    const bare = await sellOnCredit();
+    // Under logo A: a sale with its invoice, a collection, and a return drafted (not issued yet).
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => setCompanyLogo(tx, ctx, A));
+    const first = await sellOnCredit();
+    const firstReceipt = await collect(first.credit!.invoiceId);
+    const draftedUnderA = await returnOne(first.id);
+    const postedUnderA = await returnOne(first.id);
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => returns.postReturn(tx, ctx, postedUnderA));
+    // The owner changes the logo to B.
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => setCompanyLogo(tx, ctx, B));
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => returns.postReturn(tx, ctx, draftedUnderA)); // its note is issued now, under B
+    const second = await sellOnCredit();
+
+    const asA = { logo: A, asIssued: true }, asB = { logo: B, asIssued: true }, none = { logo: null, asIssued: true };
+    expect(await brand("pos_sale", first.id)).toEqual(asA);
+    expect(await brand("invoice", first.credit!.invoiceId)).toEqual(asA);
+    expect(await brand("receipt", firstReceipt.id)).toEqual(asA);
+    expect(await brand("return", postedUnderA)).toEqual(asA);
+    expect(await brand("return", draftedUnderA)).toEqual(asB); // a credit note carries the logo of the day it was issued
+    expect(await brand("pos_sale", second.id)).toEqual(asB);
+    expect(await brand("pos_sale", bare.id)).toEqual(none);
+    expect(await brand("invoice", bare.credit!.invoiceId)).toEqual(none);
+    // The logo is removed, then A is used again: old documents do not move, and A is one version, not two.
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => setCompanyLogo(tx, ctx, null));
+    expect(await brand("pos_sale", first.id)).toEqual(asA);
+    expect(await brand("pos_sale", second.id)).toEqual(asB);
+    const third = await sellOnCredit();
+    expect(await brand("pos_sale", third.id)).toEqual(none);
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => setCompanyLogo(tx, ctx, A));
+    expect(await q(s.org.owner, s.org.orgId, "SELECT count(*)::int AS n FROM company_logos")).toEqual([{ n: 2 }]);
+    // The stamp is the database's: a document's identity cannot be rewritten, and a kept version cannot be edited or removed.
+    expect(await code(q(s.org.owner, s.org.orgId, "UPDATE invoices SET logo_id = NULL WHERE id = $1", [first.credit!.invoiceId]))).toBe("rejected");
+    expect(await code(q(s.org.owner, s.org.orgId, "UPDATE invoices SET identity_kept = false WHERE id = $1", [first.credit!.invoiceId]))).toBe("rejected");
+    expect(await code(q(s.org.owner, s.org.orgId, "UPDATE return_documents SET logo_id = NULL WHERE id = $1", [postedUnderA]))).toBe("rejected");
+    expect(await code(q(s.org.owner, s.org.orgId, "UPDATE company_logos SET logo = $1", [B]))).toBe("42501");
+    expect(await code(q(s.org.owner, s.org.orgId, "DELETE FROM company_logos"))).toBe("42501");
+    expect(await code(q(s.org.owner, s.org.orgId, "UPDATE pos_sales SET logo_id = NULL WHERE id = $1", [first.id]))).toBe("42501");
+    // The accounting of the old documents was not touched by any of this.
+    expect(await q(s.org.owner, s.org.orgId, "SELECT total::text FROM pos_sales WHERE id = $1", [first.id])).toEqual([{ total: String(first.total) }]);
+    // Another company sees none of these versions.
+    const other = await newOrg("شركة غريبة عن اللوجو");
+    expect(await q(other.owner, other.orgId, "SELECT count(*)::int AS n FROM company_logos")).toEqual([{ n: 0 }]);
+    expect(await as(other.owner, other.orgId, (tx) => documentBrand(tx, "pos_sale", first.id))).toEqual({ logo: null, asIssued: false });
+  });
+});

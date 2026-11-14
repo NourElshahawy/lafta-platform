@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
 import { getReceiptRecord } from "@/modules/collections/service";
-import { companyLogo } from "@/modules/orgs/service";
+import { documentBrand } from "@/server/kernel/document";
+import { LegacyLogoNote } from "../../../document-sheet";
 import { errorMessage, money, requireSession } from "../../../../lib";
 import { PrintButton } from "../../../../print-button";
 
@@ -14,7 +15,7 @@ export default async function CollectionReceiptPage({ params, searchParams }: { 
   const { user, org } = await requireSession();
   let r;
   try {
-    r = await withOrg(user.id, org.id, async (tx, ctx) => ({ ...(await getReceiptRecord(tx, ctx, receiptId)), logo: await companyLogo(tx) }));
+    r = await withOrg(user.id, org.id, async (tx, ctx) => ({ ...(await getReceiptRecord(tx, ctx, receiptId)), brand: await documentBrand(tx, "receipt", receiptId) }));
   } catch (e) {
     return <section className="card"><p>{errorMessage(e)}</p><Link href="/app/erp/collections">ارجع للتحصيل</Link></section>;
   }
@@ -28,7 +29,7 @@ export default async function CollectionReceiptPage({ params, searchParams }: { 
       </div>
       <article className="doc-sheet">
         <header className="doc-head">
-          <div className="doc-brand">{r.logo ? <img src={r.logo} alt="" className="doc-logo" /> : null}<h2>{r.company}</h2><p>{r.branchName}</p></div>
+          <div className="doc-brand">{r.brand.logo ? <img src={r.brand.logo} alt="" className="doc-logo" /> : null}<h2>{r.company}</h2><p>{r.branchName}</p></div>
           <div className="doc-meta"><strong>إيصال تحصيل</strong><p>رقم <bdi dir="ltr">{r.number}</bdi></p><p>{when}</p></div>
         </header>
         <dl className="doc-parties">
@@ -37,7 +38,7 @@ export default async function CollectionReceiptPage({ params, searchParams }: { 
           <dt>طريقة الدفع</dt><dd>{METHOD[r.method] ?? r.method}</dd>
         </dl>
         <table className="table doc-lines">
-          <thead><tr><th>الفاتورة</th><th>إجمالي الفاتورة</th><th>من الإيصال ده</th><th>المدفوع عليها لحد دلوقتي</th><th>الباقي عليها</th></tr></thead>
+          <thead><tr><th>الفاتورة</th><th>إجمالي الفاتورة</th><th>من الإيصال ده</th><th>المتسوّي عليها لحد دلوقتي (فلوس وإشعارات)</th><th>الباقي عليها</th></tr></thead>
           <tbody>
             {r.lines.map((l) => (
               <tr key={l.invoiceId}>
@@ -61,6 +62,7 @@ export default async function CollectionReceiptPage({ params, searchParams }: { 
         {r.creditNow > 0 && <p className="doc-note small no-print">رصيد مشتريات العميل دلوقتي: {money(r.creditNow)}.</p>}
         {r.changedFromSuggestion && <p className="doc-note small no-print">التوزيع ده اتغيّر باليد عن اقتراح النظام وقت التحصيل (متسجّل في سجل التغييرات).</p>}
         <p className="doc-note small">مستند داخلي من نظام لفتة للشركة، وليس مستندًا ضريبيًا إلكترونيًا رسميًا.</p>
+        {!r.brand.asIssued && r.brand.logo && <LegacyLogoNote />}
       </article>
     </>
   );

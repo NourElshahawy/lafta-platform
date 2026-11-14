@@ -20,7 +20,7 @@ import { checkItemQty, isStockItem, stockOut, warehouseBranch } from "@/modules/
 import { lineAmount } from "@/server/kernel/quantity";
 import { createBranch } from "@/modules/orgs/service";
 import { saleTaxRate } from "@/modules/tax/status";
-import { openInvoiceForPosSale, recordPayment, settleInvoiceFromCredit, type SaleDebt } from "@/modules/billing/service";
+import { invoiceSettlement, openInvoiceForPosSale, recordPayment, settleInvoiceFromCredit, type SaleDebt } from "@/modules/billing/service";
 import { creditBalance, lockCredit, useCredit } from "@/modules/collections/credit";
 import { drawerCash } from "./drawer";
 
@@ -529,7 +529,7 @@ export async function saleDebt(tx: Tx, saleId: string): Promise<SaleDebt | null>
   );
   const i = r.rows[0];
   if (!i) return null;
-  return { invoiceId: i.id, invoiceNumber: i.number, customerId: i.customer_id, total: toMinor(i.total), paid: toMinor(i.paid), due: toMinor(i.total) - toMinor(i.paid), dueDate: i.due_date };
+  return { invoiceId: i.id, invoiceNumber: i.number, customerId: i.customer_id, total: toMinor(i.total), paid: toMinor(i.paid), due: toMinor(i.total) - toMinor(i.paid), dueDate: i.due_date, settlement: await invoiceSettlement(tx, i.id) };
 }
 
 /**
