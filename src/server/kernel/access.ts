@@ -96,6 +96,19 @@ export function can(access: Access, permission: Permission, branchId?: string): 
   return branchId !== undefined && g.has(branchId);
 }
 
+/**
+ * A manager's approval of ONE operation, as the money functions receive it (ERP phase 2, slice D).
+ * It is made only by modules/approvals after it has checked the request, the draft and the
+ * approver, inside the same transaction that runs the operation. It never comes from a request
+ * body, it is not stored on the member, and it gives nothing beyond the call it is passed to.
+ */
+export interface OneOffGrant { readonly requestId: string; readonly permissions: readonly Permission[] }
+
+/** The member holds the permission there, or this very operation was approved for it. */
+export function canOrApproved(access: Access, permission: Permission, branchId: string, grant?: OneOffGrant): boolean {
+  return can(access, permission, branchId) || (grant?.permissions.includes(permission) ?? false);
+}
+
 export function requirePermission(access: Access, permission: Permission, branchId?: string): void {
   if (!can(access, permission, branchId)) throw forbidden(permission);
 }

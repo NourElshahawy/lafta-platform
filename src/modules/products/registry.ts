@@ -66,6 +66,7 @@ export const SYSTEMS: readonly SystemInfo[] = [
       { labelAr: "الكاشير", href: "/app/erp/pos", permission: "pos.sell", groupAr: "البيع والكاشير" },
       { labelAr: "المبيعات", href: "/app/erp/sales", permission: "sales.manage", groupAr: "البيع والكاشير" },
       { labelAr: "التحصيل من العملاء", href: "/app/erp/collections", permission: "payment.collect", groupAr: "البيع والكاشير" },
+      { labelAr: "موافقات المدير", href: "/app/erp/approvals", permission: "pos.manage", groupAr: "البيع والكاشير" },
       { labelAr: "المرتجعات", href: "/app/erp/returns", permission: ["pos.sell", "sales.manage", "purchase.manage", "return.approve"], groupAr: "البيع والكاشير" },
       { labelAr: "الأصناف", href: "/app/erp/items", permission: "inventory.view", groupAr: "الأصناف والمخزون" },
       { labelAr: "المخزون", href: "/app/erp/stock", permission: "inventory.view", groupAr: "الأصناف والمخزون" },

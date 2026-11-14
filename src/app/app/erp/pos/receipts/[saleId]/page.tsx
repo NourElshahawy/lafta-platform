@@ -4,6 +4,7 @@ import { getReceipt, saleDebt } from "@/modules/pos/service";
 import { errorMessage, money, requireSession } from "../../../../lib";
 import { PrintButton } from "../../../../print-button";
 import { DocumentSheet } from "../../../document-sheet";
+import { requestCollectionApprovalAction } from "../../../advanced-actions";
 
 export default async function ReceiptPage({ params, searchParams }: { params: Promise<{ saleId: string }>; searchParams: Promise<{ ok?: string }> }) {
   const { saleId } = await params;
@@ -13,7 +14,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   try {
     doc = await withOrg(user.id, org.id, async (tx, ctx) => {
       const receipt = await getReceipt(tx, ctx, saleId); // checks who may open this branch's sales
-      return { ...receipt, debt: await saleDebt(tx, saleId), canCollect: ctx.access.grants.has("payment.collect") };
+      return { ...receipt, debt: await saleDebt(tx, saleId), canCollect: ctx.access.grants.has("payment.collect"), canSell: ctx.access.grants.has("pos.sell") };
     });
   } catch (e) {
     return <section className="card"><p>{errorMessage(e)}</p><Link href="/app/erp/pos">ارجع للكاشير</Link></section>;
@@ -38,6 +39,16 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
             {doc.debt.due > 0 && doc.canCollect && <Link className="button secondary" href={`/app/erp/collections?customer=${doc.debt.customerId}`}>سجّل تحصيل من العميل</Link>}
             <Link href={`/app/erp/invoices/${doc.debt.invoiceId}`}>افتح الفاتورة وتحصيلاتها</Link>
           </p>
+          {doc.debt.due > 0 && !doc.canCollect && doc.canSell && (
+            <form action={requestCollectionApprovalAction} className="inline-form collect-request">
+              <input type="hidden" name="saleId" value={doc.id} />
+              <input type="hidden" name="invoiceId" value={doc.debt.invoiceId} />
+              <label>العميل هيدفع كام؟ (جنيه)<input name="amount" type="text" data-number="" inputMode="decimal" min={0.01} max={doc.debt.due / 100} step="0.01" required /></label>
+              <label>الطريقة<select name="method" defaultValue="cash"><option value="cash">كاش</option><option value="card">كارت (تسجيل بس)</option><option value="transfer">تحويل</option></select></label>
+              <button className="secondary">اطلب موافقة المدير على التحصيل ده</button>
+              <p className="muted small full">التحصيل مش من صلاحياتك: الطلب بيروح للمدير، ومفيش فلوس بتتسجّل قبل موافقته.</p>
+            </form>
+          )}
         </section>
       )}
       <DocumentSheet doc={doc.snapshot} rebuilt={doc.rebuilt} />

@@ -9,6 +9,7 @@ import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
 import { orgToday } from "@/server/kernel/numbers";
 import { customersWithCredit } from "@/modules/collections/credit";
+import { NEED_AR, myRequests } from "@/modules/approvals/service";
 import { listWarehouses } from "@/modules/inventory/service";
 import { listRegisters, posReadiness, recentClosedSessions, recentSales, registerStock, sellableItems } from "@/modules/pos/service";
 import { getOrganization } from "@/modules/orgs/service";
@@ -16,7 +17,7 @@ import { CUSTOMER_WRITERS, listCustomers } from "@/modules/catalog/service";
 import { can } from "@/server/kernel/access";
 import { Flash } from "../../flash";
 import { clock, count, money, requireSession } from "../../lib";
-import { addRegisterAction, closeSessionAction, openSessionAction, posCustomerAction, sellAction, setupPosAction } from "../advanced-actions";
+import { addRegisterAction, closeSessionAction, openSessionAction, posCustomerAction, sellAction, setupPosAction, executeApprovalAction, reopenDraftAction } from "../advanced-actions";
 import { BASKET_ROWS, basketFrom } from "./basket";
 import { SaleLines } from "./sale-lines";
 import { VatQuestion } from "../../shell/vat-question";
@@ -53,6 +54,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
       today: await orgToday(tx),
       // Customers who have purchase credit, for the suggestion on the sale form (PH2-COL-CREDIT-USE-05).
       credits: Object.fromEntries((await customersWithCredit(tx)).map((c) => [c.customerId, c.balance])),
+      // Operations this person prepared and asked a manager to approve.
+      requests: (await myRequests(tx, ctx)).filter((r) => r.state !== "used" && r.state !== "cancelled"),
     };
   });
   const noRegister = d.registers.length === 0;
@@ -178,6 +181,35 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
         </section>
         );
       })}
+
+      {d.requests.length > 0 && (
+        <section id="requests" aria-labelledby="requests-title">
+          <h3 id="requests-title">طلباتي لموافقة المدير</h3>
+          <p className="muted small">عملية محتاجة موافقة مابتتسجّلش قبل الموافقة. بعد الموافقة انت اللي بتنفّذها من هنا، مرة واحدة.</p>
+          {d.requests.map((r) => (
+            <div key={r.id} className={`card request ${r.state}`}>
+              <p>
+                <strong>{r.summary.kind === "sale" ? "بيع" : "تحصيل"}</strong> · {r.summary.customerName ?? "من غير عميل"} · {money(r.summary.total)} ·
+                المطلوب: {r.needs.map((n) => NEED_AR[n]).join(" + ")}
+              </p>
+              {r.state === "pending" && <p className="state pending">مستني موافقة المدير · العملية ماتسجّلتش (لحد {clock(r.expiresAt, d.tz)})</p>}
+              {r.state === "approved" && (
+                <form action={executeApprovalAction} className="row">
+                  <input type="hidden" name="requestId" value={r.id} />
+                  <span className="state posted">{r.decidedByName} وافق · صالحة لحد {clock(r.expiresAt, d.tz)}</span>
+                  <button className="primary">{r.summary.kind === "sale" ? "نفّذ البيع دلوقتي" : "نفّذ التحصيل دلوقتي"}</button>
+                </form>
+              )}
+              {r.state === "rejected" && <p className="state disabled">اترفض من {r.decidedByName}: {r.note} · مفيش حاجة اتسجّلت</p>}
+              {r.state === "expired" && <p className="state disabled">الوقت خلص قبل ما يتنفّذ · مفيش حاجة اتسجّلت</p>}
+              <form action={reopenDraftAction}>
+                <input type="hidden" name="draftId" value={r.draftId} />
+                <button className="ghost">{r.summary.kind === "sale" ? "افتحها في الفورم علشان تعدّلها" : "الغي الطلب"}</button>
+              </form>
+            </div>
+          ))}
+        </section>
+      )}
 
       {d.sales.length > 0 && (
         <>

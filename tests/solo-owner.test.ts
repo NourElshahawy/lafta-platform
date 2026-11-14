@@ -221,7 +221,7 @@ describe("the ERP's sections are grouped, not changed", () => {
   it("keeps every route and permission, puts each under a heading, and sells first", () => {
     const erp = systemByKey("erp")!;
     expect(erp.links.map((l) => l.href).sort()).toEqual([
-      "/app/erp", "/app/erp/assets", "/app/erp/collections", "/app/erp/expenses", "/app/erp/items", "/app/erp/manufacturing", "/app/erp/payroll", "/app/erp/pos",
+      "/app/erp", "/app/erp/approvals", "/app/erp/assets", "/app/erp/collections", "/app/erp/expenses", "/app/erp/items", "/app/erp/manufacturing", "/app/erp/payroll", "/app/erp/pos",
       "/app/erp/purchases", "/app/erp/reports", "/app/erp/returns", "/app/erp/sales", "/app/erp/stock", "/app/erp/treasury",
     ]);
     expect(erp.links[0]).toMatchObject({ href: "/app/erp", permission: "inventory.view" });
@@ -230,6 +230,7 @@ describe("the ERP's sections are grouped, not changed", () => {
     const perm = Object.fromEntries(erp.links.map((l) => [l.href, l.permission]));
     expect(perm["/app/erp/pos"]).toBe("pos.sell");
     expect(perm["/app/erp/collections"]).toBe("payment.collect"); // collecting is its own right, not part of selling
+    expect(perm["/app/erp/approvals"]).toBe("pos.manage"); // the manager's inbox: not shown to a cashier
     expect(perm["/app/erp/treasury"]).toBe("journal.view");
     expect(perm["/app/erp/payroll"]).toBe("payroll.manage");
     expect(perm["/app/erp/reports"]).toBe("reports.view");

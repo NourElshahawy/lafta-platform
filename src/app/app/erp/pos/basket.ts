@@ -63,3 +63,18 @@ export function basketFrom(sp: Record<string, string | string[] | undefined>): B
     useCredit: one("credit", NUM),
   };
 }
+
+/** The address part that fills the sale form again from a saved draft (the sale exactly as it was prepared). */
+export function basketQueryFromSale(sale: {
+  sessionId?: string; method?: string; customerId?: string | null; paidNow?: number; paidMethod?: string; dueDate?: string | null; useCredit?: number;
+  lines?: { itemId: string; qty: number; discount?: number }[];
+}, extra: Record<string, string> = {}): string {
+  const f = new FormData();
+  const pounds = (p?: number) => (p && p > 0 ? (p % 100 === 0 ? String(p / 100) : (p / 100).toFixed(2)) : "");
+  if (sale.sessionId) f.set("sessionId", sale.sessionId);
+  (sale.lines ?? []).slice(0, BASKET_ROWS).forEach((l, i) => { f.set(`item_${i}`, l.itemId); f.set(`qty_${i}`, String(l.qty)); if (l.discount) f.set(`disc_${i}`, pounds(l.discount)); });
+  if (sale.customerId) f.set("customerId", sale.customerId);
+  f.set("method", sale.method ?? "cash");
+  f.set("paidNow", pounds(sale.paidNow)); f.set("paidMethod", sale.paidMethod ?? "cash"); f.set("dueDate", sale.dueDate ?? ""); f.set("useCredit", pounds(sale.useCredit));
+  return basketQuery(f, extra);
+}

@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { withNewOrg, withOrg } from "@/server/kernel/db";
 import { inviteMember, resendInvitation, revokeInvitation } from "@/modules/identity/accounts";
 import { createBranch, createOrganization, newOrgId, setActivities, setMemberStatus, type Activity } from "@/modules/orgs/service";
-import { addException, removeException } from "@/modules/orgs/exceptions";
+import { addException, removeException, setSellingRights } from "@/modules/orgs/exceptions";
 import { setProductEnabled } from "@/modules/products/activation";
 import { saveSystemsSelection } from "@/modules/products/catalog";
 import { activateBranch, assignBranch, deactivateBranch, isBranchProduct, unassignBranch } from "@/modules/products/branches";
@@ -169,6 +169,13 @@ export async function addExceptionAction(f: FormData) {
     membershipId: m, permission: text(f, "permission") as never, effect: text(f, "effect") === "allow" ? "allow" : "deny",
     branchId: text(f, "branchId") || null, reason: text(f, "reason"), expiresAt: until ? new Date(`${until}T23:59:59Z`).toISOString() : null,
   }));
+}
+
+/** The two selling rights of a member, each as its own box was left (P2-PERM-01/02). */
+export async function sellingRightsAction(f: FormData) {
+  const m = text(f, "membershipId");
+  await runIn(`/app/settings/team/${m}`, "اتحفظت صلاحيات البيع بالآجل والتحصيل.", (tx, ctx) =>
+    setSellingRights(tx, ctx, { membershipId: m, credit: f.get("credit") === "on", collect: f.get("collect") === "on" }));
 }
 
 export async function removeExceptionAction(f: FormData) {

@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { toLatin } from "../../shell/digits";
+import { requestSaleApprovalAction } from "../advanced-actions";
 
 export interface SaleItem { id: string; name: string; price: number; /** What the till's stock place has; undefined for a service. */ available?: number }
 export interface SaleLine { item: string; qty: string; disc: string }
@@ -28,13 +29,14 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
   items: SaleItem[]; initial: SaleLine[]; canDiscount: boolean; max: number; /** Shown under the total for a VAT-registered company. */ taxNote: string | null;
   pay: SalePay;
 }) {
-  // A basket that came back asking for credit from someone who may not give it falls back to cash.
-  const [method, setMethod] = useState<SalePay["method"]>(pay.method === "credit" && !pay.canCredit ? "cash" : pay.method);
-  const [paidNow, setPaidNow] = useState(pay.canCollect ? pay.paidNow : "");
+  // Someone who may not sell on credit, take a payment or use a customer's credit may still
+  // prepare it: the form then asks a manager to approve that one sale instead of selling.
+  const [method, setMethod] = useState<SalePay["method"]>(pay.method);
+  const [paidNow, setPaidNow] = useState(pay.paidNow);
   // The customer is chosen in the same form, above this component: follow that choice.
   const root = useRef<HTMLDivElement>(null);
   const [customer, setCustomer] = useState("");
-  const [useCredit, setUseCredit] = useState(pay.canCollect ? pay.useCredit : "");
+  const [useCredit, setUseCredit] = useState(pay.useCredit);
   useEffect(() => {
     const select = root.current?.closest("form")?.elements.namedItem("customerId");
     if (!(select instanceof HTMLSelectElement)) return;
@@ -55,6 +57,15 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
   const fromCredit = available > 0 ? Math.round(num(useCredit) * 100) : 0;
   const suggested = Math.min(available, total);
   const typed = (p: number) => (p % 100 === 0 ? String(p / 100) : (p / 100).toFixed(2));
+  // What this sale needs that the seller does not hold. Shown, and the form's own «تأكيد البيع» gives way to a request.
+  const needs = [
+    ...(method === "credit" && !pay.canCredit ? ["البيع بالآجل"] : []),
+    ...(!pay.canCollect && ((method === "credit" && paid > 0) || fromCredit > 0) ? [method === "credit" && paid > 0 ? "استلام الدفعة" : "استخدام رصيد العميل"] : []),
+  ];
+  useEffect(() => {
+    const form = root.current?.closest("form");
+    if (form) form.dataset.needsApproval = needs.length > 0 ? "1" : "0";
+  }, [needs.length]);
   return (
     <div className="sale-lines" ref={root}>
       {rows.map((r, i) => {
@@ -88,9 +99,9 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
       {available > 0 && (
         <div className="sale-credit" role="group" aria-label="رصيد مشتريات العميل">
           <p className="full"><strong>للعميل رصيد مشتريات {pounds(available)}.</strong> مابيتخصمش لوحده: اكتب المبلغ اللي العميل عايز يستخدمه، كله أو جزء منه.</p>
-          {pay.canCollect ? (
+          {(
             <>
-              <label>استخدم من الرصيد (جنيه)
+              <label>استخدم من الرصيد (جنيه){pay.canCollect ? "" : " · محتاج موافقة مدير"}
                 <input name="useCredit" type="text" data-number="" inputMode="decimal" min={0} max={suggested / 100} step="0.01" placeholder="0 = من غير الرصيد" value={useCredit} onChange={(e) => setUseCredit(e.target.value)} />
               </label>
               {suggested > 0 && <button type="button" className="secondary" onClick={() => setUseCredit(typed(suggested))}>استخدم {pounds(suggested)} (المقترح)</button>}
@@ -102,7 +113,7 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
                 </p>
               )}
             </>
-          ) : <p className="muted small full">استخدام الرصيد محتاج صلاحية تحصيل الفلوس. البيع العادي شغال من غيره.</p>}
+          )}
         </div>
       )}
       <div className="sale-pay">
@@ -110,14 +121,14 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
           <select name="method" value={method} onChange={(e) => setMethod(e.target.value as SalePay["method"])}>
             <option value="cash">كاش</option>
             <option value="card">كارت (تسجيل بس)</option>
-            {pay.canCredit && <option value="credit">آجل (على حساب العميل)</option>}
+            <option value="credit">{pay.canCredit ? "آجل (على حساب العميل)" : "آجل (محتاج موافقة مدير)"}</option>
           </select>
         </label>
         {method === "credit" && (
           <>
-            {pay.canCollect ? (
+            {(
               <>
-                <label>المدفوع دلوقتي (جنيه)
+                <label>المدفوع دلوقتي (جنيه){pay.canCollect ? "" : " · محتاج موافقة مدير"}
                   <input name="paidNow" type="text" data-number="" inputMode="decimal" min={0} step="0.01" placeholder="0 = مفيش دفعة" value={paidNow} onChange={(e) => setPaidNow(e.target.value)} />
                 </label>
                 {paid > 0 && (
@@ -126,7 +137,7 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
                   </label>
                 )}
               </>
-            ) : <p className="muted small full">مالكش صلاحية تحصيل الفلوس، فالبيعة هتتسجّل آجل بالكامل من غير دفعة.</p>}
+            )}
             <label>ميعاد السداد (اختياري)
               <input name="dueDate" type="date" min={pay.today} defaultValue={pay.dueDate} dir="ltr" />
             </label>
@@ -142,6 +153,13 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
           </>
         )}
       </div>
+      {needs.length > 0 && (
+        <div className="card needs-approval" role="group" aria-label="محتاج موافقة مدير">
+          <p><strong>العملية دي محتاجة موافقة مدير:</strong> {needs.join(" + ")} مش من صلاحياتك.</p>
+          <p className="muted small">هتتحفظ زي ما هي وتتبعت للمدير يراجعها من حسابه. مفيش بيع ولا دين ولا فلوس هتتسجّل قبل موافقته، والأصناف مش هتضيع.</p>
+          <button type="submit" formAction={requestSaleApprovalAction} className="primary big">اطلب موافقة المدير على العملية دي</button>
+        </div>
+      )}
     </div>
   );
 }

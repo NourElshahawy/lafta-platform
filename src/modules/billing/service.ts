@@ -3,7 +3,7 @@
 import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { can, requirePermission } from "@/server/kernel/access";
+import { can, canOrApproved, requirePermission, type OneOffGrant } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, forbidden, invalid, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
@@ -369,8 +369,8 @@ export async function recordPayment(
   tx: Tx,
   ctx: Ctx,
   input: z.input<typeof paymentSchema>,
-  /** The till shift the money was taken in (set by the cashier's own code, never read from a request). */
-  at: { posSessionId?: string } = {},
+  /** The till shift the money was taken in, and a manager's approval of this one operation (both set by server code, never read from a request). */
+  at: { posSessionId?: string; grant?: OneOffGrant } = {},
 ): Promise<{ paymentId: string; invoice: InvoiceView }> {
   const d = paymentSchema.parse(input);
 
@@ -393,7 +393,7 @@ export async function recordPayment(
   );
   const inv = r.rows[0];
   if (!inv) throw notFound("invoice");
-  requirePermission(ctx.access, "payment.collect", inv.branch_id);
+  if (!canOrApproved(ctx.access, "payment.collect", inv.branch_id, at.grant)) throw forbidden("payment.collect");
   const due = toMinor(inv.total) - toMinor(inv.paid);
   if (due <= 0) throw new AppError(409, "already_paid", "this invoice is fully paid");
   if (d.amount > due) throw invalid(`amount is more than what is due (${due})`);

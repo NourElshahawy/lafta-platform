@@ -141,3 +141,65 @@ export async function effectivePermissions(tx: Tx, ctx: Ctx, membershipId: strin
     return { permission: p, fromRoles, allows: pick("allow"), denies: pick("deny"), result: g === undefined ? null : g === "*" ? "*" : [...g] };
   });
 }
+
+// ------------------------------------------- selling on credit and collecting --
+
+/** The two rights of ERP phase 2 that the owner gives a seller, each on its own (P2-PERM-01). */
+export const SELLING_RIGHTS = ["sale.credit", "payment.collect"] as const;
+export type SellingRight = (typeof SELLING_RIGHTS)[number];
+
+export interface SellingRightsView {
+  /** Where the rights are given: the branches the member sells in, or the whole company. */
+  places: (string | null)[];
+  /** Whether the member holds each right in every one of those places now. */
+  credit: boolean; collect: boolean;
+}
+
+function placesOf(access: { grants: Map<string, "*" | Set<string>> }): (string | null)[] {
+  const g = access.grants.get("pos.sell");
+  return g === undefined || g === "*" ? [null] : [...g].sort();
+}
+const holds = (access: { grants: Map<string, "*" | Set<string>> }, p: Permission, place: string | null) => {
+  const g = access.grants.get(p);
+  return g === "*" || (g !== undefined && place !== null && g.has(place));
+};
+
+export async function sellingRights(tx: Tx, ctx: Ctx, membershipId: string): Promise<SellingRightsView> {
+  requirePermission(ctx.access, "members.manage");
+  const m = await tx.query("SELECT 1 FROM memberships WHERE id = $1", [membershipId]);
+  if (!m.rowCount) throw notFound("membership");
+  const access = await accessForMembership(tx, membershipId);
+  const places = placesOf(access);
+  return { places, credit: places.every((p) => holds(access, "sale.credit", p)), collect: places.every((p) => holds(access, "payment.collect", p)) };
+}
+
+/**
+ * Sets the two rights for a member, each exactly as asked. «Grant both» is this call with both
+ * true: it is a shortcut over two separate changes (P2-PERM-02). Each right is turned on or off
+ * by its own exception, with its own audit record; turning one on never turns the other on,
+ * and taking one back leaves the other as it is. The usual rules of giving a permission apply
+ * (addException: the grantor holds it there, sensitive ones need the owner, nobody changes their own).
+ */
+export async function setSellingRights(tx: Tx, ctx: Ctx, input: { membershipId: string; credit: boolean; collect: boolean }): Promise<SellingRightsView> {
+  requirePermission(ctx.access, "members.manage");
+  if (!z.uuid().safeParse(input.membershipId).success) throw notFound("membership");
+  const want: Record<SellingRight, boolean> = { "sale.credit": input.credit === true, "payment.collect": input.collect === true };
+  for (const p of SELLING_RIGHTS) {
+    const access = await accessForMembership(tx, input.membershipId);
+    for (const place of placesOf(access)) {
+      const now = holds(await accessForMembership(tx, input.membershipId), p, place);
+      if (now === want[p]) continue;
+      // Exceptions of this right that work against what is wanted, here or company-wide.
+      const against = await tx.query<{ id: string }>(
+        `SELECT id FROM permission_exceptions WHERE membership_id = $1 AND permission = $2 AND effect = $3
+            AND (branch_id IS NOT DISTINCT FROM $4 OR branch_id IS NULL)`,
+        [input.membershipId, p, want[p] ? "deny" : "allow", place],
+      );
+      for (const x of against.rows) await removeException(tx, ctx, x.id);
+      if (holds(await accessForMembership(tx, input.membershipId), p, place) === want[p]) continue;
+      // Still not as wanted (a role gives it, or nothing gives it): one explicit exception.
+      await addException(tx, ctx, { membershipId: input.membershipId, permission: p, effect: want[p] ? "allow" : "deny", branchId: place, reason: "صلاحيات البيع بالآجل والتحصيل" });
+    }
+  }
+  return sellingRights(tx, ctx, input.membershipId);
+}

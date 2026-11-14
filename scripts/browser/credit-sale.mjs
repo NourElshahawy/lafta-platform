@@ -133,19 +133,22 @@ try {
   // ---- a cashier with no right to sell on credit
   await signIn(acc.cashier);
   await go('/app/erp/pos');
-  const c = await p.eval(`(() => { const f = ${SALE}; return f ? { methods: [...f.elements.method.options].map((o) => o.value), paid: !!f.elements.paidNow } : null; })()`);
-  await check('the cashier sees the same open shift with cash and card only: credit is not offered', !!c && c.methods.join() === 'cash,card' && !c.paid, JSON.stringify(c));
+  const c = await p.eval(`(() => { const f = ${SALE}; return f ? { methods: [...f.elements.method.options].map((o) => o.value + ':' + o.text), paid: !!f.elements.paidNow, ask: !!f.querySelector('.needs-approval') } : null; })()`);
+  await check('the cashier sees the same open shift; credit is offered only as «محتاج موافقة مدير», and the plain form asks for no approval', !!c && c.methods.length === 3 && /credit:آجل \(محتاج موافقة مدير\)/.test(c.methods[2]) && !c.paid && !c.ask, JSON.stringify(c));
   await pick('item_0', 'تلاجة');
   await submit(`window.__t('button', 'تأكيد البيع').click()`);
   const cashSheet = n(await p.eval(`document.querySelector('.doc-sheet')?.innerText.replace(/\\s+/g, ' ') || ''`));
   await check('the cashier\'s ordinary cash sale goes through as before: 1000 paid in cash, no debt', !(await flash()).error && /طريقة الدفع كاش/.test(cashSheet) && !/الباقي على العميل/.test(cashSheet) && !(await p.eval(`!!document.querySelector('.card.debt')`)), cashSheet.slice(0, 160));
-  // A forged form: the cashier posts «credit» by hand. The server refuses and records nothing.
+  // Choosing credit: the form's own «تأكيد البيع» gives way to «اطلب موافقة المدير».
   await go('/app/erp/pos');
   await pick('item_0', 'تلاجة');
-  await p.eval(`(() => { const f = ${SALE}; const s = f.elements.method; const o = document.createElement('option'); o.value = 'credit'; o.text = 'forged'; s.appendChild(o); const c = f.elements.customerId; if (c.options.length > 1) c.value = c.options[1].value; })()`);
-  await pick('method', 'forged');
+  await pick('customerId', 'عميل الآجل');
+  await pick('method', 'آجل'); await sleep(400);
+  const gate = await p.eval(`(() => { const f = ${SALE}; const b = window.__t('button', 'تأكيد البيع'); return { ask: f.querySelector('.needs-approval')?.innerText.replace(/\\s+/g, ' ') || '', confirmShown: !!b && b.offsetParent !== null }; })()`);
+  await check('choosing credit without the right: the form says a manager must approve, offers the request, and hides «تأكيد البيع»', /محتاجة موافقة مدير/.test(gate.ask) && /البيع بالآجل/.test(gate.ask) && !gate.confirmShown, JSON.stringify(gate));
+  // A forged form: the hidden «تأكيد البيع» is pressed anyway. The server refuses and records nothing.
   await submit(`window.__t('button', 'تأكيد البيع').click()`);
-  await check('a forged «credit» from the cashier is refused by the server in Arabic, and the basket is kept', /مالكش صلاحية البيع بالآجل/.test((await flash()).error || '') && (await p.eval(`(${SALE}).elements.item_0.selectedOptions[0].text`)).includes('تلاجة'), JSON.stringify(await flash()));
+  await check('a forged «credit» sale from the cashier is refused by the server in Arabic, and the basket is kept', /مالكش صلاحية البيع بالآجل/.test((await flash()).error || '') && (await p.eval(`(${SALE}).elements.item_0.selectedOptions[0].text`)).includes('تلاجة'), JSON.stringify(await flash()));
 } catch (e) {
   await check('the journey ran to the end', false, 'threw: ' + e.message.split('\n')[0]);
 }

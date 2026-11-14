@@ -7,7 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { branchesFor, can, requirePermission } from "@/server/kernel/access";
+import { branchesFor, can, canOrApproved, requirePermission, type OneOffGrant } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, forbidden, invalid, notFound } from "@/server/kernel/errors";
 import { localDate } from "@/server/kernel/time";
@@ -247,7 +247,11 @@ export interface SaleResult {
   creditApplied?: number; creditLeft?: number;
 }
 
-export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>): Promise<SaleResult> {
+export async function sell(
+  tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>,
+  /** A manager's approval of this one sale (modules/approvals). Never from a request. */
+  grant?: OneOffGrant,
+): Promise<SaleResult> {
   const d = saleSchema.parse(input);
   const onCredit = d.method === "credit";
   if (!onCredit && (d.paidNow !== 0 || d.dueDate !== null)) throw invalid("a first payment and a due date belong to a sale on credit");
@@ -283,8 +287,8 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
   if (onCredit) {
     // Two separate rights, each checked here whatever the screen showed (P2-PERM-01): creating the
     // debt, and taking money. Holding one never stands in for the other.
-    if (!can(ctx.access, "sale.credit", branchId)) throw new AppError(403, "credit_not_allowed", "missing permission sale.credit");
-    if (d.paidNow > 0 && !can(ctx.access, "payment.collect", branchId)) throw new AppError(403, "collect_not_allowed", "missing permission payment.collect");
+    if (!canOrApproved(ctx.access, "sale.credit", branchId, grant)) throw new AppError(403, "credit_not_allowed", "missing permission sale.credit");
+    if (d.paidNow > 0 && !canOrApproved(ctx.access, "payment.collect", branchId, grant)) throw new AppError(403, "collect_not_allowed", "missing permission payment.collect");
     if (!d.customerId) throw new AppError(400, "credit_needs_customer", "a sale on credit needs a customer");
     const c = await tx.query("SELECT 1 FROM customers WHERE id = $1", [d.customerId]); // this company's (row-level security)
     if (!c.rowCount) throw notFound("customer");
@@ -293,7 +297,7 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
   if (d.useCredit > 0) {
     // Using a customer's credit lowers what the shop owes them: the right to collect, checked here
     // whatever the screen showed. Selling on credit alone does not give it.
-    if (!can(ctx.access, "payment.collect", branchId)) throw new AppError(403, "credit_use_not_allowed", "missing permission payment.collect");
+    if (!canOrApproved(ctx.access, "payment.collect", branchId, grant)) throw new AppError(403, "credit_use_not_allowed", "missing permission payment.collect");
     if (!d.customerId) throw new AppError(400, "credit_needs_customer", "credit belongs to a customer");
     const c = await tx.query("SELECT 1 FROM customers WHERE id = $1", [d.customerId]);
     if (!c.rowCount) throw notFound("customer");
@@ -410,7 +414,7 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
       const p = await recordPayment(tx, ctx, {
         invoiceId: inv.id, amount: d.paidNow, method: d.paidMethod,
         ...(d.idempotencyKey ? { idempotencyKey: `${d.idempotencyKey}:first` } : {}),
-      }, { posSessionId: d.sessionId });
+      }, { posSessionId: d.sessionId, grant });
       paid = d.paidNow;
     }
     credit = { invoiceId: inv.id, invoiceNumber: inv.number, paid, due: total - paid - d.useCredit, dueDate: d.dueDate };
@@ -430,6 +434,47 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
     });
   }
   return { id: saleId, number, subtotal, discount, tax, total, cost, ...(credit ? { credit } : {}), ...(d.useCredit > 0 ? { creditApplied: d.useCredit, creditLeft } : {}) };
+}
+
+export interface SaleQuote {
+  branchId: string; registerName: string;
+  lines: { itemId: string; name: string; qty: number; unitPrice: number; discount: number; tax: number; total: number }[];
+  subtotal: number; discount: number; tax: number; total: number;
+}
+
+/**
+ * What a sale would come to if it were made now, by the same pricing rules as sell(), with
+ * nothing recorded: no stock, no entry, no document. For a draft waiting for approval. The sale
+ * itself prices again when it runs, and an approval is void if the total is no longer the same.
+ */
+export async function quoteSale(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>): Promise<SaleQuote> {
+  const d = saleSchema.parse(input);
+  const r = await tx.query<{ status: string; branch_id: string; name: string }>(
+    "SELECT s.status, g.branch_id, g.name FROM pos_sessions s JOIN pos_registers g ON g.id = s.register_id WHERE s.id = $1", [d.sessionId],
+  );
+  const s = r.rows[0];
+  if (!s) throw notFound("session");
+  requirePermission(ctx.access, "pos.sell", s.branch_id);
+  if (s.status !== "open") throw new AppError(409, "session_closed", "this session is closed");
+  const rate = await saleTaxRate(tx);
+  const lines: SaleQuote["lines"] = [];
+  for (const l of d.lines) {
+    const it = await tx.query<{ sale_price: string; tax_bp: number; name: string }>("SELECT sale_price, tax_bp, name FROM items WHERE id = $1 AND is_active", [l.itemId]);
+    if (!it.rows[0]) throw notFound("item");
+    const listPrice = toMinor(it.rows[0].sale_price);
+    const unitPrice = l.unitPrice ?? listPrice;
+    if (unitPrice !== listPrice) requirePermission(ctx.access, "price.override", s.branch_id);
+    if (l.discount > 0) requirePermission(ctx.access, "discount.give", s.branch_id);
+    await checkItemQty(tx, l.itemId, l.qty);
+    const gross = lineAmount(l.qty, unitPrice);
+    if (l.discount > gross) throw invalid("a discount cannot be more than the line");
+    const tax = taxOf(gross - l.discount, rate(it.rows[0].tax_bp));
+    lines.push({ itemId: l.itemId, name: it.rows[0].name, qty: l.qty, unitPrice, discount: l.discount, tax, total: gross - l.discount + tax });
+  }
+  const subtotal = lines.reduce((a, l) => a + lineAmount(l.qty, l.unitPrice), 0);
+  const discount = lines.reduce((a, l) => a + l.discount, 0);
+  const tax = lines.reduce((a, l) => a + l.tax, 0);
+  return { branchId: s.branch_id, registerName: s.name, lines, subtotal, discount, tax, total: subtotal - discount + tax };
 }
 
 /** The debt of a cashier sale made on credit, as it stands now; null for a sale paid in full. Callers check who may read it. */

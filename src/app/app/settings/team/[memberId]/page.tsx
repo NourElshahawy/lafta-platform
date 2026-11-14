@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { isUuid, withOrg } from "@/server/kernel/db";
 import { listBranches, listMembers } from "@/modules/orgs/service";
-import { effectivePermissions } from "@/modules/orgs/exceptions";
+import { effectivePermissions, sellingRights } from "@/modules/orgs/exceptions";
+import { SellingRights } from "./selling-rights";
 import { PERMISSIONS } from "@/server/kernel/permissions";
 import { Flash } from "../../../flash";
 import { requireSession } from "../../../lib";
@@ -21,7 +22,7 @@ export default async function MemberPage({ params, searchParams }: P) {
     if (!ctx.access.grants.has("members.manage")) return null;
     const member = (await listMembers(tx, ctx)).find((m) => m.id === memberId);
     if (!member) return null;
-    return { member, me: ctx.access.membershipId === memberId, rows: await effectivePermissions(tx, ctx, memberId), branches: await listBranches(tx) };
+    return { member, me: ctx.access.membershipId === memberId, rows: await effectivePermissions(tx, ctx, memberId), branches: await listBranches(tx), selling: await sellingRights(tx, ctx, memberId) };
   });
   if (!d) notFound();
   const place = (id: string | null) => (id === null ? "كل الشركة" : d.branches.find((b) => b.id === id)?.name ?? "فرع");
@@ -55,6 +56,8 @@ export default async function MemberPage({ params, searchParams }: P) {
 
       {!d.me && (
         <>
+          <h2 id="selling">البيع بالآجل والتحصيل</h2>
+          <SellingRights membershipId={memberId} credit={d.selling.credit} collect={d.selling.collect} where={d.selling.places.map(place).join("، ")} />
           <h2>استثناء لـ {d.member.name}</h2>
           <form action={addExceptionAction} className="card" style={{ maxWidth: 560 }}>
             <input type="hidden" name="membershipId" value={memberId} />

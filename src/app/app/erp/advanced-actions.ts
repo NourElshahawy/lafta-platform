@@ -1,6 +1,7 @@
 "use server";
 
 // Form actions for the cashier, payroll, manufacturing and fixed assets screens.
+import { NEED_AR, decideApproval, executeApproved, reopenDraft, requestCollectionApproval, requestSaleApproval } from "@/modules/approvals/service";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { withOrg, type Ctx, type Tx } from "@/server/kernel/db";
@@ -12,7 +13,7 @@ import {
 } from "@/modules/manufacturing/service";
 import { createAsset, disposeAsset, runDepreciation } from "@/modules/assets/service";
 import { errorMessage, formNumber, formQty, money, poundsToPiasters, requireSession } from "../lib";
-import { basketQuery, BASKET_ROWS } from "./pos/basket";
+import { BASKET_ROWS, basketQuery, basketQueryFromSale } from "./pos/basket";
 
 async function run(back: string, ok: string | ((r: never) => string), fn: (tx: Tx, ctx: Ctx) => Promise<unknown>): Promise<never> {
   const { user, org } = await requireSession();
@@ -107,6 +108,86 @@ export async function sellAction(f: FormData) {
     target = `/app/erp/pos?${basketQuery(f, { error: errorMessage(e) })}`;
   }
   redirect(target);
+}
+
+/** The sale exactly as the form holds it (the same reading as sellAction). */
+function saleFromForm(f: FormData) {
+  const lines: { itemId: string; qty: number; discount: number }[] = [];
+  for (let i = 0; i < BASKET_ROWS; i++) {
+    const itemId = text(f, `item_${i}`);
+    if (itemId) lines.push({ itemId, qty: formQty(f, `qty_${i}`), discount: money0(f, `disc_${i}`) });
+  }
+  const method = text(f, "method");
+  const onCredit = method === "credit";
+  return {
+    sessionId: text(f, "sessionId"),
+    method: onCredit ? "credit" as const : method === "card" ? "card" as const : "cash" as const,
+    customerId: text(f, "customerId") || null,
+    lines,
+    ...(onCredit ? { paidNow: money0(f, "paidNow"), paidMethod: text(f, "paidMethod") === "card" ? "card" as const : "cash" as const, dueDate: text(f, "dueDate") || null } : {}),
+    useCredit: money0(f, "useCredit"),
+  };
+}
+
+/** Saves the sale as a draft and asks a manager to approve this one sale. Nothing is sold by asking. */
+export async function requestSaleApprovalAction(f: FormData) {
+  const { user, org } = await requireSession();
+  let target: string;
+  try {
+    const r = await withOrg(user.id, org.id, (tx, ctx) => requestSaleApproval(tx, ctx, saleFromForm(f)));
+    target = `/app/erp/pos?ok=${encodeURIComponent(`اتبعت طلب الموافقة للمدير (${r.needs.map((n) => NEED_AR[n]).join(" + ")}). البيع ماتسجّلش لسه: هيظهر تحت في «طلباتي» لما يتوافق عليه.`)}#requests`;
+  } catch (e) {
+    target = `/app/erp/pos?${basketQuery(f, { error: errorMessage(e) })}`;
+  }
+  redirect(target);
+}
+
+/** Runs an approved operation once and goes to its document. */
+export async function executeApprovalAction(f: FormData) {
+  const { user, org } = await requireSession();
+  let target: string;
+  try {
+    const r = await withOrg(user.id, org.id, (tx, ctx) => executeApproved(tx, ctx, text(f, "requestId")));
+    target = r.kind === "sale"
+      ? `/app/erp/pos/receipts/${r.sale.id}?ok=${encodeURIComponent(`اتسجّل البيع ${r.sale.number} بـ ${money(r.sale.total)} بموافقة المدير.`)}`
+      : `/app/erp/collections/receipts/${r.receipt.id}?ok=${encodeURIComponent(`اتسجّل التحصيل ${r.receipt.number} بـ ${money(r.receipt.amount)} بموافقة المدير.`)}`;
+  } catch (e) {
+    target = `/app/erp/pos?error=${encodeURIComponent(errorMessage(e))}#requests`;
+  }
+  redirect(target);
+}
+
+/** Takes a draft back into the sale form to change it; its request is cancelled. */
+export async function reopenDraftAction(f: FormData) {
+  const { user, org } = await requireSession();
+  let target: string;
+  try {
+    const d = await withOrg(user.id, org.id, (tx, ctx) => reopenDraft(tx, ctx, text(f, "draftId")));
+    target = d.kind === "sale"
+      ? `/app/erp/pos?${basketQueryFromSale(d.payload as Parameters<typeof basketQueryFromSale>[0], { ok: "العملية رجعت للفورم زي ما كانت. عدّلها واطلب موافقة تاني أو بيعها كاش." })}`
+      : `/app/erp/pos?ok=${encodeURIComponent("طلب التحصيل اتلغى. تقدر تطلبه تاني من إيصال البيع.")}#requests`;
+  } catch (e) {
+    target = `/app/erp/pos?error=${encodeURIComponent(errorMessage(e))}#requests`;
+  }
+  redirect(target);
+}
+
+/** A manager's decision, from their own account. */
+export async function decideApprovalAction(f: FormData) {
+  const approve = text(f, "decision") === "approve";
+  await run("/app/erp/approvals", approve ? "اتسجّلت الموافقة. الكاشير هينفّذ العملية من عنده." : "اتسجّل الرفض. مفيش حاجة اتنفّذت.", (tx, ctx) =>
+    decideApproval(tx, ctx, text(f, "requestId"), approve ? "approve" : "reject", text(f, "note")));
+}
+
+/** A cashier who may not collect asks a manager to approve one payment on one invoice. */
+export async function requestCollectionApprovalAction(f: FormData) {
+  const back = `/app/erp/pos/receipts/${encodeURIComponent(text(f, "saleId"))}`;
+  const method = text(f, "method");
+  await run(back, "اتبعت طلب الموافقة على التحصيل للمدير. مفيش فلوس اتسجّلت لسه: نفّذه من «طلباتي» في الكاشير بعد الموافقة.", (tx, ctx) =>
+    requestCollectionApproval(tx, ctx, {
+      invoiceId: text(f, "invoiceId"), amount: poundsToPiasters(text(f, "amount")),
+      method: method === "card" || method === "transfer" ? method : "cash", posSessionId: text(f, "posSessionId") || null,
+    }));
 }
 
 export async function closeSessionAction(f: FormData) {

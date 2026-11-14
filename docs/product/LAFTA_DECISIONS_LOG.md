@@ -1374,3 +1374,16 @@ Dependency notes (the package allows a reorder with a written reason): a saved d
 | P2-C-04 | Using credit needs `payment.collect` (PH2-COL-CREDIT-PERM-08), checked on the server; `sale.credit` alone does not give it, and no third permission exists. |
 | P2-C-05 | Every addition and use is one insert-only row (`customer_credit_moves`); the balance is their sum. A use locks the customer's credit, so two sales cannot spend it twice; the table itself refuses a balance below zero. No screen pays credit out in cash. |
 | P2-C-06 | The till: a cash sale brings in its total less the credit used; a receipt put in a drawer counts with its whole amount, the part kept as credit included. The dashboard's «collected» counts money only. |
+
+### Slice D — the two rights, and a manager's approval of one operation (built)
+
+| ID | What the code does |
+|---|---|
+| P2-D-01 | A team member's page has «البيع بالآجل والتحصيل»: two boxes, one per right (`sale.credit`, `payment.collect`), and «فعّل الاتنين», which only ticks both. What is saved is two separate rights (`setSellingRights`): each is its own audited exception in the places the member sells; giving one never gives the other; taking one back leaves the other (P2-PERM-01, P2-PERM-02). |
+| P2-D-02 | A cashier who lacks a right for a sale (selling on credit, taking the first payment, using a customer's purchase credit) sees what needs a manager; the form's «تأكيد البيع» gives way to «اطلب موافقة المدير». The sale is saved as a draft (`operation_drafts`) with a request (`approval_requests`). Nothing is posted by asking. The same for one payment on one invoice, from the sale's receipt page. |
+| P2-D-03 | «موافقات المدير» (`/app/erp/approvals`): the manager reads who asked and exactly what (customer, items, total, money to take now, what will be owed, credit used, the rights needed) and approves or refuses with a reason, from their own account. No password or PIN is shared. The managers of that branch get a notification. |
+| P2-D-04 | An approval is bound by a hash to the company, the branch, the requester, the draft, its revision, its exact content and its total. It is used once, by the requester, in one transaction with the operation; a retry returns the first result. It is void when it expired, when the draft or a price changed, or when the approver no longer holds the rights; then nothing is posted and the draft is still there. It gives no permission: the money functions receive it for that one call (`OneOffGrant`). |
+| P2-D-05 | The cashier's own «طلباتي» on the till page: waiting, approved (run it), refused (with the reason), expired; a draft can be opened in the form again to change it, which cancels its request. |
+| P2-D-06 | Offline: none. Every request, decision and run needs the server (fail closed). A trusted branch-local approval (P2-OP-02) is not built and not claimed. |
+
+PROPOSED defaults chosen under the founder's delegation (S2-08), recorded as open questions: who may approve; 30 minutes to decide and 15 minutes to use.

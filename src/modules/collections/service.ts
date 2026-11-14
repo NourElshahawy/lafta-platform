@@ -25,7 +25,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { branchFilter, can, requirePermission } from "@/server/kernel/access";
+import { branchFilter, can, canOrApproved, requirePermission, type OneOffGrant } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
@@ -112,7 +112,11 @@ export const receiptSchema = z.object({
 
 export interface ReceiptResult { id: string; number: string; amount: number; allocations: Allocation[]; /** Kept as the customer's purchase credit. */ creditKept: number }
 
-export async function recordReceipt(tx: Tx, ctx: Ctx, input: z.input<typeof receiptSchema>): Promise<ReceiptResult> {
+export async function recordReceipt(
+  tx: Tx, ctx: Ctx, input: z.input<typeof receiptSchema>,
+  /** A manager's approval of this one receipt (modules/approvals). Never from a request. */
+  grant?: OneOffGrant,
+): Promise<ReceiptResult> {
   const d = receiptSchema.parse(input);
   const byInvoice = (a: Allocation, b: Allocation) => (a.invoiceId < b.invoiceId ? -1 : a.invoiceId > b.invoiceId ? 1 : 0);
   const split = [...d.allocations].sort(byInvoice);
@@ -150,7 +154,7 @@ export async function recordReceipt(tx: Tx, ctx: Ctx, input: z.input<typeof rece
     if (inv.customer_id !== d.customerId) throw new AppError(400, "invoice_other_customer", `invoice ${inv.number} is another customer's`);
     if (inv.branch_id !== branchId) throw new AppError(400, "receipt_one_branch", "a receipt covers the invoices of one branch");
   }
-  requirePermission(ctx.access, "payment.collect", branchId);
+  if (!canOrApproved(ctx.access, "payment.collect", branchId, grant)) throw new AppError(403, "forbidden", "missing permission payment.collect");
   const byId = new Map(r.rows.map((x) => [x.id, x]));
   for (const a of split) {
     const inv = byId.get(a.invoiceId)!;
@@ -238,8 +242,8 @@ export interface ReceiptView {
 /** A receipt as it was recorded, for its page. Whoever may collect or read the books of its branch. */
 export async function getReceiptRecord(tx: Tx, ctx: Ctx, receiptId: string): Promise<ReceiptView> {
   if (!z.uuid().safeParse(receiptId).success) throw notFound("receipt");
-  const r = await tx.query<{ id: string; number: string; received_at: Date; amount: string; method: string; branch_id: string; branch: string; collector: string; customer_id: string; customer: string; phone: string | null; suggested: { changed?: boolean }; company: string; timezone: string; credit_kept: string; consent: { statement?: string } | null }>(
-    `SELECT r.id, r.number, r.received_at, r.amount, r.method, r.branch_id, b.name AS branch, u.name AS collector, r.customer_id, c.name AS customer, c.phone, r.suggested, r.credit_kept, r.consent,
+  const r = await tx.query<{ id: string; number: string; received_at: Date; amount: string; method: string; branch_id: string; branch: string; collector: string; customer_id: string; customer: string; phone: string | null; suggested: { changed?: boolean }; company: string; timezone: string; credit_kept: string; consent: { statement?: string } | null; created_by: string }>(
+    `SELECT r.id, r.number, r.received_at, r.amount, r.method, r.branch_id, b.name AS branch, u.name AS collector, r.customer_id, c.name AS customer, c.phone, r.suggested, r.credit_kept, r.consent, r.created_by,
             o.name AS company, o.timezone
        FROM receipts r JOIN branches b ON b.id = r.branch_id JOIN users u ON u.id = r.created_by JOIN customers c ON c.id = r.customer_id
        JOIN organizations o ON o.id = r.org_id
@@ -248,7 +252,8 @@ export async function getReceiptRecord(tx: Tx, ctx: Ctx, receiptId: string): Pro
   );
   const x = r.rows[0];
   if (!x) throw notFound("receipt");
-  if (!(["payment.collect", "reports.view", "journal.view"] as const).some((p) => can(ctx.access, p, x.branch_id))) throw new AppError(403, "forbidden", "missing permission payment.collect");
+  // Whoever collects or reads the books there, and the person who recorded it (a cashier whose one collection a manager approved).
+  if (x.created_by !== ctx.userId && !(["payment.collect", "reports.view", "journal.view"] as const).some((p) => can(ctx.access, p, x.branch_id))) throw new AppError(403, "forbidden", "missing permission payment.collect");
   const ls = await tx.query<{ invoice_id: string; number: string; amount: string; total: string; paid: string }>(
     `SELECT p.invoice_id, i.number, p.amount, i.total, i.paid FROM payments p JOIN invoices i ON i.id = p.invoice_id
       WHERE p.receipt_id = $1 ORDER BY COALESCE(i.due_date, i.issue_date), i.issue_date, i.number`,
