@@ -241,8 +241,9 @@ try {
   await go(rightReceipt);
   const cashierReceipt = await p.eval(`({ shown: !!document.querySelector('.doc-sheet'), reverse: !!document.querySelector('details.reverse-receipt') })`);
   await go(invoice);
-  const cashierInvoice = await p.eval(`({ shown: !!document.querySelector('.doc-sheet'), adjust: !!document.querySelector('details.adjust-invoice') })`);
-  await check('the cashier sees the receipt and the invoice but has no «اعكسه» and no «الغيها أو صحّح قيمتها»; and does not see the owner\'s saved draft', cashierReceipt.shown && !cashierReceipt.reverse && cashierInvoice.shown && !cashierInvoice.adjust && !/مسوداتي/.test(cashierPos), JSON.stringify({ cashierReceipt, cashierInvoice }));
+  // The invoice page is closed to a cashier in place (it is not in their menu); either way there is no correction form.
+  const cashierInvoice = await p.eval(`({ shown: !!document.querySelector('.doc-sheet'), closed: document.querySelector('main').innerText.includes('محتاجة صلاحية مش عندك'), adjust: !!document.querySelector('details.adjust-invoice') })`);
+  await check('the cashier sees the collection receipt but has no «اعكسه»; the invoice is closed to them in place, or shown with no «الغيها أو صحّح قيمتها»; and they do not see the saved draft of the owner', cashierReceipt.shown && !cashierReceipt.reverse && (cashierInvoice.shown || cashierInvoice.closed) && !cashierInvoice.adjust && !/مسوداتي/.test(cashierPos), JSON.stringify({ cashierReceipt, cashierInvoice }));
   await signIn(acc);
   await go('/app/erp/approvals');
   const inbox = await main();
