@@ -14,6 +14,8 @@ export interface Basket {
   paidNow: string; paidMethod: "cash" | "card"; dueDate: string;
   /** The part of the customer's purchase credit asked for, as typed. */
   useCredit: string;
+  /** The saved draft this form is continuing, and the revision it started from (pos/drafts.ts). Empty for a new sale. */
+  draft: string; rev: string;
 }
 
 const cut = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
@@ -47,6 +49,8 @@ export function basketQuery(f: FormData, extra: Record<string, string> = {}): st
   }
   const useCredit = cut(f.get("useCredit"), NUM);
   if (useCredit) q.set("credit", useCredit);
+  const draft = cut(f.get("draftId"), ID);
+  if (draft) { q.set("draft", draft); q.set("rev", cut(f.get("draftRevision"), 8)); }
   for (const [k, v] of Object.entries(extra)) q.set(k, v);
   return q.toString();
 }
@@ -61,6 +65,7 @@ export function basketFrom(sp: Record<string, string | string[] | undefined>): B
     method: one("method", 8) === "card" ? "card" : one("method", 8) === "credit" ? "credit" : "cash",
     paidNow: one("paid", NUM), paidMethod: one("paidMethod", 8) === "card" ? "card" : "cash", dueDate: one("due", 10),
     useCredit: one("credit", NUM),
+    draft: one("draft", ID), rev: one("rev", 8),
   };
 }
 

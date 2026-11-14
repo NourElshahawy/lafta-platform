@@ -17,7 +17,8 @@ import { CUSTOMER_WRITERS, listCustomers } from "@/modules/catalog/service";
 import { can } from "@/server/kernel/access";
 import { Flash } from "../../flash";
 import { clock, count, money, requireSession } from "../../lib";
-import { addRegisterAction, closeSessionAction, openSessionAction, posCustomerAction, sellAction, setupPosAction, executeApprovalAction, reopenDraftAction } from "../advanced-actions";
+import { addRegisterAction, closeSessionAction, openSessionAction, posCustomerAction, sellAction, setupPosAction, executeApprovalAction, reopenDraftAction, saveDraftAction, resumeDraftAction, discardDraftAction } from "../advanced-actions";
+import { myDrafts } from "@/modules/pos/drafts";
 import { BASKET_ROWS, basketFrom } from "./basket";
 import { SaleLines } from "./sale-lines";
 import { VatQuestion } from "../../shell/vat-question";
@@ -56,6 +57,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
       credits: Object.fromEntries((await customersWithCredit(tx)).map((c) => [c.customerId, c.balance])),
       // Operations this person prepared and asked a manager to approve.
       requests: (await myRequests(tx, ctx)).filter((r) => r.state !== "used" && r.state !== "cancelled"),
+      // Sales this person put aside to continue later. Not sales: nothing was recorded for them.
+      drafts: registers.length ? await myDrafts(tx, ctx) : [],
     };
   });
   const noRegister = d.registers.length === 0;
@@ -131,6 +134,13 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
               <form action={sellAction} className="stack sale-form">
                 <input type="hidden" name="sessionId" value={g.openSession.id} />
                 <input type="hidden" name="formKey" value={randomUUID()} />
+                {b?.draft && (
+                  <>
+                    <input type="hidden" name="draftId" value={b.draft} />
+                    <input type="hidden" name="draftRevision" value={b.rev} />
+                    <p className="state pending" role="status" data-continuing-draft="">بتكمّل مسودة محفوظة. لسه مفيش بيع اتسجّل: البيع بيتسجّل لما تضغط «تأكيد البيع».</p>
+                  </>
+                )}
                 {/* 1. the customer, when there is one */}
                 <div className="sale-customer">
                   <label>العميل
@@ -168,6 +178,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
                 {/* 3. how it was paid, and confirm */}
                 <div className="sale-confirm">
                   <button className="primary big">تأكيد البيع</button>
+                  <button type="submit" formAction={saveDraftAction} className="secondary" data-save-draft="">{b?.draft ? "احفظ التعديل على المسودة" : "احفظها مسودة وكمّل بعدين"}</button>
                 </div>
                 <p className="muted small">{d.canCredit[g.id] ? "كاش أو كارت: مدفوع بالكامل. آجل: الباقي بيتسجّل على العميل." : "البيع من هنا مدفوع بالكامل (كاش أو كارت)."} الدفع تسجيل داخلي: لفتة مابتسحبش من أي كارت. بعد التأكيد بيطلعلك الإيصال تطبعه.</p>
               </form>
@@ -182,6 +193,25 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
         </section>
         );
       })}
+
+      {d.drafts.length > 0 && (
+        <section id="drafts" aria-labelledby="drafts-title">
+          <h3 id="drafts-title">مسوداتي</h3>
+          <p className="muted small">بيعة حفظتها علشان تكمّلها بعدين. المسودة مش بيع: مفيش رقم ولا قيد ولا بضاعة محجوزة، والسعر والمخزون بيتراجعوا وقت التأكيد. بتفضل متاحة 24 ساعة من آخر حفظ، وانت بس اللي بتشوفها.</p>
+          {d.drafts.map((x) => (
+            <div key={x.id} className="card request draft">
+              <p>
+                <strong>{x.summary.customerName ?? "من غير عميل"}</strong> · {money(x.summary.total)} · {x.summary.lines.map((l) => l.text).join("، ")}
+                {x.registerName ? ` · ${x.registerName}` : ""} · اتحفظت {clock(x.savedAt, d.tz)}
+              </p>
+              <div className="row">
+                <form action={resumeDraftAction}><input type="hidden" name="draftId" value={x.id} /><button className="primary">كمّلها</button></form>
+                <form action={discardDraftAction}><input type="hidden" name="draftId" value={x.id} /><button className="ghost">امسحها</button></form>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
 
       {d.requests.length > 0 && (
         <section id="requests" aria-labelledby="requests-title">

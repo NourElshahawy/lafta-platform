@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { withOrg, type Ctx, type Tx } from "@/server/kernel/db";
 import { closeSession, createRegister, openSession, sell, setupPointOfSale } from "@/modules/pos/service";
+import { discardSaleDraft, resumeSaleDraft, saveSaleDraft, sellFromDraft } from "@/modules/pos/drafts";
 import { createCustomer } from "@/modules/catalog/service";
 import { approvePayrollRun, createEmployee, createPayrollRun, payPayrollRun, updatePayrollLine } from "@/modules/payroll/service";
 import {
@@ -86,9 +87,9 @@ export async function sellAction(f: FormData) {
     }
     const method = text(f, "method");
     const onCredit = method === "credit";
-    const r = await withOrg(user.id, org.id, (tx, ctx) => sell(tx, ctx, {
+    const input = {
       sessionId: text(f, "sessionId"),
-      method: onCredit ? "credit" : method === "card" ? "card" : "cash",
+      method: onCredit ? "credit" as const : method === "card" ? "card" as const : "cash" as const,
       customerId: text(f, "customerId") || null,
       lines,
       // The terms of a sale on credit, exactly as typed: an empty first payment is none, a wrong one is an error.
@@ -96,7 +97,10 @@ export async function sellAction(f: FormData) {
       // The customer's purchase credit: only what was typed on purpose; empty is none.
       useCredit: money0(f, "useCredit"),
       idempotencyKey: text(f, "formKey") || undefined,
-    }));
+    };
+    // A sale continued from a saved draft closes that draft with it, once (pos/drafts.ts).
+    const draftId = text(f, "draftId");
+    const r = await withOrg(user.id, org.id, (tx, ctx) => (draftId ? sellFromDraft(tx, ctx, input, draftId) : sell(tx, ctx, input)));
     // Straight to the receipt: the proof of the sale, ready to print.
     const fromCredit = r.creditApplied ? ` اتخصم ${money(r.creditApplied)} من رصيد مشتريات العميل (فاضل له ${money(r.creditLeft ?? 0)}).` : "";
     const said = (r.credit
@@ -129,12 +133,49 @@ function saleFromForm(f: FormData) {
   };
 }
 
+/** Puts the sale aside as the seller's own draft (a new one, or the next revision of the one being continued). Nothing is sold. */
+export async function saveDraftAction(f: FormData) {
+  const { user, org } = await requireSession();
+  let target: string;
+  try {
+    const draftId = text(f, "draftId");
+    const r = await withOrg(user.id, org.id, (tx, ctx) => saveSaleDraft(tx, ctx, saleFromForm(f), draftId ? { draftId, revision: Number(text(f, "draftRevision")) } : {}));
+    target = `/app/erp/pos?ok=${encodeURIComponent(`اتحفظت المسودة بإجمالي ${money(r.total)}. مفيش بيع اتسجّل ولا بضاعة اتحجزت: كمّلها من «مسوداتي» تحت.`)}#drafts`;
+  } catch (e) {
+    target = `/app/erp/pos?${basketQuery(f, { error: errorMessage(e) })}`;
+  }
+  redirect(target);
+}
+
+/** Opens a saved draft in the sale form again. The draft stays until it is sold or thrown away. */
+export async function resumeDraftAction(f: FormData) {
+  const { user, org } = await requireSession();
+  let target: string;
+  try {
+    const d = await withOrg(user.id, org.id, (tx, ctx) => resumeSaleDraft(tx, ctx, text(f, "draftId")));
+    target = `/app/erp/pos?${basketQueryFromSale(d.payload as Parameters<typeof basketQueryFromSale>[0], { draft: d.id, rev: String(d.revision), ok: "المسودة اتفتحت في الفورم. راجعها واضغط «تأكيد البيع»: السعر والمخزون بيتراجعوا وقت التأكيد." })}`;
+  } catch (e) {
+    target = `/app/erp/pos?error=${encodeURIComponent(errorMessage(e))}#drafts`;
+  }
+  redirect(target);
+}
+
+export async function discardDraftAction(f: FormData) {
+  await run("/app/erp/pos", "المسودة اتمسحت. مفيش حاجة كانت اتسجّلت.", (tx, ctx) => discardSaleDraft(tx, ctx, text(f, "draftId")));
+}
+
 /** Saves the sale as a draft and asks a manager to approve this one sale. Nothing is sold by asking. */
 export async function requestSaleApprovalAction(f: FormData) {
   const { user, org } = await requireSession();
   let target: string;
   try {
-    const r = await withOrg(user.id, org.id, (tx, ctx) => requestSaleApproval(tx, ctx, saleFromForm(f)));
+    const held = text(f, "draftId");
+    const r = await withOrg(user.id, org.id, async (tx, ctx) => {
+      const made = await requestSaleApproval(tx, ctx, saleFromForm(f));
+      // The basket moved into the request: the seller's own saved copy is closed with it.
+      if (held) await discardSaleDraft(tx, ctx, held);
+      return made;
+    });
     target = `/app/erp/pos?ok=${encodeURIComponent(`اتبعت طلب الموافقة للمدير (${r.needs.map((n) => NEED_AR[n]).join(" + ")}). البيع ماتسجّلش لسه: هيظهر تحت في «طلباتي» لما يتوافق عليه.`)}#requests`;
   } catch (e) {
     target = `/app/erp/pos?${basketQuery(f, { error: errorMessage(e) })}`;
