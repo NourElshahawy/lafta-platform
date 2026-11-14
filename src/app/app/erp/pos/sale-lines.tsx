@@ -23,6 +23,8 @@ export interface SalePay {
   method: "cash" | "card" | "credit"; paidNow: string; paidMethod: "cash" | "card"; dueDate: string;
   /** Purchase credit by customer id (piasters), for customers who have some; and what was asked for, as typed. */
   credits: Record<string, number>; useCredit: string;
+  /** Fixed discount by customer id, in basis points, for customers who have one. Applied on the server from the customer's record. */
+  discounts: Record<string, number>;
 }
 
 export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
@@ -47,11 +49,18 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
     return () => select.removeEventListener("change", onChange);
   }, []);
   const available = pay.credits[customer] ?? 0;
+  const customerBp = pay.discounts[customer] ?? 0;
   const start = initial.filter((l) => l.item);
   const [rows, setRows] = useState(() => (start.length ? start : [{ item: "", qty: "1", disc: "" }]).map(row));
   const set = (key: number, patch: Partial<SaleLine>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const byId = new Map(items.map((i) => [i.id, i]));
-  const lineTotal = (r: SaleLine) => { const it = byId.get(r.item); return it ? Math.max(0, Math.round(it.price * num(r.qty)) - Math.round(num(r.disc) * 100)) : 0; };
+  // The same arithmetic as the server: the cashier's discount plus the customer's fixed rate on the line, rounded half up.
+  const lineTotal = (r: SaleLine) => {
+    const it = byId.get(r.item);
+    if (!it) return 0;
+    const gross = Math.round(it.price * num(r.qty));
+    return Math.max(0, gross - Math.round(num(r.disc) * 100) - Math.floor((gross * customerBp + 5000) / 10000));
+  };
   const total = rows.reduce((a, r) => a + lineTotal(r), 0);
   const paid = Math.round(num(paidNow) * 100);
   const fromCredit = available > 0 ? Math.round(num(useCredit) * 100) : 0;
@@ -94,6 +103,7 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
         );
       })}
       {rows.length < max && <button type="button" className="secondary sale-add" onClick={() => setRows((rs) => [...rs, row({ item: "", qty: "1", disc: "" })])}>+ إضافة صنف آخر</button>}
+      {customerBp > 0 && <p className="sale-fixed-discount small" role="status">العميل ده له خصم ثابت <strong>{new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 2 }).format(customerBp / 100)}٪</strong> على كل صنف: متطبّق في الإجمالي.</p>}
       <p className="sale-total" role="status"><span>الإجمالي</span><strong>{pounds(total)}</strong></p>
       {taxNote && <p className="muted small">{taxNote}</p>}
       {available > 0 && (

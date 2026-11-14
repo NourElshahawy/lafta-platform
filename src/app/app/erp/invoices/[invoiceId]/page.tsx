@@ -4,6 +4,7 @@ import { getInvoiceDocument } from "@/modules/billing/service";
 import { errorMessage, money, requireSession } from "../../../lib";
 import { PrintButton } from "../../../print-button";
 import { DocumentSheet } from "../../document-sheet";
+import { companyLogo } from "@/modules/orgs/service";
 
 const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل", customer_credit: "من رصيد مشتريات العميل (من غير فلوس)", return: "مرتجع (إشعار دائن، من غير فلوس)" };
 
@@ -12,7 +13,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
   const { user, org } = await requireSession();
   let doc;
   try {
-    doc = await withOrg(user.id, org.id, (tx, ctx) => getInvoiceDocument(tx, ctx, invoiceId));
+    doc = await withOrg(user.id, org.id, async (tx, ctx) => ({ ...(await getInvoiceDocument(tx, ctx, invoiceId)), logo: await companyLogo(tx) }));
   } catch (e) {
     return <section className="card"><p>{errorMessage(e)}</p><Link href="/app/erp/sales">ارجع للمبيعات</Link></section>;
   }
@@ -24,7 +25,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
         <Link href="/app/erp/sales">ارجع للمبيعات</Link><PrintButton />
         {doc.salesOrderId && <Link href={`/app/erp/returns/new?kind=sales_order&source=${doc.salesOrderId}`}>اعمل مرتجع</Link>}
       </div>
-      <DocumentSheet doc={doc.snapshot} rebuilt={doc.rebuilt}>
+      <DocumentSheet doc={doc.snapshot} rebuilt={doc.rebuilt} logo={doc.logo}>
         <section className="doc-payments">
           <p><strong>المدفوع لحد دلوقتي:</strong> {money(doc.paid)} · {due > 0 ? `المتبقي ${money(due)}` : "اتدفعت بالكامل"}</p>
           {due > 0 && <p className="no-print"><Link href={`/app/erp/collections?customer=${doc.customerId}`}>سجّل تحصيل من العميل</Link></p>}

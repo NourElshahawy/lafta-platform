@@ -1401,3 +1401,12 @@ The returns module already had: a return always linked to its original document,
 | P2-E-05 | An unpaid sale returned in full is the cancellation of its invoice by a linked reversal: nothing is owed, nothing is refunded, the goods are back, and the invoice is still there with its credit note. |
 
 Not built in this slice (recorded as open): reversing a wrong collection receipt; a cancellation of an invoice whose goods did not come back; a correction of an invoice's data with no goods returned; a refund to the original tender through a payment provider.
+
+### Slice F — a customer's fixed discount, the shop's logo, print and PDF (built)
+
+| ID | What the code does |
+|---|---|
+| P2-F-01 | A customer may have a fixed discount (`customers.discount_bp`), set on the customers page by whoever manages prices for the whole company (`price.manage`), audited with the old and new rate. It comes off every line of that customer's cashier sales, before tax, read from the customer's record on the server: the cashier does not choose it, cannot skip or change it, and needs no right for it. It adds to the seller's own discount (which still needs `discount.give`); the two together cannot exceed the line. Each line's share is the rate on the line's gross, rounded half up to the piaster. |
+| P2-F-02 | A sale keeps the rate it was made with (`pos_sales.customer_discount_bp` and the receipt's fixed copy): changing a customer's discount later rewrites nothing. A sale on credit, a manager's approval (void if the rate changed after it) and a return all work on the amount after the discount. |
+| P2-F-03 | The shop's logo: an optional PNG, JPEG or WebP up to 200 KB, set by the owner from the company settings, checked on the server by its bytes (no SVG), kept in the company's own row. It heads the cashier receipt, the invoice, the credit note and the collection receipt. It is branding as it is now, not part of a document's fixed copy; the shop's name is in the fixed copy. No outside storage and no outside call. |
+| P2-F-04 | Print and PDF use what was already there: the print layout (the document alone, no menu or buttons) and the browser's own «Save as PDF» from «اطبع أو احفظ PDF». No library and no service were added. Every document still says it is internal and not an official tax e-invoice. |

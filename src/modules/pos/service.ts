@@ -239,6 +239,19 @@ function isCalendarDate(s: string): boolean {
   return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s;
 }
 
+/**
+ * The fixed discount of the sale's customer, in basis points (0: none, or no customer). It is
+ * read from the customer's own record here, never from the request: a cashier cannot give it,
+ * change it or skip it, and needs no right for it (the owner decided it for that customer).
+ */
+async function customerDiscountBp(tx: Tx, customerId: string | null): Promise<number> {
+  if (!customerId) return 0;
+  const r = await tx.query<{ discount_bp: number }>("SELECT discount_bp FROM customers WHERE id = $1", [customerId]);
+  return r.rows[0]?.discount_bp ?? 0;
+}
+/** A line's share of the customer's fixed discount: the rate on the line's gross amount, rounded half up to the piaster. */
+export const fixedDiscount = (gross: number, bp: number): number => Math.floor((gross * bp + 5000) / 10000);
+
 export interface SaleResult {
   id: string; number: string; subtotal: number; discount: number; tax: number; total: number; cost: number;
   /** A sale on credit: its invoice, what was received with it and what is still owed. Absent on a sale paid in full. */
@@ -310,6 +323,7 @@ export async function sell(
   const saleId = randomUUID();
   const ref = { kind: "pos" as const, refType: "pos_sale", refId: saleId };
   const rate = await saleTaxRate(tx); // the company's VAT status decides (modules/tax/status.ts)
+  const customerBp = await customerDiscountBp(tx, d.customerId);
   const lines = [];
   for (const l of d.lines) {
     const it = await tx.query<{ sale_price: string; tax_bp: number; name: string; sku: string | null; unit: string }>(
@@ -324,13 +338,16 @@ export async function sell(
     if (l.discount > 0) requirePermission(ctx.access, "discount.give", s.register.branch_id);
     await checkItemQty(tx, l.itemId, l.qty);
     const gross = lineAmount(l.qty, unitPrice);
-    if (l.discount > gross) throw invalid("a discount cannot be more than the line");
+    // The cashier's own discount (needs discount.give, above) and the customer's fixed one, together, before tax.
+    const manual = l.discount;
+    const discount = manual + fixedDiscount(gross, customerBp);
+    if (discount > gross) throw invalid("a discount cannot be more than the line");
     const taxBp = rate(it.rows[0].tax_bp);
-    const tax = taxOf(gross - l.discount, taxBp);
+    const tax = taxOf(gross - discount, taxBp);
     const cost = (await isStockItem(tx, l.itemId))
       ? await stockOut(tx, ctx, l.itemId, s.register.warehouse_id, l.qty, ref)
       : 0;
-    lines.push({ ...l, unitPrice, listPrice, gross, tax, taxBp, cost, name: it.rows[0].name, sku: it.rows[0].sku, unit: it.rows[0].unit });
+    lines.push({ ...l, discount, manual, unitPrice, listPrice, gross, tax, taxBp, cost, name: it.rows[0].name, sku: it.rows[0].sku, unit: it.rows[0].unit });
   }
   const subtotal = lines.reduce((a, l) => a + l.gross, 0);
   const discount = lines.reduce((a, l) => a + l.discount, 0);
@@ -361,11 +378,12 @@ export async function sell(
     subtotal, discount, tax, total,
     ...(onCredit ? { credit: { paidAtIssue: d.paidNow, paidMethod: d.paidNow > 0 ? d.paidMethod : null, dueAtIssue: total - d.paidNow - d.useCredit, dueDate: d.dueDate } } : {}),
     ...(d.useCredit > 0 ? { creditApplied: d.useCredit } : {}),
+    ...(customerBp > 0 ? { customerDiscountBp: customerBp } : {}),
   };
   await tx.query(
-    `INSERT INTO pos_sales (id, org_id, session_id, number, customer_id, method, subtotal, discount, tax, total, cost, idempotency_key, created_by, request_hash, snapshot, credit_applied)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
-    [saleId, ctx.orgId, d.sessionId, number, d.customerId, d.method, subtotal, discount, tax, total, cost, d.idempotencyKey ?? null, ctx.userId, d.idempotencyKey ? hash : null, JSON.stringify(snapshot), d.useCredit],
+    `INSERT INTO pos_sales (id, org_id, session_id, number, customer_id, method, subtotal, discount, tax, total, cost, idempotency_key, created_by, request_hash, snapshot, credit_applied, customer_discount_bp)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+    [saleId, ctx.orgId, d.sessionId, number, d.customerId, d.method, subtotal, discount, tax, total, cost, d.idempotencyKey ?? null, ctx.userId, d.idempotencyKey ? hash : null, JSON.stringify(snapshot), d.useCredit, customerBp],
   );
   for (const l of lines) {
     await tx.query(
@@ -425,12 +443,14 @@ export async function sell(
     number, total, method: d.method,
     ...(credit ? { invoiceId: credit.invoiceId, paidNow: credit.paid, due: credit.due, dueDate: credit.dueDate } : {}),
     ...(d.useCredit > 0 ? { creditApplied: d.useCredit, creditLeft, customerId: d.customerId } : {}),
+    ...(customerBp > 0 ? { customerDiscountBp: customerBp, customerId: d.customerId } : {}),
   });
-  const changed = lines.filter((l) => l.unitPrice !== l.listPrice || l.discount > 0);
+  // What the seller changed by their own right; the customer's fixed discount is not their doing.
+  const changed = lines.filter((l) => l.unitPrice !== l.listPrice || l.manual > 0);
   if (changed.length) {
     await audit(tx, ctx, "pos.price_change", "pos_sale", saleId, {
       number,
-      lines: changed.map((l) => ({ itemId: l.itemId, listPrice: l.listPrice, unitPrice: l.unitPrice, discount: l.discount })),
+      lines: changed.map((l) => ({ itemId: l.itemId, listPrice: l.listPrice, unitPrice: l.unitPrice, discount: l.manual })),
     });
   }
   return { id: saleId, number, subtotal, discount, tax, total, cost, ...(credit ? { credit } : {}), ...(d.useCredit > 0 ? { creditApplied: d.useCredit, creditLeft } : {}) };
@@ -457,6 +477,7 @@ export async function quoteSale(tx: Tx, ctx: Ctx, input: z.input<typeof saleSche
   requirePermission(ctx.access, "pos.sell", s.branch_id);
   if (s.status !== "open") throw new AppError(409, "session_closed", "this session is closed");
   const rate = await saleTaxRate(tx);
+  const customerBp = await customerDiscountBp(tx, d.customerId);
   const lines: SaleQuote["lines"] = [];
   for (const l of d.lines) {
     const it = await tx.query<{ sale_price: string; tax_bp: number; name: string }>("SELECT sale_price, tax_bp, name FROM items WHERE id = $1 AND is_active", [l.itemId]);
@@ -467,9 +488,10 @@ export async function quoteSale(tx: Tx, ctx: Ctx, input: z.input<typeof saleSche
     if (l.discount > 0) requirePermission(ctx.access, "discount.give", s.branch_id);
     await checkItemQty(tx, l.itemId, l.qty);
     const gross = lineAmount(l.qty, unitPrice);
-    if (l.discount > gross) throw invalid("a discount cannot be more than the line");
-    const tax = taxOf(gross - l.discount, rate(it.rows[0].tax_bp));
-    lines.push({ itemId: l.itemId, name: it.rows[0].name, qty: l.qty, unitPrice, discount: l.discount, tax, total: gross - l.discount + tax });
+    const discount = l.discount + fixedDiscount(gross, customerBp);
+    if (discount > gross) throw invalid("a discount cannot be more than the line");
+    const tax = taxOf(gross - discount, rate(it.rows[0].tax_bp));
+    lines.push({ itemId: l.itemId, name: it.rows[0].name, qty: l.qty, unitPrice, discount, tax, total: gross - discount + tax });
   }
   const subtotal = lines.reduce((a, l) => a + lineAmount(l.qty, l.unitPrice), 0);
   const discount = lines.reduce((a, l) => a + l.discount, 0);

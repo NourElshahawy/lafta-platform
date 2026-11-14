@@ -299,3 +299,39 @@ export async function listAudit(tx: Tx, ctx: Ctx, limit = 100) {
   );
   return r.rows;
 }
+
+// ------------------------------------------------------------ the shop's logo --
+
+const LOGO_MAX_BYTES = 200 * 1024;
+const LOGO_KINDS: Record<string, (b: Buffer) => boolean> = {
+  "image/png": (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  "image/jpeg": (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  "image/webp": (b) => b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP",
+};
+
+/** The company's logo as a data URL, or null. Readable by every member (it is printed on their documents). */
+export async function companyLogo(tx: Tx): Promise<string | null> {
+  const r = await tx.query<{ logo: string | null }>("SELECT logo FROM organizations WHERE id = app_current_org()");
+  return r.rows[0]?.logo ?? null;
+}
+
+/**
+ * Sets or removes the logo shown on the company's printed documents (org.manage, audited).
+ * A small PNG, JPEG or WebP, checked by its own bytes and not by the name it claims; no SVG
+ * (it can carry scripts). Kept in the company's own row: no outside storage, no outside call.
+ */
+export async function setCompanyLogo(tx: Tx, ctx: Ctx, dataUrl: string | null): Promise<void> {
+  requirePermission(ctx.access, "org.manage");
+  if (dataUrl === null || dataUrl === "") {
+    await tx.query("UPDATE organizations SET logo = NULL WHERE id = app_current_org()");
+    await audit(tx, ctx, "org.logo", "organization", ctx.orgId, { removed: true });
+    return;
+  }
+  const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(dataUrl);
+  if (!m) throw new AppError(400, "bad_logo", "the logo must be a PNG, JPEG or WebP picture");
+  const bytes = Buffer.from(m[2]!, "base64");
+  if (bytes.length === 0 || bytes.length > LOGO_MAX_BYTES) throw new AppError(400, "logo_too_big", "the logo must be 200 KB or smaller");
+  if (!LOGO_KINDS[m[1]!]!(bytes)) throw new AppError(400, "bad_logo", "the file is not the kind of picture it says it is");
+  await tx.query("UPDATE organizations SET logo = $1 WHERE id = app_current_org()", [dataUrl]);
+  await audit(tx, ctx, "org.logo", "organization", ctx.orgId, { type: m[1], bytes: bytes.length });
+}

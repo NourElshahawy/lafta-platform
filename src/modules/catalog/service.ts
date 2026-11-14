@@ -6,6 +6,7 @@ import { requireAnyOf, requireInAnyBranch, requirePermission } from "@/server/ke
 import type { Permission } from "@/server/kernel/permissions";
 import { audit } from "@/server/kernel/audit";
 import { toMinor } from "@/server/kernel/money";
+import { AppError, invalid, notFound } from "@/server/kernel/errors";
 
 export const serviceSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -95,8 +96,24 @@ export const CUSTOMER_READERS: readonly Permission[] = [
 
 export async function listCustomers(tx: Tx, ctx: Ctx) {
   requireAnyOf(ctx.access, CUSTOMER_READERS);
-  const r = await tx.query<{ id: string; name: string; phone: string | null }>(
-    "SELECT id, name, phone FROM customers ORDER BY created_at DESC LIMIT 200",
+  const r = await tx.query<{ id: string; name: string; phone: string | null; discount_bp: number }>(
+    "SELECT id, name, phone, discount_bp FROM customers ORDER BY created_at DESC LIMIT 200",
   );
-  return r.rows;
+  return r.rows.map((c) => ({ id: c.id, name: c.name, phone: c.phone, /** The customer's fixed discount, in basis points (0: none). */ discountBp: c.discount_bp }));
+}
+
+/**
+ * A customer's fixed discount (ERP phase 2, slice F): a standing rate off every line of their
+ * cashier sales, before tax. It is a price decision, so it needs price.manage (owner and admin
+ * by default), company-wide because a customer is the company's, and it is audited with the
+ * old and the new rate. It changes later sales only: a sale keeps the rate it was made with.
+ */
+export async function setCustomerDiscount(tx: Tx, ctx: Ctx, customerId: string, discountBp: number): Promise<void> {
+  if (ctx.access.grants.get("price.manage") !== "*") throw new AppError(403, "forbidden", "missing permission price.manage");
+  if (!z.uuid().safeParse(customerId).success) throw notFound("customer");
+  if (!Number.isInteger(discountBp) || discountBp < 0 || discountBp > 10000) throw invalid("the discount is a rate from 0 to 100 percent");
+  const c = await tx.query<{ discount_bp: number }>("SELECT discount_bp FROM customers WHERE id = $1 FOR UPDATE", [customerId]);
+  if (!c.rows[0]) throw notFound("customer");
+  await tx.query("UPDATE customers SET discount_bp = $2 WHERE id = $1", [customerId, discountBp]);
+  await audit(tx, ctx, "customer.discount", "customer", customerId, { from: c.rows[0].discount_bp, to: discountBp });
 }

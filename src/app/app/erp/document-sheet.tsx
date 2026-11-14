@@ -11,12 +11,17 @@ const KIND: Record<DocSnapshot["kind"], string> = {
 const qty = (n: number) => (Number.isInteger(n) ? count(n) : new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 3 }).format(n));
 const percent = (bp: number) => `${new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 2 }).format(bp / 100)}٪`;
 
-export function DocumentSheet({ doc, rebuilt, children }: { doc: DocSnapshot; rebuilt: boolean; children?: React.ReactNode }) {
+export function DocumentSheet({ doc, rebuilt, children, logo }: {
+  doc: DocSnapshot; rebuilt: boolean; children?: React.ReactNode;
+  /** The shop's logo as it is now (branding, not part of the document's fixed copy). */
+  logo?: string | null;
+}) {
   const when = new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeStyle: "short", timeZone: doc.timezone }).format(new Date(doc.issuedAt));
   return (
     <article className="doc-sheet">
       <header className="doc-head">
-        <div>
+        <div className="doc-brand">
+          {logo ? <img src={logo} alt="" className="doc-logo" /> : null}
           <h2>{doc.company.name}</h2>
           <p>{doc.branch.name}{doc.branch.address ? ` · ${doc.branch.address}` : ""}</p>
         </div>
@@ -53,7 +58,7 @@ export function DocumentSheet({ doc, rebuilt, children }: { doc: DocSnapshot; re
       </table>
       <dl className="doc-totals">
         <dt>قبل الضريبة</dt><dd>{money(doc.subtotal)}</dd>
-        {doc.discount > 0 && <><dt>الخصم</dt><dd>- {money(doc.discount)}</dd></>}
+        {doc.discount > 0 && <><dt>الخصم{doc.customerDiscountBp ? ` (منه خصم العميل الثابت ${percent(doc.customerDiscountBp)})` : ""}</dt><dd>- {money(doc.discount)}</dd></>}
         <dt>الضريبة</dt><dd>{money(doc.tax)}</dd>
         <dt><strong>الإجمالي</strong></dt><dd><strong>{money(doc.total)}</strong></dd>
         {doc.creditApplied ? (

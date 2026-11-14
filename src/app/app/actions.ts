@@ -3,11 +3,12 @@
 // Form actions for the /app screens. Each one runs the same service code the
 // API uses, inside withOrg(), then sends the person back to the page with a
 // short Arabic message.
+import { AppError } from "@/server/kernel/errors";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { withOrg, type Ctx, type Tx } from "@/server/kernel/db";
 import { localDate } from "@/server/kernel/time";
-import { createCustomer, createProvider, createService } from "@/modules/catalog/service";
+import { createCustomer, createProvider, createService, setCustomerDiscount } from "@/modules/catalog/service";
 import { createBooking, setBookingStatus, type BookingStatus } from "@/modules/booking/service";
 import { issueInvoiceForBooking, recordPayment } from "@/modules/billing/service";
 import { getOrganization } from "@/modules/orgs/service";
@@ -44,6 +45,15 @@ export async function addProvider(f: FormData) {
   await run("/app/setup", "اتضاف مقدّم الخدمة.", (tx, ctx) =>
     createProvider(tx, ctx, { name: text(f, "name"), branchId: text(f, "branchId") }),
   );
+}
+
+/** A customer's fixed discount, typed as a percent («5» or «٧٫٥»); empty or 0 removes it. */
+export async function customerDiscountAction(f: FormData) {
+  await run("/app/customers", "اتحفظ خصم العميل. هيتطبّق على مبيعاته الجاية في الكاشير.", (tx, ctx) => {
+    const percent = formNumber(text(f, "percent"), 0);
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw new AppError(400, "invalid", "نسبة الخصم من 0 لـ 100");
+    return setCustomerDiscount(tx, ctx, text(f, "customerId"), Math.round(percent * 100));
+  });
 }
 
 export async function addCustomer(f: FormData) {

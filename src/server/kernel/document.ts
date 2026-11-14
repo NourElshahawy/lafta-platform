@@ -44,6 +44,8 @@ export interface DocSnapshot {
   credit?: { paidAtIssue: number; paidMethod: string | null; dueAtIssue: number; dueDate: string | null };
   /** The part of the sale settled from the customer's purchase credit (no money changed hands for it). */
   creditApplied?: number;
+  /** The customer's fixed discount applied to this sale, in basis points (it is inside each line's discount). */
+  customerDiscountBp?: number;
   /** What the document was issued for, e.g. a sales order number. */
   source: string | null;
   /** What `source` is, e.g. "فاتورة" or "إيصال بيع"; defaults to a sales order. */

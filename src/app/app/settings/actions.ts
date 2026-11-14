@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { withNewOrg, withOrg } from "@/server/kernel/db";
 import { inviteMember, resendInvitation, revokeInvitation } from "@/modules/identity/accounts";
-import { createBranch, createOrganization, newOrgId, setActivities, setMemberStatus, type Activity } from "@/modules/orgs/service";
+import { createBranch, createOrganization, newOrgId, setActivities, setMemberStatus, type Activity, setCompanyLogo } from "@/modules/orgs/service";
 import { addException, removeException, setSellingRights } from "@/modules/orgs/exceptions";
 import { setProductEnabled } from "@/modules/products/activation";
 import { saveSystemsSelection } from "@/modules/products/catalog";
@@ -169,6 +169,13 @@ export async function addExceptionAction(f: FormData) {
     membershipId: m, permission: text(f, "permission") as never, effect: text(f, "effect") === "allow" ? "allow" : "deny",
     branchId: text(f, "branchId") || null, reason: text(f, "reason"), expiresAt: until ? new Date(`${until}T23:59:59Z`).toISOString() : null,
   }));
+}
+
+/** The shop's logo on its printed documents: a new picture, or none. */
+export async function companyLogoAction(f: FormData) {
+  const remove = f.get("remove") === "1";
+  await runIn("/app/settings/company", remove ? "اتشال اللوجو." : "اتحفظ اللوجو. هيظهر على الفواتير والإيصالات المطبوعة.", (tx, ctx) =>
+    setCompanyLogo(tx, ctx, remove ? null : text(f, "logo")));
 }
 
 /** The two selling rights of a member, each as its own box was left (P2-PERM-01/02). */

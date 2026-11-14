@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
-import { ACTIVITIES, getActivities, listBranches } from "@/modules/orgs/service";
+import { ACTIVITIES, companyLogo, getActivities, listBranches } from "@/modules/orgs/service";
+import { LogoField } from "./logo-field";
 import { Flash } from "../../flash";
 import { requireSession } from "../../lib";
 import { Icon } from "../../shell/icons";
@@ -17,6 +18,7 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
     canBranches: ctx.access.grants.get("branches.manage") === "*",
     activities: await getActivities(tx),
     vat: await vatStatus(tx),
+    logo: await companyLogo(tx),
     branches: (await listBranches(tx)).filter((b) => b.isActive),
   }));
   return (
@@ -44,6 +46,8 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
       </section>
 
       <VatQuestion status={d.vat} back="company" canAnswer={d.canEdit} />
+
+      <LogoField logo={d.logo} canEdit={d.canEdit} />
 
       <div className="settings-grid">
         <form action={saveActivitiesAction} className="card settings-card">

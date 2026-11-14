@@ -740,3 +740,13 @@ input[aria-invalid="true"] { border-color: var(--danger); background: var(--dang
 .card.needs-approval { border-color: var(--danger-line); background: var(--danger-soft); }
 .card.request, .card.approval { margin-bottom: 12px; }
 .card.request.approved { border-color: var(--lime-line); background: var(--lime-tint); }
+
+/* The shop's logo on its documents and in its settings (ERP phase 2, slice F). */
+.doc-brand { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.doc-logo { max-height: 72px; max-width: 220px; object-fit: contain; }
+.logo-preview { max-height: 96px; max-width: 260px; object-fit: contain; border: 1px solid var(--lime-line); border-radius: var(--radius-control); padding: 6px; background: #fff; }
+.sale-fixed-discount { margin: 0; }
+@media print {
+  .doc-sheet { box-shadow: none; border: 0; margin: 0; padding: 0; }
+  .doc-logo { max-height: 64px; }
+}

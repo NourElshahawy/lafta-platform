@@ -162,6 +162,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
                     canCredit: !!d.canCredit[g.id], canCollect: !!d.canCollect[g.id], today: d.today,
                     method: b?.method ?? "cash", paidNow: b?.paidNow ?? "", paidMethod: b?.paidMethod ?? "cash", dueDate: b?.dueDate ?? "",
                     credits: d.credits, useCredit: b?.useCredit ?? "",
+                    discounts: Object.fromEntries(d.customers.filter((c) => c.discountBp > 0).map((c) => [c.id, c.discountBp])),
                   }}
                 />
                 {/* 3. how it was paid, and confirm */}

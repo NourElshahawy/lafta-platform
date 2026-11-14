@@ -4,6 +4,7 @@ import { getReceipt, saleDebt } from "@/modules/pos/service";
 import { errorMessage, money, requireSession } from "../../../../lib";
 import { PrintButton } from "../../../../print-button";
 import { DocumentSheet } from "../../../document-sheet";
+import { companyLogo } from "@/modules/orgs/service";
 import { requestCollectionApprovalAction } from "../../../advanced-actions";
 
 export default async function ReceiptPage({ params, searchParams }: { params: Promise<{ saleId: string }>; searchParams: Promise<{ ok?: string }> }) {
@@ -14,7 +15,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   try {
     doc = await withOrg(user.id, org.id, async (tx, ctx) => {
       const receipt = await getReceipt(tx, ctx, saleId); // checks who may open this branch's sales
-      return { ...receipt, debt: await saleDebt(tx, saleId), canCollect: ctx.access.grants.has("payment.collect"), canSell: ctx.access.grants.has("pos.sell") };
+      return { ...receipt, logo: await companyLogo(tx), debt: await saleDebt(tx, saleId), canCollect: ctx.access.grants.has("payment.collect"), canSell: ctx.access.grants.has("pos.sell") };
     });
   } catch (e) {
     return <section className="card"><p>{errorMessage(e)}</p><Link href="/app/erp/pos">ارجع للكاشير</Link></section>;
@@ -51,7 +52,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
           )}
         </section>
       )}
-      <DocumentSheet doc={doc.snapshot} rebuilt={doc.rebuilt} />
+      <DocumentSheet doc={doc.snapshot} rebuilt={doc.rebuilt} logo={doc.logo} />
     </>
   );
 }

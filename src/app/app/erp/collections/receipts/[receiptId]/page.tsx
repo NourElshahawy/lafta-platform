@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
 import { getReceiptRecord } from "@/modules/collections/service";
+import { companyLogo } from "@/modules/orgs/service";
 import { errorMessage, money, requireSession } from "../../../../lib";
 import { PrintButton } from "../../../../print-button";
 
@@ -13,7 +14,7 @@ export default async function CollectionReceiptPage({ params, searchParams }: { 
   const { user, org } = await requireSession();
   let r;
   try {
-    r = await withOrg(user.id, org.id, (tx, ctx) => getReceiptRecord(tx, ctx, receiptId));
+    r = await withOrg(user.id, org.id, async (tx, ctx) => ({ ...(await getReceiptRecord(tx, ctx, receiptId)), logo: await companyLogo(tx) }));
   } catch (e) {
     return <section className="card"><p>{errorMessage(e)}</p><Link href="/app/erp/collections">ارجع للتحصيل</Link></section>;
   }
@@ -27,7 +28,7 @@ export default async function CollectionReceiptPage({ params, searchParams }: { 
       </div>
       <article className="doc-sheet">
         <header className="doc-head">
-          <div><h2>{r.company}</h2><p>{r.branchName}</p></div>
+          <div className="doc-brand">{r.logo ? <img src={r.logo} alt="" className="doc-logo" /> : null}<h2>{r.company}</h2><p>{r.branchName}</p></div>
           <div className="doc-meta"><strong>إيصال تحصيل</strong><p>رقم <bdi dir="ltr">{r.number}</bdi></p><p>{when}</p></div>
         </header>
         <dl className="doc-parties">

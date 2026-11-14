@@ -216,6 +216,8 @@ export function errorMessage(e: unknown): string {
       case "no_secret_key": return "تخزين المفاتيح السرية مش متفعّل على السيرفر لسه (LAFTA_SECRET_KEY).";
       case "plan_limit": return "وصلت لحد باقتك. شوف صفحة الباقة عشان تكبّرها.";
       case "plan_expired": return "اشتراكك في لفتة خلص. كلّمنا عشان تكمّل.";
+      case "bad_logo": return "اللوجو لازم يكون صورة PNG أو JPG أو WebP سليمة.";
+      case "logo_too_big": return "اللوجو أكبر من 200 كيلوبايت. صغّر الصورة وجرّب تاني.";
       case "approval_not_needed": return "العملية دي من صلاحياتك: نفّذها على طول من غير طلب موافقة.";
       case "approval_pending": return "المدير لسه ماردّش على الطلب. العملية ماتنفّذتش.";
       case "approval_closed": return "الطلب ده اتقفل (اترفض، اتلغى أو اتنفّذ). العملية ماتنفّذتش تاني.";
