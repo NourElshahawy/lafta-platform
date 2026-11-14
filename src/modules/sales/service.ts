@@ -9,6 +9,7 @@ import { branchesFor, requireInAnyBranch, requirePermission } from "@/server/ker
 import { audit } from "@/server/kernel/audit";
 import { AppError, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
+import { saleTaxRate } from "@/modules/tax/status";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry } from "@/modules/ledger/service";
 import { checkItemQty, isStockItem, release, reserve, stockOut, warehouseBranch } from "@/modules/inventory/service";
@@ -46,6 +47,7 @@ export async function createQuote(tx: Tx, ctx: Ctx, input: z.input<typeof quoteS
     [ctx.orgId, branchId, number, d.customerId, d.warehouseId, d.opportunityId, d.validUntil, d.notes, ctx.userId],
   );
   const id = r.rows[0]!.id;
+  const rate = await saleTaxRate(tx); // the company's VAT status decides (modules/tax/status.ts)
   for (const l of d.lines) {
     const it = await tx.query<{ sale_price: string; tax_bp: number }>("SELECT sale_price, tax_bp FROM items WHERE id = $1 AND is_active", [l.itemId]);
     if (!it.rows[0]) throw notFound("item");
@@ -57,7 +59,7 @@ export async function createQuote(tx: Tx, ctx: Ctx, input: z.input<typeof quoteS
     }
     await tx.query(
       "INSERT INTO sales_order_lines (org_id, so_id, item_id, qty, unit_price, tax_bp) VALUES ($1, $2, $3, $4, $5, $6)",
-      [ctx.orgId, id, l.itemId, l.qty, l.unitPrice ?? toMinor(it.rows[0].sale_price), l.taxBp ?? it.rows[0].tax_bp],
+      [ctx.orgId, id, l.itemId, l.qty, l.unitPrice ?? toMinor(it.rows[0].sale_price), rate(l.taxBp ?? it.rows[0].tax_bp)],
     );
   }
   await audit(tx, ctx, "so.quote", "sales_order", id, { number });

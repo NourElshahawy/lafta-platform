@@ -3,10 +3,11 @@
 // (D-POS-OWNER-001, D-POS-NOCRM-001). The catalog of systems is the owner's to choose from
 // (D-SYSTEMS-CATALOG-001), and the ERP's sections are grouped without changing a route or
 // a permission (D-UX-BACKOFFICE-001).
+import { setVatStatus } from "@/modules/tax/status";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { AppError } from "@/server/kernel/errors";
-import { withNewOrg } from "@/server/kernel/db";
+import { withNewOrg, withOrg } from "@/server/kernel/db";
 import { PERMISSIONS } from "@/server/kernel/permissions";
 import { createOrganization, newOrgId, setActivities } from "@/modules/orgs/service";
 import { setProductEnabled, PRODUCT_KEYS } from "@/modules/products/activation";
@@ -28,6 +29,8 @@ async function soloShop(name = "نافالوكس") {
   const owner = await newUser("مالك لوحده");
   const orgId = newOrgId();
   await withNewOrg(owner.id, orgId, (tx) => createOrganization(tx, owner.id, orgId, { name, businessType: "retail" }));
+  // These tests sell with the items' own rates: a VAT-registered shop (tests/simple-shop.test.ts covers the other states).
+  await withOrg(owner.id, orgId, (tx, ctx) => setVatStatus(tx, ctx, "registered"));
   return { owner, orgId };
 }
 
@@ -201,14 +204,15 @@ describe("the systems catalog", () => {
     expect(await audits()).toBe(n + 1);
   });
 
-  it("the guide marks «choose your systems» done once chosen, and old companies without a recorded choice do not start seeing the guide", () => {
+  it("the guide asks to choose systems only while no choice is on record, and old companies without one do not start seeing the guide", () => {
     const all = { has: () => true };
     const systems = [{ key: "erp", state: "open" as const }];
     const base = { activities: { primary: "retail", secondary: [] }, systems, grants: all, owner: true, dismissed: false };
     const fresh = planOnboarding({ ...base, facts: { hasItems: false, members: 1, branches: 0, systemsChosen: false } })!;
     expect(fresh.steps.find((s) => s.key === "systems")!.done).toBe(false);
     const chosen = planOnboarding({ ...base, facts: { hasItems: false, members: 1, branches: 0, systemsChosen: true } })!;
-    expect(chosen.steps.find((s) => s.key === "systems")!.done).toBe(true);
+    // The choice is made on the sign-up form now (2026-11-14): once on record, the step is not shown at all.
+    expect(chosen.steps.some((s) => s.key === "systems")).toBe(false);
     expect(planOnboarding({ ...base, facts: { hasItems: true, members: 3, branches: 2, systemsChosen: false } })).toBeNull();
   });
 });

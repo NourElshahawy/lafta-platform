@@ -19,8 +19,10 @@ export function LoginForm({ siteUrl }: { siteUrl: string | null }) {
         <label>كلمة السر<input name="password" type="password" autoComplete="current-password" required dir="ltr" /></label>
       </AuthForm>
       <div className="auth-notes">
-        <p><Link href="/forgot">نسيت كلمة السر؟</Link></p>
-        <p>معندكش حساب؟ <Link href="/signup">اعمل حساب جديد</Link></p>
+        <div className="auth-links">
+          <Link href="/signup" className="button secondary">اعمل حساب جديد</Link>
+          <Link href="/forgot" className="button ghost">نسيت كلمة السر؟</Link>
+        </div>
         <p className="muted small">موظف جديد؟ أول دخول ليك بيبقى من رابط الدعوة اللي بعتهولك صاحب الشركة، وهناك بتختار كلمة السر.</p>
         {siteUrl && <p className="small"><a href={siteUrl}>رجوع لموقع لفتة</a></p>}
       </div>

@@ -644,3 +644,35 @@ input[type="file"] { width: 100%; max-width: 100%; min-width: 0; }
 /* The console: six count cards in two even rows; table headings, numbers and dates never break inside a word. */
 @media (min-width: 1101px) { .platform-console .figures { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .companies-table th, .companies-table td.num, .companies-table td.date { white-space: nowrap; overflow-wrap: normal; }
+
+/* ==================================================================
+   The simple shop (2026-11-14): sign-up with the system choice, clear links under the sign-in
+   form, forms that show the basics first, and quiet numeric fields.
+   ================================================================== */
+.auth-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.auth-links a.button { min-height: 46px; }
+.auth-links a.button.ghost { border-color: var(--line); }
+fieldset.product-choices { grid-template-columns: 1fr; gap: 10px; border: 0; padding: 0; }
+fieldset.product-choices legend { font-weight: 600; padding: 0 0 6px; }
+label.product-choice { align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); cursor: pointer; }
+label.product-choice.on { border-color: var(--lime-line); background: var(--lime-tint); }
+label.product-choice input { margin-top: 3px; }
+label.product-choice span { display: grid; gap: 2px; }
+label.product-choice strong { font-size: 15px; }
+label.product-choice small { font-size: 13px; color: var(--ink-2); font-weight: 400; }
+details.more-fields { border: 1px dashed var(--line-strong); border-radius: var(--radius-control); padding: 10px 14px; }
+details.more-fields > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+details.more-fields[open] > summary { margin-bottom: 12px; color: var(--ink); }
+details.more-fields > * + * { margin-top: 12px; }
+details.more-fields .field-grid { margin-top: 0; }
+form.card.item-form { display: grid; gap: 14px; max-width: 860px; margin-bottom: 20px; }
+.item-form h3 { margin: 0; }
+.item-form > button[type="submit"] { justify-self: start; min-width: 180px; }
+.field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.field-grid > label.wide { grid-column: 1 / -1; }
+.field-grid input, .field-grid select { width: 100%; }
+.vat-question { display: grid; gap: 10px; max-width: 860px; margin: 0 0 18px; }
+.vat-question h3, .vat-question p { margin: 0; }
+.vat-question.needs-answer { border-color: var(--lime-line); background: var(--lime-tint); }
+.vat-answers { display: flex; gap: 10px; flex-wrap: wrap; }
+.vat-answers button { min-width: 150px; }

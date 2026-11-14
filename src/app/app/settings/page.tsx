@@ -9,6 +9,7 @@ export default async function SettingsPage() {
   const d = await withOrg(user.id, org.id, async (tx, ctx) => ({
     integrations: ctx.access.grants.has("integrations.manage"),
     manageOrg: ctx.access.grants.has("org.manage"),
+    booking: ctx.access.grants.has("booking.view"),
     branches: ctx.access.grants.get("branches.manage") === "*",
     plan: ctx.access.grants.has("members.manage") ? await getSubscription(tx) : null,
   }));
@@ -27,7 +28,7 @@ export default async function SettingsPage() {
         {d.manageOrg && (
           <Link href="/app/settings/systems" className="card system">
             <strong>أنظمة الشركة</strong>
-            <span className="muted small">إيه اللي الشركة بتستخدمه من لفتة: الحجوزات، العملاء، الحسابات والمخزون، التشغيل، المتجر، الموقع، الدليل.</span>
+            <span className="muted small">الأنظمة اللي شركتك شغّالة بيها، وإضافة نظام جديد.</span>
           </Link>
         )}
         {d.branches && (
@@ -40,10 +41,12 @@ export default async function SettingsPage() {
           <strong>حسابي وكلمة السر</strong>
           <span className="muted small">اسمك، وتغيير كلمة السر.</span>
         </Link>
-        <Link href="/app/setup" className="card system">
-          <strong>الخدمات والعملاء</strong>
-          <span className="muted small">الخدمات ومقدّمو الخدمة والعملاء.</span>
-        </Link>
+        {d.booking && (
+          <Link href="/app/setup" className="card system">
+            <strong>الخدمات والعملاء</strong>
+            <span className="muted small">الخدمات ومقدّمو الخدمة والعملاء.</span>
+          </Link>
+        )}
         {d.integrations && (
           <Link href="/app/settings/integrations" className="card system">
             <strong>الربط مع خدمات تانية</strong>

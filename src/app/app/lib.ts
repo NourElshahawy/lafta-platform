@@ -196,9 +196,14 @@ export function errorMessage(e: unknown): string {
       case "no_secret_key": return "تخزين المفاتيح السرية مش متفعّل على السيرفر لسه (LAFTA_SECRET_KEY).";
       case "plan_limit": return "وصلت لحد باقتك. شوف صفحة الباقة عشان تكبّرها.";
       case "plan_expired": return "اشتراكك في لفتة خلص. كلّمنا عشان تكمّل.";
+      case "vat_status_needed": return "قبل أول فاتورة: قول لنا المحل مسجّل في ضريبة القيمة المضافة ولا لأ (سؤال واحد، من صفحة البيع أو بيانات الشركة).";
       case "not_found": return "ده مش موجود.";
       case "invalid":
         if (e.message.includes("more than what is due")) return "المبلغ أكبر من المتبقي على الفاتورة.";
+        if (e.message.includes("needs the price you bought it for")) return "اكتب سعر الشراء، لأنك كتبت كمية موجودة عندك: المخزون بيتسجّل بتكلفته.";
+        if (e.message.includes("no stock place yet")) return "مفيش مخزن لسه تتسجّل فيه الكمية. ضيف الصنف من غير كمية، أو جهّز مكان البيع الأول.";
+        if (e.message.includes("choose the stock place of the opening stock")) return "اختار المخزن اللي فيه الكمية الموجودة.";
+        if (e.message.includes("registered or not registered")) return "اختار: مسجّل أو مش مسجّل.";
         if (e.message.includes("still due on this line")) return "الكمية أكبر من اللي لسه ماتستلمش.";
         if (e.message.includes("deductions are more than the pay")) return "الخصومات أكبر من المرتب لموظف في الكشف.";
         if (e.message.includes("must be a multiple of")) return "الكمية لازم تكون مضاعفات حجم الدفعة في الوصفة.";

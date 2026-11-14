@@ -1,3 +1,4 @@
+import { setVatStatus } from "@/modules/tax/status";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll } from "vitest";
@@ -41,8 +42,10 @@ export async function newOrg(name = "عيادة الاختبار", businessType:
   const { branchId } = await withNewOrg(owner.id, orgId, (tx) =>
     createOrganization(tx, owner.id, orgId, { name, businessType, branchName: "الفرع الرئيسي" }),
   );
+  // The suite's arithmetic is a VAT-registered company's (tests/simple-shop.test.ts covers the other two states).
   // Most tests sell online from the first branch: link it to the store and show it to customers (D-ORG-007/008).
   await withOrg(owner.id, orgId, async (tx, ctx) => {
+    await setVatStatus(tx, ctx, "registered");
     await assignBranch(tx, ctx, "store", branchId!);
     await activateBranch(tx, ctx, "store", branchId!);
   });

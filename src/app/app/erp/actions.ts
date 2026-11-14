@@ -4,7 +4,8 @@
 // withOrg(), then back to the page with a short Arabic message.
 import { redirect } from "next/navigation";
 import { withOrg, type Ctx, type Tx } from "@/server/kernel/db";
-import { changeItemPrice, countStock, createItem, createWarehouse, setItemDecimals, transferStock } from "@/modules/inventory/service";
+import { addOpeningStock, changeItemPrice, countStock, createItem, createWarehouse, setItemDecimals, transferStock } from "@/modules/inventory/service";
+import { vatStatus } from "@/modules/tax/status";
 import {
   approvePurchaseOrder, cancelPurchaseOrder, createPurchaseOrder, createSupplier, createVendorBill, paySupplier, receivePurchaseOrder,
 } from "@/modules/purchasing/service";
@@ -28,18 +29,27 @@ const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const LINE_ROWS = 4;
 
 export async function addItemAction(f: FormData) {
-  await run("/app/erp/items", "اتضاف الصنف.", (tx, ctx) =>
-    createItem(tx, ctx, {
+  const cost = text(f, "refCost");
+  await run("/app/erp/items", "اتضاف الصنف.", async (tx, ctx) => {
+    // The tax field is on the form only for a VAT-registered company; otherwise the item carries no rate.
+    const registered = (await vatStatus(tx)) === "registered";
+    const refCost = cost === "" ? null : poundsToPiasters(cost);
+    const kind = text(f, "kind") === "service" ? "service" : "stock";
+    const id = await createItem(tx, ctx, {
       name: text(f, "name"),
       sku: text(f, "sku"),
       unit: text(f, "unit") || "قطعة",
-      kind: text(f, "kind") === "service" ? "service" : "stock",
+      kind,
       salePrice: poundsToPiasters(f.get("salePrice") || "0"),
-      taxBp: Math.round(Number(text(f, "taxPercent") || "14") * 100),
+      taxBp: registered && text(f, "taxPercent") !== "" ? Math.round(Number(text(f, "taxPercent")) * 100) : 0,
       reorderLevel: formQty(f, "reorderLevel", { allowZero: true, label: "حد إعادة الطلب" }),
       qtyDecimals: Number(text(f, "qtyDecimals") || "0"),
-    }),
-  );
+      refCost,
+    });
+    // Stock the shop already has: recorded as opening stock at the purchase price given (never invented).
+    const opening = kind === "stock" ? formQty(f, "openingQty", { allowZero: true, label: "الكمية الموجودة" }) : 0;
+    if (opening > 0) await addOpeningStock(tx, ctx, { itemId: id, qty: opening, unitCost: refCost, warehouseId: text(f, "warehouseId") || null });
+  });
 }
 
 export async function changePriceAction(f: FormData) {

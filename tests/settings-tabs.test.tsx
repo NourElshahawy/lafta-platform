@@ -85,7 +85,7 @@ describe("the settings tabs", () => {
     for (const [user, path, expected] of [
       [org.owner, "/app/settings/account", "/app/settings/account"],
       [org.owner, "/app/settings/team", "/app/settings"],
-      [org.owner, "/app/settings/systems", "/app/settings/systems"],
+      [org.owner, "/app/settings/systems", "/app/settings"], // the catalog has no menu link of its own any more
       [cashier, "/app/settings/account", "/app/settings/account"],
     ] as const) {
       session.current = { user, org: { id: org.orgId, name: "محل الإعدادات" }, orgs: [] };

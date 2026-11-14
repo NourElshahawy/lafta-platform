@@ -15,6 +15,7 @@ import { LogoutButton } from "../app/logout-button";
 import { Brand } from "../app/shell/brand";
 import { Icon, type IconName } from "../app/shell/icons";
 import { RailToggle } from "../app/shell/rail-toggle";
+import { PopCloser } from "../app/shell/pop-closer";
 import { ThemeFollowDevice, ThemeToggle } from "../app/shell/theme-toggle";
 import { SectionNav } from "./section-nav";
 
@@ -59,6 +60,7 @@ export default async function PlatformPage() {
   ];
   return (
     <div className="app platform-console" data-platform-console>
+      <PopCloser />
       <input type="checkbox" id="nav-toggle" className="nav-toggle" aria-hidden="true" tabIndex={-1} />
       <aside className="rail" aria-label="التنقل">
         <div className="rail-head">

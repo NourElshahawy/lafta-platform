@@ -3,6 +3,7 @@
 // emails, 0100000xxxx phones, made-up suppliers and customers) and goes through
 // the same services the app uses, so stock, books and permissions follow the
 // real rules. Nothing here deletes anything.
+import { setVatStatus } from "@/modules/tax/status";
 import { randomUUID } from "node:crypto";
 import { withNewOrg, withOrg, withUser, type Ctx, type Tx } from "@/server/kernel/db";
 import { createUser, findUserByEmail } from "@/modules/identity/service";
@@ -71,6 +72,8 @@ export async function createShop(opts: { ownerEmail: string; ownerName: string; 
   );
   const branchA = branchId!;
   const run = runAs(ownerUser.id, orgId);
+  // The demo company charges VAT on its sales (its data was built with the items' own rates): say so explicitly.
+  await run((tx, ctx) => setVatStatus(tx, ctx, "registered"));
   const whA = await run(async (tx) => (await tx.query<{ id: string }>("SELECT id FROM warehouses WHERE branch_id = $1", [branchA])).rows[0]!.id);
   const branchB = await run((tx, ctx) => createBranch(tx, ctx, { name: "فرع مدينة نصر", address: "مدينة نصر، القاهرة (عنوان تجريبي)" }));
   const whB = await run((tx, ctx) => createWarehouse(tx, ctx, { name: "مخزن مدينة نصر", branchId: branchB }));

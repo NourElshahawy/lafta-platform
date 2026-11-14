@@ -20,6 +20,7 @@ import { CurrentPath } from "./shell/current-path";
 import { Icon, iconFor } from "./shell/icons";
 import { Brand } from "./shell/brand";
 import { RailToggle } from "./shell/rail-toggle";
+import { PopCloser } from "./shell/pop-closer";
 import { ThemeFollowDevice, ThemeToggle } from "./shell/theme-toggle";
 
 export const dynamic = "force-dynamic";
@@ -64,10 +65,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     };
   });
   const open = d.systems.filter((s) => s.state === "open");
-  const off = d.systems.filter((s) => s.state === "off");
   const [main, ...more] = d.quick;
   return (
     <div className="app">
+      <PopCloser />
       <input type="checkbox" id="nav-toggle" className="nav-toggle" aria-hidden="true" tabIndex={-1} />
       <aside className="rail" aria-label="التنقل">
         <div className="rail-head">
@@ -131,12 +132,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
         {/* Settings and the account stay at the foot; only the list above scrolls when it is long. */}
         <div className="rail-foot">
-          {d.manageOrg && (
-            <NavLink href="/app/settings/systems" className="rail-link" title="استكشف الأنظمة">
-              <Icon name="grid" /><span className="label">استكشف الأنظمة</span>{off.length > 0 && <span className="count" aria-label={`${off.length} مش مفعّلة`}>{count(off.length)}</span>}
-            </NavLink>
-          )}
-          <NavLink href="/app/settings" match="/app/settings" except={d.manageOrg ? ["/app/settings/systems", "/app/settings/account"] : ["/app/settings/account"]} className="rail-link" title="الشركة والفريق"><Icon name="settings" /><span className="label">الشركة والفريق</span></NavLink>
+          <NavLink href="/app/settings" match="/app/settings" except={["/app/settings/account"]} className="rail-link" title="الشركة والفريق"><Icon name="settings" /><span className="label">الشركة والفريق</span></NavLink>
           <NavLink href="/app/settings/account" className="rail-link rail-account" title={user.name}>
             <span className="avatar"><Icon name="user" size={18} /></span>
             <span className="label"><strong>{user.name}</strong><small>{d.role}</small></span>

@@ -16,6 +16,7 @@
 //
 // No paid service is used or switched on (decision D-COST-001): the app runs with LAFTA_PAID_SERVICES
 // empty and account mail goes to local files in .lafta-mail/.
+import { setVatStatus } from "@/modules/tax/status";
 import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -136,6 +137,7 @@ async function build(c: Config, log: (s: string) => void) {
   const servicesId = newOrgId();
   await withNewOrg(shop.owner.id, servicesId, (tx) =>
     createOrganization(tx, shop.owner.id, servicesId, { name: SERVICES_NAME, businessType: "services", branchName: null }));
+  await withOrg(shop.owner.id, servicesId, (tx, ctx) => setVatStatus(tx, ctx, "registered")); // a demo company that charges VAT
   await setPlan(c, servicesId);
   const crmUser = await member(shop.owner.id, servicesId, { email: `crm@services.${DOMAIN}`, name: "موظف متابعة العملاء (تجريبي)", roleKey: "receptionist" });
   const asCrm = <T>(fn: (tx: Tx, ctx: Ctx) => Promise<T>) => withOrg(crmUser.id, servicesId, fn);

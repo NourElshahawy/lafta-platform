@@ -201,3 +201,18 @@ The checkpoint's own questions, with what the work since then has shown. Nothing
 |---|---|---|---|
 | Q-DESIGN-03 | OPEN | The navigation and wording of the new look: the ERP's sections in the side menu (instead of a list inside the ERP), notifications only in the top bar, the main quick action in the top bar, the low-stock card on the dashboard, and the heading «ابدأ شغلك في لفتة بسهولة» while the first-run steps show. | Built as described in the Decisions Log (implementation checkpoint, design system), reviewable on its own PR. |
 | Q-DESIGN-04 | CLOSED 2026-11-13 (applied) | LAFTA's final logo files. | The founder's pack V2 is applied in the app and on the site from its transparent PNGs (the auto-traced SVGs are not used); the drawn approximations are removed. See `docs/design/LAFTA_DESIGN_SYSTEM.md`, «Logo». |
+
+## Questions from the simple shop (2026-11-14, checkpoint V5)
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-TAX-01 | OPEN (legal review before real invoicing) | The Egyptian VAT rules LAFTA must follow: who must register (the threshold and its exceptions), exempt and schedule goods, what a non-registered seller's document may and must say, receipt versus tax invoice, the e-invoice and e-receipt duties. | A company states its own status; LAFTA decides nothing from turnover. Not registered: no VAT on sales. Registered: the item's rate, prefilled from the company's default (14%) and editable. Documents are internal commercial documents, not accredited e-invoices. |
+| Q-TAX-02 | OPEN | Existing companies were marked `registered` by the migration because their documents already carry their items' rates. Is that right for each, and what happens when a company's status changes during a period (dates, returns of older sales)? | Only later documents follow a change; a return uses the original line's tax. |
+| Q-POS-SHIFT-01 | OPEN | Should the first «بيع» open the shift by itself with an empty drawer? | No: the seller presses «ابدأ البيع» with the cash in the drawer (default 0), so the drawer count at closing stays true. |
+| Q-ITEM-COST-01 | OPEN | Is the reference purchase price ever updated by the app (last purchase price), and is opening stock's entry against «فروق الجرد» the account the accountant wants (or an opening-balance equity account)? | The reference price is only what the owner typed. Opening stock uses the existing count and its existing accounts. |
+| Q-ERP-BAL-01 | OPEN | «فلوس علينا»: supplier bills only, or also expenses, other creditors, loans, staff advances? | Not built yet. |
+| Q-ERP-BAL-02 | OPEN | Balances for the company, per branch, or both? | Not built yet. |
+| Q-ERP-BAL-03 | OPEN | Who sees totals, sees each counterparty, collects, pays, corrects? | Existing permissions apply. |
+| Q-ERP-BAL-04 | OPEN | What identifies a credit customer at the least (name, phone)? Duplicates, due dates, disputes? | Not built yet. |
+| Q-IMPORT-01 | OPEN | Import: formats beyond XLSX and CSV; what is unique (code, barcode, name); an existing item with another price; opening stock in the same step or apart. | Not built yet. |
+| Q-CLEAN-01 | OPEN | Which local test companies and accounts may be deleted, and which operator stays. | Nothing deleted. A new empty test database (`lafta_acceptance_erp`) is used instead until the list is confirmed. |

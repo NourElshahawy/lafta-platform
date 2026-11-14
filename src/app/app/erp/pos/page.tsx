@@ -16,6 +16,8 @@ import { Flash } from "../../flash";
 import { clock, count, money, requireSession } from "../../lib";
 import { addRegisterAction, closeSessionAction, openSessionAction, posCustomerAction, sellAction, setupPosAction } from "../advanced-actions";
 import { basketFrom } from "./basket";
+import { VatQuestion } from "../../shell/vat-question";
+import { vatStatus } from "@/modules/tax/status";
 
 export default async function PosPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const { user, org } = await requireSession();
@@ -34,6 +36,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
       sales: await recentSales(tx, ctx),
       items: await sellableItems(tx, ctx),
       warehouses: has("inventory.view") ? await listWarehouses(tx, ctx) : [],
+      vat: await vatStatus(tx),
+      canOrg: has("org.manage"),
       canManage: has("pos.manage"),
       canPlace: has("pos.manage") && has("branches.manage"),
       canItems: has("inventory.manage"),
@@ -50,30 +54,30 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
       <Flash ok={flash.ok} error={flash.error} />
       <h2>الكاشير</h2>
 
+      {/* ---- the one tax question, before the first sale document ---- */}
+      {d.vat === "unknown" && <VatQuestion status={d.vat} back="pos" canAnswer={d.canOrg} />}
+
       {/* ---- no point of sale yet: one short step, or a clear word on who can do it ---- */}
       {noRegister && (
         <section className="card setup" aria-labelledby="pos-setup">
-          <h3 id="pos-setup">جهّز نقطة البيع</h3>
-          <p>
-            نقطة البيع هي الدرج أو الجهاز اللي بتبيع منه، مش موظف. <strong>انت اللي هتبيع منها بحسابك</strong>، ومش محتاج تضيف كاشير ولا أي موظف.
-            {d.ready.warehouses === 0 && " ولأن البيع بيخصم من مخزن، محتاجين اسم المكان اللي بتبيع منه مرة واحدة."}
-          </p>
+          <h3 id="pos-setup">خطوة واحدة قبل البيع</h3>
+          <p><strong>انت اللي هتبيع بحسابك</strong>، ومش محتاج تضيف كاشير ولا أي موظف.</p>
           {d.ready.warehouses === 0 ? (
             d.canPlace ? (
               <form action={setupPosAction} className="inline-form">
-                <label>اسم المكان اللي بتبيع منه<input name="placeName" required maxLength={120} placeholder="مثال: المحل" /></label>
-                <label>اسم نقطة البيع<input name="registerName" required maxLength={120} defaultValue="نقطة البيع 1" /></label>
-                <button type="submit">جهّز نقطة البيع</button>
-                <p className="muted small full">هيتسجّل المكان كأول فرع للشركة ومعاه «المخزن الرئيسي». مفيش بضاعة ولا فلوس ولا موظفين بيتضافوا.</p>
+                <input type="hidden" name="placeName" value="الفرع الرئيسي" />
+                <input type="hidden" name="registerName" value="الكاشير" />
+                <button type="submit">جهّز البيع بضغطة واحدة</button>
+                <p className="muted small full">هيتسجّل «الفرع الرئيسي» ومعاه «المخزن الرئيسي» ودرج كاشير واحد. مفيش بضاعة ولا فلوس ولا موظفين بيتضافوا، وتقدر تغيّر الأسماء بعدين.</p>
               </form>
             ) : <p className="muted">الشركة لسه مالهاش مكان بيع. اطلب من صاحب الشركة يجهّز نقطة البيع.</p>
           ) : d.canManage && d.warehouses.length > 0 ? (
             <form action={setupPosAction} className="inline-form">
-              <label>اسم نقطة البيع<input name="registerName" required maxLength={120} defaultValue="نقطة البيع 1" /></label>
+              <input type="hidden" name="registerName" value="الكاشير" />
               {d.warehouses.length > 1
                 ? <label>بتبيع من<select name="warehouseId" required>{d.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
                 : <input type="hidden" name="warehouseId" value={d.warehouses[0]!.id} />}
-              <button type="submit">جهّز نقطة البيع</button>
+              <button type="submit">جهّز البيع بضغطة واحدة</button>
               {d.warehouses.length === 1 && <p className="muted small full">هتبيع من «{d.warehouses[0]!.name}».</p>}
             </form>
           ) : <p className="muted">مفيش نقطة بيع في فرعك لسه. اطلب من مدير الفرع أو صاحب الشركة يجهّزها.</p>}

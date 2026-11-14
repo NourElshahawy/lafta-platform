@@ -27,6 +27,8 @@ export const itemSchema = z.object({
   reorderLevel: z.number().nonnegative().default(0),
   /** Decimals a quantity of this item may have: 0 = whole units only (default), up to 3 (e.g. 2.5 m of cable). */
   qtyDecimals: z.number().int().min(0).max(QTY_DECIMALS_MAX).default(0),
+  /** What the shop usually buys it for: a reference to show an expected price difference. Never the stock's cost. */
+  refCost: z.number().int().nonnegative().nullable().default(null),
 });
 
 export async function createItem(tx: Tx, ctx: Ctx, input: z.input<typeof itemSchema>): Promise<string> {
@@ -34,9 +36,9 @@ export async function createItem(tx: Tx, ctx: Ctx, input: z.input<typeof itemSch
   const d = itemSchema.parse(input);
   assertQty(d.reorderLevel, d.qtyDecimals, { allowZero: true });
   const r = await tx.query<{ id: string }>(
-    `INSERT INTO items (org_id, sku, name, unit, kind, sale_price, tax_bp, reorder_level, qty_decimals)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [ctx.orgId, d.sku, d.name, d.unit, d.kind, d.salePrice, d.taxBp, d.reorderLevel, d.qtyDecimals],
+    `INSERT INTO items (org_id, sku, name, unit, kind, sale_price, tax_bp, reorder_level, qty_decimals, ref_cost)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    [ctx.orgId, d.sku, d.name, d.unit, d.kind, d.salePrice, d.taxBp, d.reorderLevel, d.qtyDecimals, d.refCost],
   );
   const id = r.rows[0]!.id;
   await tx.query(
@@ -135,13 +137,15 @@ export interface ItemView {
   qtyDecimals: number;
   onHand: number;
   value: number;
+  /** The reference purchase price, when one was given. */
+  refCost: number | null;
 }
 
 /** Items with their stock in the warehouses of the branches the member may see (the whole company only with a company-wide permission). */
 export async function listItems(tx: Tx, ctx: Ctx): Promise<ItemView[]> {
   const scope = branchFilter(ctx.access, "inventory.view");
-  const r = await tx.query<{ id: string; sku: string | null; name: string; unit: string; kind: "stock" | "service"; sale_price: string; tax_bp: number; reorder_level: number; qty_decimals: number; on_hand: number; value: string }>(
-    `SELECT i.id, i.sku, i.name, i.unit, i.kind, i.sale_price, i.tax_bp, i.reorder_level, i.qty_decimals,
+  const r = await tx.query<{ id: string; sku: string | null; name: string; unit: string; kind: "stock" | "service"; sale_price: string; tax_bp: number; reorder_level: number; qty_decimals: number; ref_cost: string | null; on_hand: number; value: string }>(
+    `SELECT i.id, i.sku, i.name, i.unit, i.kind, i.sale_price, i.tax_bp, i.reorder_level, i.qty_decimals, i.ref_cost,
             COALESCE(sum(l.qty), 0) AS on_hand, COALESCE(sum(l.value), 0) AS value
        FROM items i
        LEFT JOIN (SELECT sl.item_id, sl.qty, sl.value FROM stock_levels sl JOIN warehouses w ON w.id = sl.warehouse_id
@@ -153,6 +157,7 @@ export async function listItems(tx: Tx, ctx: Ctx): Promise<ItemView[]> {
   return r.rows.map((i) => ({
     id: i.id, sku: i.sku, name: i.name, unit: i.unit, kind: i.kind, salePrice: toMinor(i.sale_price),
     taxBp: i.tax_bp, reorderLevel: i.reorder_level, qtyDecimals: i.qty_decimals, onHand: i.on_hand, value: toMinor(i.value),
+    refCost: i.ref_cost === null ? null : toMinor(i.ref_cost),
   }));
 }
 
@@ -452,4 +457,28 @@ export async function inventoryValue(tx: Tx, ctx: Ctx): Promise<number> {
     [scope],
   );
   return toMinor(r.rows[0]!.v);
+}
+
+// ------------------------------------------------------- opening stock --
+
+export const OPENING_REASON = "رصيد أول المدة";
+
+/**
+ * The stock a shop already has of an item when it starts on LAFTA, entered with the item itself
+ * (the simple item form, the catalog import). It is recorded the way opening stock already is:
+ * a stock count with the reason «رصيد أول المدة», valued at the given unit cost, with its journal
+ * entry (countStock). No purchase, bill, payable or cash movement is made. The warehouse is the
+ * given one, or the only one the member may count in; with several, one must be chosen.
+ */
+export async function addOpeningStock(tx: Tx, ctx: Ctx, input: { itemId: string; qty: number; unitCost: number | null; warehouseId?: string | null }): Promise<void> {
+  if (!(input.qty > 0)) return;
+  if (input.unitCost === null) throw invalid("the stock you already have needs the price you bought it for");
+  let warehouseId = input.warehouseId ?? null;
+  if (!warehouseId) {
+    const ws = await listWarehouses(tx, ctx);
+    if (ws.length === 0) throw invalid("there is no stock place yet to put the opening stock in");
+    if (ws.length > 1) throw invalid("choose the stock place of the opening stock");
+    warehouseId = ws[0]!.id;
+  }
+  await countStock(tx, ctx, { warehouseId, reason: OPENING_REASON, lines: [{ itemId: input.itemId, counted: input.qty, unitCost: input.unitCost }] });
 }

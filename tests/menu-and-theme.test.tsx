@@ -40,7 +40,8 @@ describe("the side menu", () => {
     const list = part(owner, "rail-nav");
     const foot = part(owner, "rail-foot");
     for (const label of ["لوحة الشركة", "المخازن والحسابات (ERP)", "البيع والكاشير", "الحسابات والخزنة", "الحجوزات", "العملاء"]) expect(list).toContain(`<span class="label">${label}</span>`);
-    expect(foot).toContain("استكشف الأنظمة");
+    // The systems catalog left the daily menu (founder direction of 2026-11-14); it stays a settings tab.
+    expect(owner).not.toContain("استكشف الأنظمة");
     expect(foot).toContain("الشركة والفريق");
     expect(foot).toContain("rail-account");
     // Every menu link keeps its words (for screen readers when collapsed) and a tooltip.

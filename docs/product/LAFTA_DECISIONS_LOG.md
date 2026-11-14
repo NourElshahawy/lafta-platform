@@ -1237,3 +1237,36 @@ Built on `design/logo-scrollbar-20261113` on top of the dark-appearance branch. 
 | Logo | The founder's pack V2, from its transparent PNGs (the traced SVGs are not used): light and dark horizontal logos, the mark in the collapsed menu, the pack's favicons and app icon. One component (`shell/brand.tsx`); the drawn mark and the Aref Ruqaa font are removed. | — (Q-DESIGN-04 closed) |
 | Page scrollbar | The window's own scrollbar styled in both appearances (12px, charcoal-grey thumb, hover and dragged states), boxes that scroll on their own in the same colours, the side menu kept lighter. Firefox gets the standard thin scrollbar in the same colours. Never hidden. | Q-DESIGN-02 (values) |
 | Workspace | Old archives and handoffs moved to `D:\Projects\_archive\lafta-2026-11-13\` (outside every repository), with exact duplicates and generated files deleted. The list and reasons are in the archive's README and in this branch's report. | `platform-verify` worktree kept (only copy of a demo-accounts file) |
+
+## Founder direction — 2026-11-14 (the simple shop; checkpoint V5)
+
+Source: the founder's own test of a new ERP company («نوفلوكس») and the checkpoint file `LAFTA_ERP_SIMPLE_SALE_AND_PRODUCT_VISIBILITY_CURRENT_V5.md` (V5 replaces V4 and earlier). Only what the founder CONFIRMED is listed as a decision; what is PROPOSED or OPEN is in `LAFTA_OPEN_QUESTIONS.md`.
+
+| ID | Status | Decision |
+|---|---|---|
+| ERP-UX-SALE-2026-11-14 | CONFIRMED (goal) | A shop owner sells as daily work, not as accounting: items, quantities, customer, confirm; a printable invoice; correct stock and books behind it. The screen layout is not approved by this. |
+| ERP-PAY-2026-11-14 | CONFIRMED | A sale may be paid now or on credit. Issuing an invoice is not receiving money. An unpaid invoice stays an issued invoice. |
+| ERP-PAY-PARTIAL-2026-11-14 | CONFIRMED | Partial payment: each collection is its own record linked to the invoice; paid and remaining are computed from them. |
+| ERP-CUSTOMER-CREDIT-2026-11-14 | CONFIRMED | A credit or partly paid invoice links to an identified customer. Which fields identify one is OPEN (Q-ERP-BAL-04). |
+| ERP-BALANCES-2026-11-14 | CONFIRMED (need) | The owner sees «فلوس لينا» and «فلوس علينا», apart from what was actually collected or paid. Labels, scope and placement are PROPOSED (Q-ERP-BAL-01..03). |
+| PRODUCT-VISIBILITY-ERP-2026-11-14 | CONFIRMED | A company that chose the ERP only sees no Booking menu, widget, notification or route; the server refuses too. The product can be added later. |
+| UX-ONBOARD-01, UX-VIS-01 | CONFIRMED (result) | The owner chooses their systems once, at sign-up, and goes straight to work. Deferred, paid and planned systems and internal notes are not shown in the ordinary customer screens. **This replaces the part of D-SYSTEMS-CATALOG-001 that showed every system with its state**; the rest of it stays (only `org.manage` chooses; nothing unavailable is selectable; employees get no catalog). The earlier «business first, then product» order is reconciled, not overwritten: the activity is still asked first and only suggests. |
+| UX-POS-01 | CONFIRMED (expectation) | «بيع» starts selling: a small shop does not build a point of sale first. Branch, stock place, till and shift stay in the data. |
+| UX-ITEM-01, UX-ITEM-COST-01 | CONFIRMED | Adding an item asks for the basics; purchase price and sale price are both there; an expected difference is shown and never called net profit. Costing method is unchanged (average cost from receipts and counts). |
+| ERP-TAX-STATUS-2026-11-14 | CONFIRMED (need) | No 14% is assumed. A company is not registered for VAT, registered, or not answered yet. Not registered charges no VAT and issues no document claiming it; it is not a zero rate or an exemption. The legal detail is OPEN (Q-TAX-01). |
+| ERP-CATALOG-IMPORT-01 | CONFIRMED (capability) | Items can be brought from an old system's file (XLSX, CSV) at the start and later. Formats beyond these and the import's semantics are PROPOSED. |
+| CLEAN-DEMO-01 | CONFIRMED (request) | Clear test accounts and their data from the local test environment, after naming the database, a backup, and keeping a working operator. What is not surely a test record is shown for review, not deleted. |
+
+## Implementation checkpoint — 2026-11-14 (the simple shop, phase 1)
+
+Built on `feat/erp-simple-shop-20261114`, on top of `design/final-polish-20261113`. Migration `0028_simple_shop.sql`. Not merged, not deployed.
+
+| Area | What the code does | Stays open |
+|---|---|---|
+| Sign-up | The form asks «هتشتغل على إيه؟» with the offered systems only (ERP, Booking); the activity ticks a suggestion. The choice is saved in the sign-up transaction (`modules/onboarding/first-run.ts`): a row per offered product, audited. The owner lands on `/app`. A client that sends no choice gets the old behaviour. | Q-ONB-01 |
+| ERP-only company | Booking is off through the existing product switch: its permissions are removed on the server, so pages, actions and the API refuse. The dashboard no longer lists switched-off systems; the catalog link left the side menu; the settings page «أنظمة الشركة» lists only what can be chosen. | — |
+| First sale | A company that chose the ERP gets its first branch («الفرع الرئيسي» when none was named), «المخزن الرئيسي» and one till («الكاشير») at sign-up. No stock, money or staff is created. The shift still opens with the cash in the drawer (one field, default 0). | Whether a shift should open by itself (Q-POS-SHIFT-01) |
+| VAT status | `organizations.vat_status` (`unknown`, `not_registered`, `registered`). One rule (`modules/tax/status.ts`) where a sale's tax is fixed (cashier, sales order, booking): unknown refuses, not registered carries no tax, registered uses the item's rate. Lines keep the rate and tax they were issued with. The owner answers one question on the selling page or in the company settings (audited). Companies that existed before the migration keep charging their items' rates (`registered`). Purchases are untouched. The deferred online store is not wired to the rule. | Q-TAX-01, Q-TAX-02 |
+| Items | The form shows name, purchase price (reference, `items.ref_cost`), sale price, and the quantity the shop has now; unit, code, reorder level, decimals, kind and (registered only) tax are folded. Price fields start empty. A quantity is recorded as opening stock by the existing count («رصيد أول المدة») at the purchase price, with its entry; it is refused without a price. The list shows «فرق السعر المتوقع». | Q-ITEM-COST-01 |
+| Menus | Menus that open from a button close on a choice, a click outside, Escape and a page change (`shell/pop-closer.tsx`). | — |
+| Sign-in | «اعمل حساب جديد» and «نسيت كلمة السر» are buttons. | — |

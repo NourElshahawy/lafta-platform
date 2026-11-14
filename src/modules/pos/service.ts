@@ -19,6 +19,7 @@ import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/servi
 import { checkItemQty, isStockItem, stockOut, warehouseBranch } from "@/modules/inventory/service";
 import { lineAmount } from "@/server/kernel/quantity";
 import { createBranch } from "@/modules/orgs/service";
+import { saleTaxRate } from "@/modules/tax/status";
 
 export const registerSchema = z.object({ name: z.string().trim().min(1).max(80), warehouseId: z.uuid() });
 
@@ -224,6 +225,7 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
 
   const saleId = randomUUID();
   const ref = { kind: "pos" as const, refType: "pos_sale", refId: saleId };
+  const rate = await saleTaxRate(tx); // the company's VAT status decides (modules/tax/status.ts)
   const lines = [];
   for (const l of d.lines) {
     const it = await tx.query<{ sale_price: string; tax_bp: number; name: string; sku: string | null; unit: string }>(
@@ -239,11 +241,12 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
     await checkItemQty(tx, l.itemId, l.qty);
     const gross = lineAmount(l.qty, unitPrice);
     if (l.discount > gross) throw invalid("a discount cannot be more than the line");
-    const tax = taxOf(gross - l.discount, it.rows[0].tax_bp);
+    const taxBp = rate(it.rows[0].tax_bp);
+    const tax = taxOf(gross - l.discount, taxBp);
     const cost = (await isStockItem(tx, l.itemId))
       ? await stockOut(tx, ctx, l.itemId, s.register.warehouse_id, l.qty, ref)
       : 0;
-    lines.push({ ...l, unitPrice, listPrice, gross, tax, taxBp: it.rows[0].tax_bp, cost, name: it.rows[0].name, sku: it.rows[0].sku, unit: it.rows[0].unit });
+    lines.push({ ...l, unitPrice, listPrice, gross, tax, taxBp, cost, name: it.rows[0].name, sku: it.rows[0].sku, unit: it.rows[0].unit });
   }
   const subtotal = lines.reduce((a, l) => a + l.gross, 0);
   const discount = lines.reduce((a, l) => a + l.discount, 0);

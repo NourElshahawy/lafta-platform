@@ -5,6 +5,8 @@ import { Flash } from "../../flash";
 import { requireSession } from "../../lib";
 import { Icon } from "../../shell/icons";
 import { SettingsNav } from "../settings-nav";
+import { VatQuestion } from "../../shell/vat-question";
+import { vatStatus } from "@/modules/tax/status";
 import { addBranchAction, createCompanyAction, saveActivitiesAction } from "../actions";
 
 export default async function CompanyPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
@@ -14,6 +16,7 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
     canEdit: ctx.access.grants.has("org.manage"),
     canBranches: ctx.access.grants.get("branches.manage") === "*",
     activities: await getActivities(tx),
+    vat: await vatStatus(tx),
     branches: (await listBranches(tx)).filter((b) => b.isActive),
   }));
   return (
@@ -39,6 +42,8 @@ export default async function CompanyPage({ searchParams }: { searchParams: Prom
         )}
         <p className="muted small">الفرع الجديد مش بيتربط لوحده بالمتجر أو الموقع أو الحجز؛ ده بيحصل باختيارك من <Link href="/app/settings/products">الفروع في المنتجات</Link>.</p>
       </section>
+
+      <VatQuestion status={d.vat} back="company" canAnswer={d.canEdit} />
 
       <div className="settings-grid">
         <form action={saveActivitiesAction} className="card settings-card">

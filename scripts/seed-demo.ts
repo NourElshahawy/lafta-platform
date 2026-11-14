@@ -15,6 +15,7 @@
 //     Journal entries are never touched: their dates come from the services.
 //
 // Needs DATABASE_URL (the app role) and OWNER_DATABASE_URL.
+import { setVatStatus } from "@/modules/tax/status";
 import { Pool } from "pg";
 import { withNewOrg, withOrg, withUser, withVisitor, type Ctx, type Tx } from "@/server/kernel/db";
 import { createUser, findUserByEmail, type User } from "@/modules/identity/service";
@@ -164,6 +165,8 @@ export async function seedDemo(opts: { email: string; password: string; days?: n
     const created = await withNewOrg(boss.id, orgId, (tx) =>
       createOrganization(tx, boss.id, orgId, { name: COMPANY, businessType: "salon", secondaryActivities: ["spa", "retail"], branchName: "فرع مدينة نصر" }));
     const nasrCity = created.branchId!;
+    // The demo company charges VAT on its sales (its data was built with the items' own rates): say so explicitly.
+    await withOrg(boss.id, orgId, (tx, ctx) => setVatStatus(tx, ctx, "registered"));
     await asOwner(owner, orgId, async (c) => {
       await c.query("UPDATE subscriptions SET plan = 'growth', status = 'active', current_period_end = now() + interval '23 days', updated_at = now() WHERE org_id = $1", [orgId]);
       await c.query("UPDATE branches SET address = '22 شارع عباس العقاد، مدينة نصر، القاهرة' WHERE id = $1", [nasrCity]);

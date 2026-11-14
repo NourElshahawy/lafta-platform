@@ -12,6 +12,7 @@ import { setProductEnabled } from "@/modules/products/activation";
 import { saveSystemsSelection } from "@/modules/products/catalog";
 import { activateBranch, assignBranch, deactivateBranch, isBranchProduct, unassignBranch } from "@/modules/products/branches";
 import { invalid } from "@/server/kernel/errors";
+import { setVatStatus } from "@/modules/tax/status";
 import { removeIntegration, saveWhatsApp, savePaymob, verifyIntegration, type Provider } from "@/modules/integrations/service";
 import { errorMessage, INVITE_LINK_COOKIE, ORG_COOKIE, requireSession } from "../lib";
 
@@ -109,6 +110,13 @@ async function runIn(back: string, ok: string, fn: Parameters<typeof withOrg>[2]
     target = `${back}?error=${encodeURIComponent(errorMessage(e))}`;
   }
   redirect(target);
+}
+
+/** The owner's answer to «مسجّل في القيمة المضافة؟», from the selling page or the company's settings. */
+export async function vatStatusAction(f: FormData) {
+  const back = ({ pos: "/app/erp/pos", company: "/app/settings/company", sales: "/app/erp/sales" } as Record<string, string>)[text(f, "back")] ?? "/app/settings/company";
+  const status = text(f, "status");
+  await runIn(back, status === "registered" ? "اتسجّل: المحل مسجّل في القيمة المضافة." : "اتسجّل: المحل مش مسجّل في القيمة المضافة، وفواتيرك من غير ضريبة.", (tx, ctx) => setVatStatus(tx, ctx, status));
 }
 
 export async function addBranchAction(f: FormData) {

@@ -7,6 +7,7 @@ import { branchesFor, requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
+import { saleTaxRate } from "@/modules/tax/status";
 
 export const bookingSchema = z.object({
   branchId: z.uuid(),
@@ -38,7 +39,7 @@ export async function createBooking(tx: Tx, ctx: Ctx, input: z.input<typeof book
     `INSERT INTO bookings (org_id, branch_id, customer_id, service_id, provider_id, starts_at, ends_at, price, tax_bp, notes, created_by)
      VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $6::timestamptz + make_interval(mins => $7), $8, $9, $10, $11)
      RETURNING id`,
-    [ctx.orgId, d.branchId, d.customerId, d.serviceId, d.providerId, d.startsAt, svc.duration_min, svc.price, svc.tax_bp, d.notes, ctx.userId],
+    [ctx.orgId, d.branchId, d.customerId, d.serviceId, d.providerId, d.startsAt, svc.duration_min, svc.price, (await saleTaxRate(tx))(svc.tax_bp), d.notes, ctx.userId],
   );
   const id = r.rows[0]!.id;
   await audit(tx, ctx, "booking.create", "booking", id, { startsAt: d.startsAt, providerId: d.providerId });

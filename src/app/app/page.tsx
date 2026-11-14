@@ -119,7 +119,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   };
   const scopeName = data.branch ? data.branch.name : "كل الفروع اللي تقدر تشوفها";
   const openSystems = plan.systems.filter((s) => s.status !== "off");
-  const offSystems = plan.systems.filter((s) => s.status === "off");
   const entryOf = (key: string) => data.systems.find((s) => s.system.key === key)!.entry;
   const openShift = till?.registers.find((g) => g.openSession);
 
@@ -330,11 +329,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               );
             })}
           </ul>
-        )}
-        {offSystems.length > 0 && (
-          <p className="muted small off-line">
-            غير مفعّل للشركة: {offSystems.map((s, i) => <span key={s.key}>{i > 0 && "، "}<Link href={systemByKey(s.key)!.href}>{systemByKey(s.key)!.nameAr}</Link></span>)}. بياناته محفوظة، وتفعّله من <Link href="/app/settings/systems">الإعدادات</Link>.
-          </p>
         )}
       </section>
     </div>

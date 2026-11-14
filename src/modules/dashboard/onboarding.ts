@@ -62,7 +62,7 @@ export function planOnboarding(input: OnboardingInput): OnboardingPlan | null {
   const open = (k: string) => input.systems.some((s) => s.key === k && s.state === "open");
   const steps: OnboardingStep[] = [];
 
-  if (g.has("org.manage")) {
+  if (g.has("org.manage") && input.facts.systemsChosen !== true) {
     steps.push({
       key: "systems", titleAr: "اختار الأنظمة اللي هتشتغل بيها",
       textAr: "شوف كل أنظمة لفتة وحالة كل واحد، واختار اللي هتشتغل بيه دلوقتي. اللي تقفله بياناته بتفضل محفوظة، وترجّعه وقت ما تحب.",
