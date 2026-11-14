@@ -66,10 +66,29 @@ export function clock(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat("ar-EG", { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(iso));
 }
 
-/** Pounds typed in a form ("150" or "150.5") to piasters. */
+/**
+ * A number as people type it: Arabic (٠-٩) and Persian (۰-۹) digits, the Arabic decimal mark (٫)
+ * and a comma all mean what they mean in Latin digits. «٢٣٫٥» is 23.5, never an empty value.
+ */
+export function latinNumber(v: FormDataEntryValue | string | null | undefined): string {
+  return String(v ?? "").trim()
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٬\s]/g, "")
+    .replace(/[٫,]/g, ".");
+}
+
+/** A whole or decimal number from a form; NaN when it is not a number (callers refuse NaN). An empty field is `empty`. */
+export function formNumber(v: FormDataEntryValue | string | null | undefined, empty = 0): number {
+  const raw = latinNumber(v);
+  return raw === "" ? empty : Number(raw);
+}
+
+/** Pounds typed in a form ("150", "150.5" or "١٥٠٫٥") to piasters. */
 export function poundsToPiasters(v: FormDataEntryValue | null): number {
-  const n = Number(String(v ?? "").replace(",", "."));
-  if (!Number.isFinite(n) || n < 0) throw new AppError(400, "invalid", "السعر لازم يكون رقم موجب");
+  const raw = latinNumber(v);
+  const n = raw === "" ? NaN : Number(raw);
+  if (!Number.isFinite(n) || n < 0) throw new AppError(400, "invalid", "المبلغ لازم يكون رقم موجب. اكتبه بالأرقام، مثال: 150 أو 150.5");
   return Math.round(n * 100);
 }
 
@@ -80,7 +99,7 @@ export function poundsToPiasters(v: FormDataEntryValue | null): number {
  * by the service against the item's own setting.
  */
 export function formQty(f: FormData, key: string, opts: { allowZero?: boolean; label?: string } = {}): number {
-  const raw = String(f.get(key) ?? "").trim().replace(",", ".");
+  const raw = latinNumber(f.get(key));
   const label = opts.label ?? "الكمية";
   if (raw === "") {
     if (opts.allowZero) return 0;
@@ -196,6 +215,7 @@ export function errorMessage(e: unknown): string {
       case "no_secret_key": return "تخزين المفاتيح السرية مش متفعّل على السيرفر لسه (LAFTA_SECRET_KEY).";
       case "plan_limit": return "وصلت لحد باقتك. شوف صفحة الباقة عشان تكبّرها.";
       case "plan_expired": return "اشتراكك في لفتة خلص. كلّمنا عشان تكمّل.";
+      case "opening_exists": return "الصنف ده له رصيد في المخزن ده بالفعل. رصيد أول المدة بيتسجّل مرة واحدة للصنف؛ الزيادة بعد كده من الشراء أو الجرد.";
       case "vat_status_needed": return "قبل أول فاتورة: قول لنا المحل مسجّل في ضريبة القيمة المضافة ولا لأ (سؤال واحد، من صفحة البيع أو بيانات الشركة).";
       case "not_found": return "ده مش موجود.";
       case "invalid":

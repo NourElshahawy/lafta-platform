@@ -11,7 +11,7 @@ import {
 } from "@/modules/purchasing/service";
 import { cancelSalesOrder, confirmSalesOrder, createQuote, deliverSalesOrder, invoiceSalesOrder } from "@/modules/sales/service";
 import { recordPayment } from "@/modules/billing/service";
-import { errorMessage, formQty, poundsToPiasters, requireSession } from "../lib";
+import { errorMessage, formNumber, formQty, poundsToPiasters, requireSession } from "../lib";
 
 async function run(back: string, ok: string, fn: (tx: Tx, ctx: Ctx) => Promise<unknown>): Promise<never> {
   const { user, org } = await requireSession();
@@ -41,9 +41,9 @@ export async function addItemAction(f: FormData) {
       unit: text(f, "unit") || "قطعة",
       kind,
       salePrice: poundsToPiasters(f.get("salePrice") || "0"),
-      taxBp: registered && text(f, "taxPercent") !== "" ? Math.round(Number(text(f, "taxPercent")) * 100) : 0,
+      taxBp: registered && text(f, "taxPercent") !== "" ? Math.round(formNumber(text(f, "taxPercent")) * 100) : 0,
       reorderLevel: formQty(f, "reorderLevel", { allowZero: true, label: "حد إعادة الطلب" }),
-      qtyDecimals: Number(text(f, "qtyDecimals") || "0"),
+      qtyDecimals: formNumber(text(f, "qtyDecimals")),
       refCost,
     });
     // Stock the shop already has: recorded as opening stock at the purchase price given (never invented).
@@ -61,7 +61,15 @@ export async function changePriceAction(f: FormData) {
 
 export async function setDecimalsAction(f: FormData) {
   const itemId = text(f, "itemId");
-  await run(`/app/erp/items/${encodeURIComponent(itemId)}`, "اتحفظ.", (tx, ctx) => setItemDecimals(tx, ctx, itemId, Number(text(f, "qtyDecimals"))));
+  await run(`/app/erp/items/${encodeURIComponent(itemId)}`, "اتحفظ.", (tx, ctx) => setItemDecimals(tx, ctx, itemId, formNumber(text(f, "qtyDecimals"), NaN)));
+}
+
+export async function openingStockAction(f: FormData) {
+  await run("/app/erp/stock", "اتسجّل رصيد أول المدة. ده مش مكسب: اتقيّد على «أرصدة افتتاحية».", (tx, ctx) =>
+    addOpeningStock(tx, ctx, {
+      itemId: text(f, "itemId"), warehouseId: text(f, "warehouseId") || null,
+      qty: formQty(f, "qty", { label: "الكمية الموجودة" }), unitCost: poundsToPiasters(text(f, "unitCost")),
+    }));
 }
 
 export async function reorderLevelAction(f: FormData) {
@@ -80,7 +88,7 @@ export async function transferAction(f: FormData) {
 
 export async function countAction(f: FormData) {
   const unitCost = text(f, "unitCost");
-  await run("/app/erp/stock", "اتسجّل الجرد، والفرق اتقيّد في الحسابات.", (tx, ctx) =>
+  await run("/app/erp/stock", "اتسجّل الجرد، والفرق اتقيّد في «فروقات الجرد».", (tx, ctx) =>
     countStock(tx, ctx, {
       warehouseId: text(f, "warehouseId"),
       reason: text(f, "reason"),

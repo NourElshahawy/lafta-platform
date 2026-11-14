@@ -38,6 +38,8 @@ describe("upgrading an existing database", () => {
       "SELECT 1 FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.org_id = $1 AND rp.permission IN ('return.approve', 'return.refund', 'price.manage', 'price.override', 'discount.give')",
       [orgId],
     )).rowCount).toBe(5);
+    // Opening balances: an equity account, for a company that existed before it (migration 0029).
+    expect((await su.query("SELECT name_ar, type FROM accounts WHERE org_id = $1 AND code = '3102'", [orgId])).rows).toEqual([{ name_ar: "أرصدة افتتاحية", type: "equity" }]);
     // Paying beyond the book balance: the owner only.
     expect((await su.query(
       "SELECT r.key FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE r.org_id = $1 AND rp.permission = 'payment.overdraw'", [orgId],

@@ -13,11 +13,14 @@ import { ROLE_AR } from "./labels";
 const STATUS_AR: Record<string, string> = { active: "شغال", invited: "متدعي", suspended: "موقوف" };
 const INVITE_AR: Record<string, string> = { pending: "الدعوة مستنية القبول", expired: "الدعوة مدتها خلصت", revoked: "الدعوة اتلغت", accepted: "قبل الدعوة" };
 
+// «استقبال» and «مقدّم خدمة» belong to the booking desk: not offered where the company has no bookings.
+const BOOKING_DESK_ROLES = ["receptionist", "provider"];
+
 export default async function TeamPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { user, org } = await requireSession();
   const flash = await searchParams;
   const d = await withOrg(user.id, org.id, async (tx, ctx) => ctx.access.grants.has("members.manage")
-    ? { members: await listMembers(tx, ctx), branches: (await listBranches(tx)).filter((b) => b.isActive), invites: await invitationStates(tx, ctx) } : null);
+    ? { members: await listMembers(tx, ctx), branches: (await listBranches(tx)).filter((b) => b.isActive), invites: await invitationStates(tx, ctx), booking: ctx.access.grants.has("booking.view") } : null);
   const freshLink = (await cookies()).get(INVITE_LINK_COOKIE)?.value ?? null;
   if (!d) return (<><SettingsNav title="الفريق والصلاحيات" /><p className="empty">مالكش صلاحية تدير الفريق.</p></>);
   const branchName = (id: string | null) => (id === null ? "كل الشركة" : d.branches.find((b) => b.id === id)?.name ?? "فرع");
@@ -62,7 +65,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
       <form action={addMemberAction} className="card settings-form">
         <label>الاسم<input name="name" required maxLength={120} /></label>
         <label>الإيميل<input name="email" type="email" required dir="ltr" /></label>
-        <label>الدور<select name="roleKey" defaultValue="receptionist">{Object.entries(ROLE_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>الدور<select name="roleKey" defaultValue={d.booking ? "receptionist" : "branch_manager"}>{Object.entries(ROLE_AR).filter(([k]) => d.booking || !BOOKING_DESK_ROLES.includes(k)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label>المكان
           <select name="branchId" defaultValue=""><option value="">كل الشركة</option>{d.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
         </label>

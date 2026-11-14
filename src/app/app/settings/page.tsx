@@ -50,7 +50,7 @@ export default async function SettingsPage() {
         {d.integrations && (
           <Link href="/app/settings/integrations" className="card system">
             <strong>الربط مع خدمات تانية</strong>
-            <span className="muted small">واتساب بيزنس لتذكير العملاء بحجوزاتهم، وPaymob للدفع بالكارت.</span>
+            <span className="muted small">{d.booking ? "واتساب بيزنس لتذكير العملاء بحجوزاتهم، وPaymob للدفع بالكارت." : "ربط الدفع بالكارت (Paymob). متوقف لحد اعتماد الخدمات المدفوعة."}</span>
           </Link>
         )}
         {d.plan && (

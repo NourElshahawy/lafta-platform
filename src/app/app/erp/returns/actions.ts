@@ -7,7 +7,7 @@ import {
   approveReturn, cancelReturn, createReturn, postReturn, refundReturn, rejectReturn, setLineCondition, submitReturn, updateReturnSettings,
   type Condition, type ReturnKind,
 } from "@/modules/returns/service";
-import { errorMessage, formQty, money, poundsToPiasters, requireSession } from "../../lib";
+import { errorMessage, formNumber, formQty, money, poundsToPiasters, requireSession } from "../../lib";
 
 async function run(back: string, ok: string | ((r: never) => string), fn: (tx: Tx, ctx: Ctx) => Promise<unknown>, next?: (r: never) => string): Promise<never> {
   const { user, org } = await requireSession();
@@ -34,7 +34,7 @@ export async function createReturnAction(f: FormData) {
   await run(back, (r: { number: string; total: number }) => `اتعمل المرتجع ${r.number} بـ ${money(r.total)}. ابعته للمراجعة.`, (tx, ctx) => {
     const lines: { sourceLineId: string; qty: number; condition?: Condition }[] = [];
     for (const lineId of f.getAll("lineId").map(String)) {
-      if (!text(f, `qty_${lineId}`) || Number(text(f, `qty_${lineId}`)) === 0) continue;
+      if (!text(f, `qty_${lineId}`) || formNumber(text(f, `qty_${lineId}`)) === 0) continue;
       const condition = CONDITIONS.find((c) => c === text(f, `cond_${lineId}`));
       lines.push({ sourceLineId: lineId, qty: formQty(f, `qty_${lineId}`), condition });
     }
@@ -79,7 +79,7 @@ export async function returnSettingsAction(f: FormData) {
   await run("/app/erp/returns", "اتحفظت سياسة المرتجعات.", (tx, ctx) =>
     updateReturnSettings(tx, ctx, {
       postingEnabled: text(f, "postingEnabled") === "on",
-      windowDays: text(f, "windowDays") ? Number(text(f, "windowDays")) : null,
+      windowDays: text(f, "windowDays") ? formNumber(text(f, "windowDays")) : null,
       refundNeedsSecondPerson: text(f, "refundNeedsSecondPerson") === "on",
     }),
   );

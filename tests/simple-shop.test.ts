@@ -10,7 +10,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { withOrg } from "@/server/kernel/db";
 import type { User } from "@/modules/identity/service";
 import * as signupRoute from "@/app/api/auth/signup/route";
-import { addOpeningStock, createItem, listItems, setReorderLevel } from "@/modules/inventory/service";
+import { addOpeningStock, countStock, createItem, listItems, listWarehouses, setReorderLevel } from "@/modules/inventory/service";
+import { trialBalance } from "@/modules/ledger/service";
+import { balanceSheet, incomeStatement } from "@/modules/reports/service";
+import { formNumber, formQty, latinNumber, poundsToPiasters } from "@/app/app/lib";
 import { listRegisters, openSession, sell } from "@/modules/pos/service";
 import { createBooking } from "@/modules/booking/service";
 import { createCustomer } from "@/modules/catalog/service";
@@ -177,5 +180,95 @@ describe("the low-stock alert level of an item", () => {
     const after = await level();
     expect(after).toMatchObject({ reorderLevel: 5, onHand: 4, value: 4800 });
     expect(await q(org.owner, org.orgId, "SELECT count(*)::int AS n FROM journal_entries")).toEqual([{ n: 1 }]); // the opening stock's only
+  });
+});
+
+// The scenario of the independent test of phase 1 (2026-11-14): a shop that is not VAT-registered
+// has 5 units bought at 12.50 (62.50 of opening stock) and sells one for 23 in cash. The profit of
+// that sale is 23 − 12.50 = 10.50. The opening stock used to credit «فروقات الجرد» (an expense
+// account), which showed 73. It is equity now: nothing of it reaches the income statement.
+describe("opening stock is equity, never profit", () => {
+  it("receipt and cash 23, stock left 50, profit 10.50; the books balance; a real count still goes to count differences", async () => {
+    const org = await newOrg("محل الرصيد الافتتاحي");
+    await as(org.owner, org.orgId, (tx, ctx) => setVatStatus(tx, ctx, "not_registered"));
+    const { itemId, sale } = await as(org.owner, org.orgId, async (tx, ctx) => {
+      const itemId = await createItem(tx, ctx, { name: "صنف الاختبار", salePrice: 2300, refCost: 1250 });
+      await addOpeningStock(tx, ctx, { itemId, qty: 5, unitCost: 1250 });
+      const reg = (await listRegisters(tx, ctx))[0] ?? null;
+      const registerId = reg?.id ?? (await (await import("@/modules/pos/service")).setupPointOfSale(tx, ctx, { registerName: "الكاشير" })).registerId;
+      const sessionId = await openSession(tx, ctx, registerId, 0);
+      return { itemId, sale: await sell(tx, ctx, { sessionId, method: "cash", lines: [{ itemId, qty: 1 }] }) };
+    });
+    expect(sale).toMatchObject({ subtotal: 2300, tax: 0, total: 2300, cost: 1250 });
+
+    const tb = await as(org.owner, org.orgId, (tx, ctx) => trialBalance(tx, ctx));
+    const net = (c: string) => { const r = tb.find((x) => x.code === c)!; return r.debit - r.credit; };
+    expect(net("1101")).toBe(2300);   // the till: 23
+    expect(net("1301")).toBe(5000);   // stock left: 4 × 12.50 = 50
+    expect(net("3102")).toBe(-6250);  // opening balances (equity): 62.50
+    expect(net("5103")).toBe(0);      // count differences: untouched
+    expect(net("5102")).toBe(1250);   // cost of the unit sold
+    expect(net("4102")).toBe(-2300);  // revenue
+    expect(tb.reduce((a, r) => a + r.debit, 0)).toBe(tb.reduce((a, r) => a + r.credit, 0));
+
+    const is = await as(org.owner, org.orgId, (tx, ctx) => incomeStatement(tx, ctx, "2000-01-01", "2100-01-01"));
+    expect(is).toMatchObject({ totalRevenue: 2300, totalExpenses: 1250, netIncome: 1050 });
+    expect(is.expenses.map((e) => e.code)).toEqual(["5102"]);
+    const bs = await as(org.owner, org.orgId, (tx, ctx) => balanceSheet(tx, ctx, "2100-01-01"));
+    expect(bs.totalAssets).toBe(7300); // 23 cash + 50 stock
+    expect(bs.equity).toEqual([{ code: "3102", nameAr: "أرصدة افتتاحية", amount: 6250 }]);
+    expect(bs.currentEarnings).toBe(1050);
+    expect(bs.totalLiabilitiesAndEquity).toBe(7300);
+
+    // The opening entry is its own kind of movement, recorded once per item and stock place.
+    expect(await q(org.owner, org.orgId, "SELECT ref_type, qty::float8 AS qty, value::text FROM stock_moves WHERE kind = 'adjustment'")).toEqual([{ ref_type: "opening_stock", qty: 5, value: "6250" }]);
+    expect(await q(org.owner, org.orgId, "SELECT count(*)::int AS n FROM audit_log WHERE action = 'stock.opening'")).toEqual([{ n: 1 }]);
+    expect(await code(as(org.owner, org.orgId, (tx, ctx) => addOpeningStock(tx, ctx, { itemId, qty: 2, unitCost: 1250 })))).toBe("opening_exists");
+    expect(net("1301")).toBe(5000);
+
+    // A real count that finds one unit more is a count difference, as before (that one does touch profit).
+    await as(org.owner, org.orgId, async (tx, ctx) => {
+      const wh = (await listWarehouses(tx, ctx))[0]!.id;
+      await countStock(tx, ctx, { warehouseId: wh, reason: "جرد", lines: [{ itemId, counted: 5 }] });
+    });
+    const tb2 = await as(org.owner, org.orgId, (tx, ctx) => trialBalance(tx, ctx));
+    const r5103 = tb2.find((x) => x.code === "5103")!;
+    expect(r5103.credit - r5103.debit).toBe(1250);
+    const r3102 = tb2.find((x) => x.code === "3102")!;
+    expect(r3102.credit - r3102.debit).toBe(6250);
+  });
+
+  it("every company has the opening-balances account as equity, and one company's opening stock leaves another's books untouched", async () => {
+    const org = await newOrg("محل قديم");
+    const other = await newOrg("محل جنبه");
+    expect(await q(org.owner, org.orgId, "SELECT name_ar, type FROM accounts WHERE code = '3102'")).toEqual([{ name_ar: "أرصدة افتتاحية", type: "equity" }]);
+    await as(org.owner, org.orgId, async (tx, ctx) => {
+      const id = await createItem(tx, ctx, { name: "صنف", salePrice: 1000, refCost: 400 });
+      await addOpeningStock(tx, ctx, { itemId: id, qty: 3, unitCost: 400 });
+    });
+    expect(await q(other.owner, other.orgId, "SELECT count(*)::int AS n FROM journal_entries")).toEqual([{ n: 0 }]);
+  });
+});
+
+describe("numbers typed with Arabic digits", () => {
+  it("are read as the same number, and an empty or meaningless amount is refused instead of becoming zero", () => {
+    expect(latinNumber("٢٣")).toBe("23");
+    expect(latinNumber(" ١٢٫٥٠ ")).toBe("12.50");
+    expect(latinNumber("۱۲۳")).toBe("123");
+    expect(latinNumber("١٬٢٥٠")).toBe("1250");
+    expect(poundsToPiasters("٢٣")).toBe(2300);
+    expect(poundsToPiasters("١٢٫٥٠")).toBe(1250);
+    expect(poundsToPiasters("12,5")).toBe(1250);
+    expect(poundsToPiasters("0")).toBe(0);
+    expect(() => poundsToPiasters("")).toThrow();
+    expect(() => poundsToPiasters(null)).toThrow();
+    expect(() => poundsToPiasters("عشرة")).toThrow();
+    const f = new FormData(); f.set("qty", "٥"); f.set("half", "٢٫٥"); f.set("bad", "خمسة");
+    expect(formQty(f, "qty")).toBe(5);
+    expect(formQty(f, "half")).toBe(2.5);
+    expect(() => formQty(f, "bad")).toThrow();
+    expect(formNumber("١٤")).toBe(14);
+    expect(formNumber("", 14)).toBe(14);
+    expect(Number.isNaN(formNumber("x"))).toBe(true);
   });
 });

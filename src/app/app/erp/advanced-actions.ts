@@ -11,7 +11,7 @@ import {
   cancelManufacturingOrder, completeManufacturingOrder, createBom, createManufacturingOrder, startManufacturingOrder,
 } from "@/modules/manufacturing/service";
 import { createAsset, disposeAsset, runDepreciation } from "@/modules/assets/service";
-import { errorMessage, formQty, money, poundsToPiasters, requireSession } from "../lib";
+import { errorMessage, formNumber, formQty, money, poundsToPiasters, requireSession } from "../lib";
 import { basketQuery, BASKET_ROWS } from "./pos/basket";
 
 async function run(back: string, ok: string | ((r: never) => string), fn: (tx: Tx, ctx: Ctx) => Promise<unknown>): Promise<never> {
@@ -28,7 +28,7 @@ async function run(back: string, ok: string | ((r: never) => string), fn: (tx: T
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const int = (f: FormData, k: string) => {
-  const n = Number(text(f, k) || "0");
+  const n = formNumber(text(f, k));
   return Number.isFinite(n) ? Math.round(n) : NaN;
 };
 const money0 = (f: FormData, k: string) => poundsToPiasters(text(f, k) || "0");

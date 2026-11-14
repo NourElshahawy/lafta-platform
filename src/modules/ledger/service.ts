@@ -26,6 +26,7 @@ export const STARTER_CHART = [
   { code: "2301", nameAr: "رواتب مستحقة", nameEn: "Salaries payable", type: "liability" },
   { code: "2302", nameAr: "استقطاعات رواتب مستحقة", nameEn: "Payroll deductions payable", type: "liability" },
   { code: "3101", nameAr: "رأس المال", nameEn: "Owner's capital", type: "equity" },
+  { code: "3102", nameAr: "أرصدة افتتاحية", nameEn: "Opening balances", type: "equity" },
   { code: "4101", nameAr: "إيرادات الخدمات", nameEn: "Service revenue", type: "revenue" },
   { code: "4102", nameAr: "إيرادات المبيعات", nameEn: "Sales revenue", type: "revenue" },
   { code: "4103", nameAr: "مردودات المبيعات", nameEn: "Sales returns", type: "revenue" },
@@ -56,6 +57,8 @@ export const ACCOUNT = {
   salesRevenue: "4102",
   costOfSales: "5102",
   countDifferences: "5103",
+  /** What the business already had when its books here began. Equity, never income (Q-OPENING-ENTRY-01). */
+  openingBalances: "3102",
   workInProgress: "1302",
   fixedAssets: "1501",
   accumulatedDepreciation: "1502",

@@ -49,7 +49,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
             )}
           </div>
           <p className="muted small">
-            سعر الشراء هنا مرجع ليك علشان تشوف الفرق بينه وبين سعر البيع. لو كتبت كمية موجودة عندك، بتتسجّل «رصيد أول المدة» بسعر الشراء ده.
+            سعر الشراء هنا مرجع ليك علشان تشوف الفرق بينه وبين سعر البيع. لو كتبت كمية موجودة عندك، بتتسجّل «رصيد أول المدة» بسعر الشراء ده: بتدخل المخزون بتكلفتها ومش بتتحسب مكسب.
             {d.warehouses.length === 0 && " (مفيش مخزن لسه، فسيب الكمية فاضية.)"}
           </p>
           <details className="more-fields">
@@ -77,7 +77,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
           <button type="submit">ضيف الصنف</button>
         </form>
       )}
-      {items.length === 0 ? <p className="empty">مفيش أصناف لسه. ضيف أول صنف من فوق، أو استورد أصنافك من ملف.</p> : (
+      {items.length === 0 ? <p className="empty">مفيش أصناف لسه. ضيف أول صنف من فوق.</p> : (
         <div className="table-wrap">
           <table className="table">
             <thead><tr><th>الصنف</th><th>الكود</th><th>سعر الشراء</th><th>سعر البيع</th><th>فرق السعر المتوقع</th><th>الموجود</th><th>قيمة المخزون بالتكلفة</th></tr></thead>

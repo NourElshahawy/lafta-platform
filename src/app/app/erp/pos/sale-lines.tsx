@@ -6,11 +6,13 @@
 // Display only: prices, discounts, stock and tax are decided again on the server when the sale is made.
 import { useState } from "react";
 
+import { toLatin } from "../../shell/digits";
+
 export interface SaleItem { id: string; name: string; price: number; /** What the till's stock place has; undefined for a service. */ available?: number }
 export interface SaleLine { item: string; qty: string; disc: string }
 
 const pounds = (piasters: number) => `${new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 2 }).format(piasters / 100)} جنيه`;
-const num = (v: string) => { const n = Number(String(v).replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : 0; };
+const num = (v: string) => { const n = Number(toLatin(String(v)).replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : 0; };
 let seq = 0;
 const row = (l: SaleLine) => ({ ...l, key: ++seq });
 

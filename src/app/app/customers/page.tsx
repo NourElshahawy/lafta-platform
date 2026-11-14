@@ -21,6 +21,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       read,
       write: CUSTOMER_WRITERS.some((p) => ctx.access.grants.has(p)),
       receivables: ctx.access.grants.get("reports.view") === "*",
+      booking: ctx.access.grants.has("booking.view"),
       customers: read ? await listCustomers(tx, ctx) : [],
     };
   });
@@ -38,7 +39,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     <section>
       <Flash ok={flash.ok} error={flash.error} />
       <h1>العملاء</h1>
-      <p className="muted">عملاء الشركة في الحجوزات والكاشير والمبيعات، سجل واحد لكل عميل.{d.receivables && <> اللي عليهم فلوس في <Link href="/app/erp/reports#receivables">أعمار الديون</Link>.</>}</p>
+      <p className="muted">{d.booking ? "عملاء الشركة في الحجوزات والكاشير والمبيعات" : "عملاء الشركة في الكاشير والمبيعات"}، سجل واحد لكل عميل.{d.receivables && <> اللي عليهم فلوس في <Link href="/app/erp/reports#receivables">أعمار الديون</Link>.</>}</p>
 
       <form method="get" className="inline-form" role="search">
         <label>دوّر بالاسم أو الموبايل<input name="q" type="search" defaultValue={q} maxLength={80} /></label>

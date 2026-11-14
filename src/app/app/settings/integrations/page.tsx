@@ -34,7 +34,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   const flash = await searchParams;
   const d = await ifAllowed(withOrg(user.id, org.id, async (tx, ctx) => {
     requireInAnyBranch(ctx.access, "integrations.manage");
-    return { list: await listIntegrations(tx, ctx), outbox: await listOutbox(tx, 20) };
+    return { list: await listIntegrations(tx, ctx), outbox: await listOutbox(tx, 20), booking: ctx.access.grants.has("booking.view") };
   }));
   if (!d) return (<><SettingsNav title="الربط مع خدمات تانية" /><p className="empty" data-denied="integrations">مالكش صلاحية تدير الربط مع الخدمات التانية.</p></>);
   const wa = d.list.find((x) => x.provider === "whatsapp");
@@ -48,6 +48,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
       <Flash {...flash} />
       {!keyReady && <p className="flash error">تخزين المفاتيح السرية مش متفعّل على السيرفر لسه. اللي بيدير السيرفر لازم يحط LAFTA_SECRET_KEY.</p>}
 
+      {d.booking && (<>
       <h2>واتساب بيزنس (تذكير العملاء بالحجز)</h2>
       {!paidServiceApproved("whatsapp") && (
         <p className="flash error" role="status">إرسال رسايل واتساب متوقف دلوقتي لأنه بيتحاسب عليه فلوس، لحد ما لفتة توافق عليه. تقدر تحفظ بيانات الربط، بس السيرفر مش هيتصل بواتساب ومفيش رسايل هتتبعت.</p>
@@ -65,6 +66,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
           <button type="submit" disabled={!keyReady}>احفظ</button>
         </form>
       </div>
+      </>)}
 
       <h2>Paymob (الدفع بالكارت)</h2>
       <p className="muted small">الدفع بالكارت لسه مش شغال جوه لفتة. الربط هنا بيحفظ المفاتيح متشفّرة بس، ومفيش أي عملية دفع أو تحصيل بتتعمل.{!paidServiceApproved("payments") ? " السيرفر مش بيتصل بـPaymob خالص لحد ما لفتة توافق." : ""}</p>

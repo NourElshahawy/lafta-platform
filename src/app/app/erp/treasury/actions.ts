@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { withOrg } from "@/server/kernel/db";
 import { AppError } from "@/server/kernel/errors";
 import { recordBankStatement, reviewBalanceException, updateFundsSettings } from "@/modules/treasury/service";
-import { errorMessage, requireSession } from "../../lib";
+import { errorMessage, latinNumber, requireSession } from "../../lib";
 
 const BACK = "/app/erp/treasury";
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -24,8 +24,9 @@ async function run(ok: string, fn: Parameters<typeof withOrg>[2]): Promise<never
 
 /** Pounds as typed, possibly negative (an overdrawn bank account), to piasters. */
 function signedPiasters(v: string): number {
-  const n = Number(v.replace(",", "."));
-  if (!v || !Number.isFinite(n)) throw new AppError(400, "invalid", "اكتب الرصيد اللي في كشف البنك بالأرقام");
+  const raw = latinNumber(v);
+  const n = Number(raw);
+  if (!raw || !Number.isFinite(n)) throw new AppError(400, "invalid", "اكتب الرصيد اللي في كشف البنك بالأرقام");
   return Math.round(n * 100);
 }
 

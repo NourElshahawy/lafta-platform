@@ -3,6 +3,7 @@ import "./globals.css";
 // The design system of 2026-11-13 (D-REORG-003), after the base styles: docs/design/LAFTA_DESIGN_SYSTEM.md.
 import "./design-system.css";
 import { ThemeScript } from "./theme";
+import { FormManners } from "./form-manners";
 
 export const metadata: Metadata = {
   title: "لفتة | LAFTA",
@@ -22,7 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&display=swap"
         />
       </head>
-      <body>{children}</body>
+      <body>{children}<FormManners /></body>
     </html>
   );
 }

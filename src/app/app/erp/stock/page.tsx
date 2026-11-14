@@ -4,7 +4,7 @@ import { listItems, listWarehouses, stockLevels } from "@/modules/inventory/serv
 import { listBranches } from "@/modules/orgs/service";
 import { Flash } from "../../flash";
 import { count, money, requireSession } from "../../lib";
-import { addWarehouseAction, countAction, reorderLevelAction, transferAction } from "../actions";
+import { addWarehouseAction, countAction, openingStockAction, reorderLevelAction, transferAction } from "../actions";
 import { Icon } from "../../shell/icons";
 import { ErpNav } from "../erp-nav";
 
@@ -114,13 +114,23 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
 
       {d.items.length > 0 && (
         <>
-          <h3 id="opening">رصيد أول المدة والجرد</h3>
-          <p className="muted small">عندك بضاعة قبل ما تبدأ على لفتة؟ اختار الصنف واكتب العدد اللي عندك فعلًا وتكلفة الوحدة، والسبب «رصيد أول المدة». ونفس النموذج للجرد بعد كده: لو العدد أقل أو أكتر من المسجّل، الفرق بيتقيّد في حساب «فروقات الجرد».</p>
+          <h3 id="opening">رصيد أول المدة</h3>
+          <p className="muted small">بضاعة كانت عندك قبل ما تبدأ على لفتة، لصنف المخزن لسه مافيهوش منه حاجة. بتدخل المخزون بتكلفتها وتتقيّد على «أرصدة افتتاحية»: مش مكسب ومش مصروف، ومابتأثرش على الربح غير لما تتباع.</p>
+          <form action={openingStockAction} className="card inline-form">
+            <label>المخزن<select name="warehouseId" required>{whOptions}</select></label>
+            <label>الصنف<select name="itemId" required>{itemOptions}</select></label>
+            <label>الكمية الموجودة<input name="qty" type="number" inputMode="decimal" min={0.001} step="any" required /></label>
+            <label>تكلفة الوحدة بالجنيه<input name="unitCost" type="number" inputMode="decimal" min={0} step="0.01" required /></label>
+            <button type="submit">سجّل رصيد أول المدة</button>
+          </form>
+
+          <h3 id="count">الجرد</h3>
+          <p className="muted small">عدّيت البضاعة ولقيت العدد أقل أو أكتر من المسجّل؟ اكتب العدد الفعلي، والفرق بيتقيّد في حساب «فروقات الجرد» (عجز أو زيادة بتأثر على الربح).</p>
           <form action={countAction} className="card inline-form">
             <label>المخزن<select name="warehouseId" required>{whOptions}</select></label>
             <label>الصنف<select name="itemId" required>{itemOptions}</select></label>
             <label>العدد الفعلي<input name="counted" type="number" min={0} step="any" required /></label>
-            <label>السبب<input name="reason" required placeholder="رصيد أول المدة" /></label>
+            <label>السبب<input name="reason" required placeholder="مثال: جرد آخر الشهر" /></label>
             <label>تكلفة الوحدة (لو المخزن كان فاضي)<input name="unitCost" type="number" min={0} step="0.01" /></label>
             <button type="submit">سجّل الجرد</button>
           </form>

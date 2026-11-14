@@ -121,6 +121,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const openSystems = plan.systems.filter((s) => s.status !== "off");
   const entryOf = (key: string) => data.systems.find((s) => s.system.key === key)!.entry;
   const openShift = till?.registers.find((g) => g.openSession);
+  // The welcome line names only the systems this company works with (an ERP-only shop has no bookings).
+  const on = (key: string) => openSystems.some((x) => x.key === key);
+  const intro = on("booking") && on("erp") ? "الحجوزات والكاشير والمخزون والحسابات" : on("erp") ? "الكاشير والمخزون والحسابات" : on("booking") ? "الحجوزات والفواتير والتحصيل" : "شغل شركتك";
 
   return (
     <div className="dash">
@@ -128,7 +131,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <header className={guide ? "welcome" : "dash-head"}>
         <h1>{guide ? <>ابدأ شغلك في لفتة <span className="mark">بسهولة</span></> : org.name}</h1>
         <p className="muted">
-          {guide && <><strong>{org.name}</strong>: الحجوزات والكاشير والمخزون والحسابات في مكان واحد. </>}
+          {guide && <><strong>{org.name}</strong>: {intro} في مكان واحد. </>}
           {summary ? <>النهاردة، {scopeName}. آخر تحديث {clock(summary.asOf, summary.timezone)}.</> : data.branch ? <>شغلك النهاردة في {data.branch.name}.</> : "شغلك النهاردة."}
         </p>
       </header>
@@ -189,7 +192,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <span className="tile-icon"><Icon name="chart" /></span>
             <span className="figure-label">الإيراد قبل الضريبة</span>
             {summary.revenue !== 0 ? <span className="figure-value">{money(summary.revenue)}</span> : <span className="figure-value quiet">مفيش لسه</span>}
-            <span className="figure-note">{summary.revenue !== 0 ? "من القيود المحاسبية، مش من الحجوزات" : "مفيش مبيعات متقيّدة النهاردة"}</span>
+            <span className="figure-note">{summary.revenue !== 0 ? (plan.showBookings ? "من القيود المحاسبية، مش من الحجوزات" : "من القيود المحاسبية") : "مفيش مبيعات متقيّدة النهاردة"}</span>
           </div>
           <div className="figure">
             <span className="tile-icon"><Icon name="coins" /></span>

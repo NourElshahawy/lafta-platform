@@ -479,15 +479,22 @@ export async function setReorderLevel(tx: Tx, ctx: Ctx, itemId: string, level: n
 export const OPENING_REASON = "رصيد أول المدة";
 
 /**
- * The stock a shop already has of an item when it starts on LAFTA, entered with the item itself
- * (the simple item form, the catalog import). It is recorded the way opening stock already is:
- * a stock count with the reason «رصيد أول المدة», valued at the given unit cost, with its journal
- * entry (countStock). No purchase, bill, payable or cash movement is made. The warehouse is the
- * given one, or the only one the member may count in; with several, one must be chosen.
+ * The stock a shop already has of an item when it starts on LAFTA (the simple item form, the
+ * stock page, later the catalog import). It is NOT a count difference and NOT income: the goods
+ * were owned before the books here began. So the entry is
+ *     Dr المخزون (1301)   /   Cr أرصدة افتتاحية (3102, equity)
+ * and nothing reaches the income statement until the goods are sold (then: cost of goods sold).
+ * No purchase, bill, payable or cash movement is made. Which equity account the balance finally
+ * belongs to (capital, or a supplier balance for unpaid goods) is the accountant's call, made
+ * later with one journal entry (Q-OPENING-ENTRY-01).
+ *
+ * Only for an item the stock place has none of: once stock exists, more of it comes from a
+ * purchase or a count. The warehouse is the given one, or the only one the member may count in.
  */
 export async function addOpeningStock(tx: Tx, ctx: Ctx, input: { itemId: string; qty: number; unitCost: number | null; warehouseId?: string | null }): Promise<void> {
   if (!(input.qty > 0)) return;
   if (input.unitCost === null) throw invalid("the stock you already have needs the price you bought it for");
+  if (!Number.isSafeInteger(input.unitCost) || input.unitCost < 0) throw invalid("bad unit cost");
   let warehouseId = input.warehouseId ?? null;
   if (!warehouseId) {
     const ws = await listWarehouses(tx, ctx);
@@ -495,5 +502,19 @@ export async function addOpeningStock(tx: Tx, ctx: Ctx, input: { itemId: string;
     if (ws.length > 1) throw invalid("choose the stock place of the opening stock");
     warehouseId = ws[0]!.id;
   }
-  await countStock(tx, ctx, { warehouseId, reason: OPENING_REASON, lines: [{ itemId: input.itemId, counted: input.qty, unitCost: input.unitCost }] });
+  const branchId = await warehouseBranch(tx, warehouseId);
+  requirePermission(ctx.access, "inventory.manage", branchId);
+  await requireStockItem(tx, input.itemId, input.qty);
+  const level = await lockLevel(tx, ctx.orgId, input.itemId, warehouseId);
+  if (level.qty > 0) throw new AppError(409, "opening_exists", "opening stock is only for an item this stock place has none of");
+  const openingId = randomUUID();
+  const value = lineAmount(input.qty, input.unitCost);
+  await stockIn(tx, ctx, input.itemId, warehouseId, input.qty, value, { kind: "adjustment", refType: "opening_stock", refId: openingId, note: OPENING_REASON });
+  if (value > 0) {
+    await postSystemEntry(tx, ctx, {
+      date: await orgToday(tx), branchId, memo: OPENING_REASON, sourceType: "stock_adjustment", sourceId: openingId,
+      lines: [{ accountCode: ACCOUNT.inventory, debit: value }, { accountCode: ACCOUNT.openingBalances, credit: value }],
+    });
+  }
+  await audit(tx, ctx, "stock.opening", "item", input.itemId, { openingId, warehouseId, qty: input.qty, unitCost: input.unitCost, value });
 }

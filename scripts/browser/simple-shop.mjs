@@ -1,7 +1,7 @@
 // Browser check of the simple shop's first day (founder direction of 2026-11-14), in the
 // platform's DEFAULT mode, on a LOCAL test database only:
 //   PLATFORM_URL=http://localhost:<port> node scripts/browser/simple-shop.mjs
-// It signs up ONE new ERP-only company (sign-up is limited to 5 an hour per address), adds an
+// It signs up TWO new ERP-only companies (sign-up is limited to 5 an hour per address), adds an
 // item with the stock the shop already has, answers the VAT question and sells at the cashier.
 // No pictures unless a check fails (SHOP_OUT, one picture of that moment). Deletes nothing.
 import { randomBytes } from 'node:crypto';
@@ -13,10 +13,11 @@ if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(P)) throw new Error('loca
 const OUT = process.env.SHOP_OUT || './simple-shop-out';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
+const T0 = Date.now();
 let p = null;
 const check = async (name, pass, detail = '') => {
   results.push(!!pass);
-  console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
+  console.log(`${pass ? 'PASS' : 'FAIL'}  [${Math.round((Date.now() - T0) / 1000)}s] ${name}${detail ? '  — ' + detail : ''}`);
   if (!pass && p) { mkdirSync(OUT, { recursive: true }); await p.shot(`${OUT}/fail-${results.length}.png`).catch(() => {}); }
 };
 const HELP = `window.__t = (sel, text) => [...document.querySelectorAll(sel)].find((e) => e.textContent.includes(text)) || null;
@@ -26,7 +27,14 @@ const status = () => p.responses.filter((r) => r.type === 'Document').at(-1)?.st
 const flash = () => p.eval(`(() => { const u = new URL(location.href); return { ok: u.searchParams.get('ok'), error: u.searchParams.get('error') }; })()`);
 const body = () => p.eval(`document.body.innerText`);
 const n = (t) => String(t).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-const submit = async (expr) => { await p.andWait(expr, { settle: 1100, timeout: 40000 }); await p.eval(HELP); };
+// A form here answers by going to an address that carries ?ok= or ?error= (often without a full page load),
+// so that is what is waited for: the old mark is removed first, then the new one is awaited.
+const submit = async (expr) => {
+  await p.eval(`(() => { const u = new URL(location.href); u.searchParams.delete('ok'); u.searchParams.delete('error'); history.replaceState(history.state, '', u); window.__before = location.pathname; })()`);
+  await p.eval(expr);
+  await p.waitFor(`/[?&](ok|error)=/.test(location.search) || location.pathname !== window.__before`, 40000).catch(() => null);
+  await sleep(1100); await p.eval(HELP);
+};
 
 const b = await launch({ port: 9391 + Math.floor(Math.random() * 200) });
 const tag = randomBytes(3).toString('hex');
@@ -157,6 +165,92 @@ try {
   await submit(`(() => { const f = [...document.querySelectorAll('form')].find((f) => f.elements.level); const o = [...f.elements.itemId.options].find((o) => o.text.includes('لمبة LED')); window.__set(f.elements.itemId, o.value); window.__set(f.elements.level, '20'); f.requestSubmit(); })()`);
   const warn = n(await p.eval(`document.querySelector('.alerts')?.innerText || ''`));
   await check('after setting the level to 20, the lamp (18 left) is listed as running low', (await flash()).ok === 'اتحفظ حد التنبيه.' && /لمبة LED/.test(warn) && /18/.test(warn) && /20/.test(warn), warn);
+  // ================= the independent test's scenario (2026-11-14), in a second, fresh ERP-only shop =================
+  // 5 units bought at 12.50 (62.50 of opening stock), one sold for 23 in cash, not VAT-registered.
+  // Numbers are typed with ARABIC digits, the way an Arabic keyboard sends them.
+  await p.s('Network.clearBrowserCookies', {});
+  const shop2 = `محل أرقام ${tag}`;
+  await go('/signup');
+  await p.eval(`(() => { const f = document.querySelector('form'); window.__set(f.elements.name, 'صاحب المحل'); window.__set(f.elements.email, 'shop2-${tag}@example.com'); window.__set(f.elements.password, 'Shop-${tag}-pass-9'); window.__set(f.elements.orgName, ${JSON.stringify(shop2)}); window.__set(f.elements.businessType, 'retail'); })()`);
+  await sleep(300);
+  await p.eval(`document.querySelector('form button[type=submit]').click()`);
+  await p.waitFor(`location.pathname === '/app'`, 40000); await sleep(1500); await p.eval(HELP);
+
+  // ---- an ERP-only company reads nothing about bookings
+  const BOOKING_WORDS = /حجز|حجوزات|الحجوزات|مقدّم خدمة|مقدّمو الخدمة|استقبال/;
+  const leaks = [];
+  for (const path of ['/app', '/app/customers', '/app/settings', '/app/settings/company', '/app/settings/team', '/app/settings/integrations', '/app/erp/items', '/app/erp/pos', '/app/erp/stock']) {
+    await go(path);
+    const t = await p.eval(`document.querySelector('main')?.innerText || document.body.innerText`);
+    const opts = await p.eval(`[...document.querySelectorAll('main select option')].map((o) => o.text).join(' | ')`);
+    const m = (t + ' ' + opts).match(BOOKING_WORDS);
+    if (m) leaks.push(`${path}: «${m[0]}»`);
+  }
+  await check('an ERP-only shop sees no booking wording on its dashboard, customers, settings, team roles, integrations, items, cashier or stock pages', leaks.length === 0, leaks.join(' ; '));
+
+  // ---- items: no import is offered while there is none; required fields speak Arabic
+  await go('/app/erp/items');
+  const emptyText = await p.eval(`document.querySelector('.ws-main, main').innerText`);
+  await check('the empty items page does not offer an import that does not exist', !/استورد|استيراد|من ملف/.test(emptyText));
+  const ITEM = `document.querySelector('form.item-form')`;
+  await p.eval(`${ITEM}.querySelector('button[type=submit]').click()`); await sleep(300);
+  const req = await p.eval(`(() => { const f = ${ITEM}; return { stayed: location.pathname === '/app/erp/items' && !location.search, name: f.elements.name.validationMessage, price: f.elements.salePrice.validationMessage }; })()`);
+  const arabicOnly = (m) => /[؀-ۿ]/.test(m) && !/[A-Za-z]/.test(m);
+  await check('an empty required field stops the form with an ARABIC message (not the browser\'s English one)', req.stayed && arabicOnly(req.name), JSON.stringify(req));
+  await p.eval(`window.__set(${ITEM}.elements.name, 'صنف الاختبار')`); await sleep(150);
+  const cleared = await p.eval(`${ITEM}.elements.name.validity.valid`);
+  await check('…and the message goes away once the field is filled', cleared === true);
+
+  // ---- Arabic digits: typed key by key, and inserted at once (IME / paste), into number fields
+  const typeKeys = async (text) => { for (const ch of text) { await p.s('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch }); await p.s('Input.dispatchKeyEvent', { type: 'keyUp', key: ch }); await sleep(60); } };
+  const focus = async (name) => { await p.eval(`(() => { const e = ${ITEM}.elements.${name}; e.focus(); })()`); await sleep(250); };
+  await focus('refCost'); await typeKeys('١٢٫٥٠');
+  await focus('salePrice'); await p.s('Input.insertText', { text: '٢٣' }); await sleep(200);
+  await focus('openingQty'); await typeKeys('٥');
+  const typedAr = await p.eval(`(() => { const f = ${ITEM}; return { cost: f.elements.refCost.value, price: f.elements.salePrice.value, qty: f.elements.openingQty.value }; })()`);
+  await check('Arabic digits in the money and quantity fields become the same numbers on screen: ١٢٫٥٠ → 12.50, ٢٣ → 23, ٥ → 5 (nothing dropped)', Number(typedAr.cost) === 12.5 && typedAr.price === '23' && typedAr.qty === '5', JSON.stringify(typedAr));
+  await submit(`${ITEM}.requestSubmit()`);
+  const row2 = await p.eval(`(() => { const r = window.__t('table tbody tr', 'صنف الاختبار'); return r ? [...r.cells].map((c) => c.innerText.trim()) : null; })()`);
+  const r2 = row2 ? row2.map(n) : [];
+  await check('the item is saved with what was typed: bought at 12.50, sold at 23, 5 on hand, stock worth 62.50', (await flash()).ok === 'اتضاف الصنف.' && /12[٫.]50?/.test(r2[2] || '') && /23/.test(r2[3] || '') && /^5/.test(r2[5] || '') && /62[٫.]50?/.test(r2[6] || ''), JSON.stringify(r2));
+
+  // ---- one cash sale of one unit
+  await go('/app/erp/pos');
+  await submit(`window.__t('.vat-answers button', 'لا، مش مسجّل').click()`);
+  await p.eval(`document.querySelector('input[name=openingCash]').focus()`); await sleep(250);
+  await typeKeys('٠');
+  const drawer = await p.eval(`document.querySelector('input[name=openingCash]').value`);
+  await submit(`window.__t('button', 'ابدأ البيع').click()`);
+  const SALE2 = `[...document.querySelectorAll('form')].find((f) => f.elements.item_0)`;
+  await p.eval(`(() => { const f = ${SALE2}; const o = [...f.elements.item_0.options].find((o) => o.text.includes('صنف الاختبار')); const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('change', { bubbles: true })); }; set(f.elements.item_0, o.value); })()`); await sleep(250);
+  await submit(`window.__t('button', 'تأكيد البيع').click()`);
+  const doc2 = n(await body());
+  await check('the drawer takes an Arabic ٠ as 0, and the receipt of the sale is 23 with no VAT', drawer === '0' && !(await flash()).error && /23/.test(doc2) && doc2.includes(shop2) && !/14\s*%/.test(doc2), JSON.stringify({ drawer, flash: await flash() }));
+
+  // ---- the books: treasury 23, stock left 50, profit of the sale 10.50, nothing from the opening stock
+  await go('/app/erp/treasury');
+  const cashBook = n(await p.eval(`[...document.querySelectorAll('.stat')].find((e) => e.innerText.includes('رصيد الخزنة'))?.querySelector('.value')?.innerText || ''`));
+  await check('the treasury\'s cash balance is 23', /^23 /.test(cashBook), cashBook);
+  await go('/app/erp/stock');
+  const stock2 = n(await p.eval(`[...document.querySelectorAll('.figure')].find((e) => e.innerText.includes('قيمة المخزون بالتكلفة'))?.querySelector('.figure-value')?.innerText || ''`));
+  await check('the stock left is worth 50 at cost (4 × 12.50)', /^50 /.test(stock2), stock2);
+  await go('/app/erp/reports');
+  const rep = await p.eval(`(() => { const tables = [...document.querySelectorAll('main table')]; const rows = (t) => [...t.rows].map((r) => [...r.cells].map((c) => c.innerText.trim()).join(' = ')); return { pl: rows(tables[0]), bs: rows(tables[1]), note: document.querySelector('main').innerText.includes('الميزانية متوازنة.') , tb: rows(tables[tables.length - 1]) }; })()`);
+  const pl = rep.pl.map(n); const bs = rep.bs.map(n); const tb = rep.tb.map(n);
+  const has = (rows, name, amount) => rows.some((r) => r.includes(name) && amount.test(r));
+  await check('income statement: revenue 23, cost of goods sold 12.50, net profit 10.50, and no «فروقات الجرد» line (the opening stock adds no profit; it was 73)',
+    has(pl, 'إيرادات المبيعات', /= 23 /) && has(pl, 'تكلفة البضاعة المباعة', /12[٫.]50?/) && has(pl, 'صافي الربح', /= 10[٫.]50? /) && !pl.some((r) => r.includes('فروقات الجرد')) && !pl.some((r) => /= 73 /.test(r)), pl.join(' | '));
+  await check('balance sheet: assets 73 (23 cash + 50 stock) = opening balances 62.50 (equity) + the period\'s profit 10.50, and it balances',
+    has(bs, 'إجمالي الأصول', /= 73 /) && has(bs, 'أرصدة افتتاحية', /62[٫.]50?/) && has(bs, 'أرباح الفترة', /10[٫.]50?/) && has(bs, 'إجمالي الالتزامات وحقوق الملكية', /= 73 /) && rep.note, bs.join(' | '));
+  await check('trial balance: «أرصدة افتتاحية» carries the 62.50 on its credit side, and «فروقات الجرد» has no movement',
+    tb.some((r) => r.includes('3102') && /62[٫.]50?/.test(r)) && !tb.some((r) => r.includes('5103')), tb.join(' | '));
+
+  // ---- the stock page keeps opening stock apart from a count, and refuses a second opening for the same item
+  await go('/app/erp/stock');
+  const forms = await p.eval(`({ opening: !!window.__t('button', 'سجّل رصيد أول المدة'), count: !!window.__t('button', 'سجّل الجرد'), text: document.querySelector('.ws-main, main').innerText })`);
+  await check('the stock page has «رصيد أول المدة» (said to be neither profit nor expense) apart from «الجرد»', forms.opening && forms.count && /مش مكسب ومش مصروف/.test(forms.text));
+  await submit(`(() => { const f = window.__t('button', 'سجّل رصيد أول المدة').form; const o = [...f.elements.itemId.options].find((o) => o.text.includes('صنف الاختبار')); window.__set(f.elements.itemId, o.value); window.__set(f.elements.qty, '3'); window.__set(f.elements.unitCost, '12.5'); f.requestSubmit(); })()`);
+  await check('a second opening balance for an item that already has stock is refused with a clear message', /رصيد أول المدة بيتسجّل مرة واحدة/.test((await flash()).error || ''), JSON.stringify(await flash()));
 } catch (e) {
   await check('the journey ran to the end', false, 'threw: ' + e.message.split('\n')[0]);
 }

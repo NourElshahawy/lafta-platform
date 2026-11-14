@@ -11,7 +11,7 @@ import { createCustomer, createProvider, createService } from "@/modules/catalog
 import { createBooking, setBookingStatus, type BookingStatus } from "@/modules/booking/service";
 import { issueInvoiceForBooking, recordPayment } from "@/modules/billing/service";
 import { getOrganization } from "@/modules/orgs/service";
-import { errorMessage, ORG_COOKIE, poundsToPiasters, requireSession, zonedToIso } from "./lib";
+import { errorMessage, formNumber, ORG_COOKIE, poundsToPiasters, requireSession, zonedToIso } from "./lib";
 import { BRANCH_COOKIE, visibleBranches } from "./shell/context";
 import { onboardingCookie } from "@/modules/dashboard/onboarding";
 
@@ -33,9 +33,9 @@ export async function addService(f: FormData) {
   await run("/app/setup", "اتضافت الخدمة.", (tx, ctx) =>
     createService(tx, ctx, {
       name: text(f, "name"),
-      durationMin: Number(text(f, "durationMin")),
+      durationMin: formNumber(text(f, "durationMin"), NaN),
       price: poundsToPiasters(f.get("price")),
-      taxBp: Math.round(Number(text(f, "taxPercent") || "14") * 100),
+      taxBp: Math.round(formNumber(text(f, "taxPercent"), 14) * 100),
     }),
   );
 }
