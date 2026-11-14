@@ -4,7 +4,7 @@
 // withOrg(), then back to the page with a short Arabic message.
 import { redirect } from "next/navigation";
 import { withOrg, type Ctx, type Tx } from "@/server/kernel/db";
-import { addOpeningStock, changeItemPrice, countStock, createItem, createWarehouse, setItemDecimals, transferStock } from "@/modules/inventory/service";
+import { addOpeningStock, setReorderLevel, changeItemPrice, countStock, createItem, createWarehouse, setItemDecimals, transferStock } from "@/modules/inventory/service";
 import { vatStatus } from "@/modules/tax/status";
 import {
   approvePurchaseOrder, cancelPurchaseOrder, createPurchaseOrder, createSupplier, createVendorBill, paySupplier, receivePurchaseOrder,
@@ -62,6 +62,10 @@ export async function changePriceAction(f: FormData) {
 export async function setDecimalsAction(f: FormData) {
   const itemId = text(f, "itemId");
   await run(`/app/erp/items/${encodeURIComponent(itemId)}`, "اتحفظ.", (tx, ctx) => setItemDecimals(tx, ctx, itemId, Number(text(f, "qtyDecimals"))));
+}
+
+export async function reorderLevelAction(f: FormData) {
+  await run("/app/erp/stock", "اتحفظ حد التنبيه.", (tx, ctx) => setReorderLevel(tx, ctx, text(f, "itemId"), formQty(f, "level", { allowZero: true, label: "حد التنبيه" })));
 }
 
 export async function addWarehouseAction(f: FormData) {

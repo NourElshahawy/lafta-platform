@@ -459,6 +459,21 @@ export async function inventoryValue(tx: Tx, ctx: Ctx): Promise<number> {
   return toMinor(r.rows[0]!.v);
 }
 
+/**
+ * The level at which an item counts as «قرّب يخلص» (0 = no alert). Set by whoever manages the stock;
+ * it only drives the warning, it moves no stock and no money.
+ */
+export async function setReorderLevel(tx: Tx, ctx: Ctx, itemId: string, level: number): Promise<void> {
+  requireInAnyBranch(ctx.access, "inventory.manage");
+  if (!z.uuid().safeParse(itemId).success) throw notFound("item");
+  const it = await tx.query<{ qty_decimals: number; reorder_level: number }>("SELECT qty_decimals, reorder_level FROM items WHERE id = $1 AND is_active FOR UPDATE", [itemId]);
+  if (!it.rows[0]) throw notFound("item");
+  if (!Number.isFinite(level) || level < 0) throw invalid("the alert level must be zero or more");
+  assertQty(level, it.rows[0].qty_decimals, { allowZero: true });
+  await tx.query("UPDATE items SET reorder_level = $2 WHERE id = $1", [itemId, level]);
+  await audit(tx, ctx, "item.reorder_level", "item", itemId, { from: Number(it.rows[0].reorder_level), to: level });
+}
+
 // ------------------------------------------------------- opening stock --
 
 export const OPENING_REASON = "رصيد أول المدة";

@@ -4,7 +4,8 @@
 // the chosen customer and the payment method, each cut to a short length. Nothing is trusted: the sale
 // checks everything again, and an item or customer the person may not use is simply not offered.
 
-export const BASKET_ROWS = 4;
+/** The most lines one cashier sale can carry (the form starts with one and adds on request). */
+export const BASKET_ROWS = 12;
 
 export interface BasketLine { item: string; qty: string; disc: string }
 export interface Basket { session: string; lines: BasketLine[]; customer: string; method: "cash" | "card" }

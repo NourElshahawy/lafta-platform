@@ -138,7 +138,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <div className="guide-head">
             <Icon name="check" size={26} />
             <div>
-            <h2 id="guide">أول 3 خطوات في لفتة</h2>
+            <h2 id="guide">{guide.steps.length === 1 ? "أول خطوة في لفتة" : guide.steps.length === 2 ? "أول خطوتين في لفتة" : `أول ${count(guide.steps.length)} خطوات في لفتة`}</h2>
             <p className="muted small">اختيارية، وتقدر تعملها بأي ترتيب. {guide.doneCount > 0 ? `خلصت ${count(guide.doneCount)} من ${count(guide.steps.length)}.` : ""}</p>
             </div>
           </div>

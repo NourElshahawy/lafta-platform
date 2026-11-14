@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { withOrg } from "@/server/kernel/db";
 import type { User } from "@/modules/identity/service";
 import * as signupRoute from "@/app/api/auth/signup/route";
-import { addOpeningStock, createItem, listItems } from "@/modules/inventory/service";
+import { addOpeningStock, createItem, listItems, setReorderLevel } from "@/modules/inventory/service";
 import { listRegisters, openSession, sell } from "@/modules/pos/service";
 import { createBooking } from "@/modules/booking/service";
 import { createCustomer } from "@/modules/catalog/service";
@@ -155,5 +155,27 @@ describe("an item with a reference purchase price and the stock the shop already
     // A cashier may not add opening stock.
     const cashier = await addTeamMember(org, "receptionist", org.branchId);
     expect(await code(as(cashier, org.orgId, (tx, ctx) => addOpeningStock(tx, ctx, { itemId, qty: 5, unitCost: 1800 })))).toBe("forbidden");
+  });
+});
+
+describe("the low-stock alert level of an item", () => {
+  it("is set by whoever manages the stock, never by a cashier or another company, and moves no stock or money", async () => {
+    const org = await newOrg("محل التنبيه");
+    const other = await newOrg("محل غريب");
+    const cashier = await addTeamMember(org, "receptionist", org.branchId);
+    const itemId = await as(org.owner, org.orgId, async (tx, ctx) => {
+      const id = await createItem(tx, ctx, { name: "مفتاح", salePrice: 2000, refCost: 1200 });
+      await addOpeningStock(tx, ctx, { itemId: id, qty: 4, unitCost: 1200 });
+      return id;
+    });
+    const level = async () => (await as(org.owner, org.orgId, (tx, ctx) => listItems(tx, ctx))).find((i) => i.id === itemId)!;
+    expect((await level()).reorderLevel).toBe(0); // no level, no warning: nothing is assumed
+    expect(await code(as(cashier, org.orgId, (tx, ctx) => setReorderLevel(tx, ctx, itemId, 5)))).toBe("forbidden");
+    expect(await code(as(other.owner, other.orgId, (tx, ctx) => setReorderLevel(tx, ctx, itemId, 5)))).toBe("not_found");
+    expect(await code(as(org.owner, org.orgId, (tx, ctx) => setReorderLevel(tx, ctx, itemId, 2.5)))).toBe("bad_quantity"); // a whole-unit item
+    await as(org.owner, org.orgId, (tx, ctx) => setReorderLevel(tx, ctx, itemId, 5));
+    const after = await level();
+    expect(after).toMatchObject({ reorderLevel: 5, onHand: 4, value: 4800 });
+    expect(await q(org.owner, org.orgId, "SELECT count(*)::int AS n FROM journal_entries")).toEqual([{ n: 1 }]); // the opening stock's only
   });
 });

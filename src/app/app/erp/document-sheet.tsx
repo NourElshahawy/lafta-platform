@@ -27,7 +27,7 @@ export function DocumentSheet({ doc, rebuilt, children }: { doc: DocSnapshot; re
         </div>
       </header>
       <dl className="doc-parties">
-        {doc.customer && <><dt>العميل</dt><dd>{doc.customer.name}{doc.customer.phone ? <> · <bdi dir="ltr">{doc.customer.phone}</bdi></> : null}</dd></>}
+        {doc.customer && <><dt>العميل</dt><dd className="doc-customer"><strong>{doc.customer.name}</strong>{doc.customer.phone ? <span>موبايل: <bdi dir="ltr">{doc.customer.phone}</bdi></span> : null}</dd></>}
         {doc.register && <><dt>الكاشير</dt><dd>{doc.register}{doc.cashier ? ` · ${doc.cashier}` : ""}</dd></>}
         {doc.supplier && <><dt>المورد</dt><dd>{doc.supplier.name}</dd></>}
         {doc.source && <><dt>عن</dt><dd>{doc.sourceLabel ?? "أمر بيع"} <bdi dir="ltr">{doc.source}</bdi></dd></>}

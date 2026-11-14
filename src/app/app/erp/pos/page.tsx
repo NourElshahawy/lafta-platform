@@ -15,7 +15,8 @@ import { can } from "@/server/kernel/access";
 import { Flash } from "../../flash";
 import { clock, count, money, requireSession } from "../../lib";
 import { addRegisterAction, closeSessionAction, openSessionAction, posCustomerAction, sellAction, setupPosAction } from "../advanced-actions";
-import { basketFrom } from "./basket";
+import { BASKET_ROWS, basketFrom } from "./basket";
+import { SaleLines } from "./sale-lines";
 import { VatQuestion } from "../../shell/vat-question";
 import { vatStatus } from "@/modules/tax/status";
 
@@ -109,9 +110,9 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
           {!g.openSession ? (
             <form action={openSessionAction} className="inline-form">
               <input type="hidden" name="registerId" value={g.id} />
-              <label>الفلوس اللي في الدرج دلوقتي (بالجنيه)<input name="openingCash" type="number" min={0} step="0.01" defaultValue={0} /></label>
+              <label>كام جنيه موجود في درج الكاشير قبل أول بيعة؟<input name="openingCash" type="number" inputMode="decimal" min={0} step="0.01" required placeholder="لو الدرج فاضي اكتب 0" /></label>
               <button>ابدأ البيع</button>
-              <p className="muted small full">ده بيفتح وردية باسمك. اكتب ٠ لو الدرج فاضي.</p>
+              <p className="muted small full">ده «فتح وردية»: بنسجّل الفلوس اللي في الدرج قبل ما تبدأ، علشان آخر اليوم تعرف الدرج مظبوط ولا لأ. المبلغ ده مش مبيعات ومش بيتحسب إيراد.</p>
             </form>
           ) : (
             <>
@@ -119,40 +120,42 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
               <form action={sellAction} className="stack sale-form">
                 <input type="hidden" name="sessionId" value={g.openSession.id} />
                 <input type="hidden" name="formKey" value={randomUUID()} />
-                {[0, 1, 2, 3].map((i) => (
-                  <div className="row sale-line" key={i}>
-                    <select name={`item_${i}`} aria-label={`الصنف ${i + 1}`} required={i === 0} defaultValue={b?.lines[i]!.item ?? ""}>
-                      <option value="">{i === 0 ? "اختار صنف" : "صنف تاني (اختياري)"}</option>
-                      {d.items.map((it) => {
-                        const a = available(g.warehouseId, it.id);
-                        return <option key={it.id} value={it.id}>{it.name} · {money(it.salePrice)}{a === undefined ? "" : a > 0 ? ` · متاح ${count(a)}` : " · مفيش في المخزن"}</option>;
-                      })}
+                {/* 1. the customer, when there is one */}
+                <div className="sale-customer">
+                  <label>العميل
+                    <select name="customerId" defaultValue={b?.customer || (basket.session ? "" : basket.customer)}>
+                      <option value="">من غير عميل (بيع عادي)</option>
+                      {d.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
-                    <input name={`qty_${i}`} type="number" min={0.001} step="any" defaultValue={b?.lines[i]!.qty || 1} aria-label="الكمية" />
-                    {d.canDiscount[g.id] && <input name={`disc_${i}`} type="number" min={0} step="0.01" placeholder="خصم بالجنيه" aria-label="الخصم" defaultValue={b?.lines[i]!.disc || undefined} />}
-                  </div>
-                ))}
-                <div className="row">
-                  <select name="customerId" defaultValue={b?.customer || (basket.session ? "" : basket.customer)} aria-label="العميل">
-                    <option value="">من غير عميل (بيع عادي)</option>
-                    {d.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                  <select name="method" defaultValue={b?.method ?? "cash"} aria-label="طريقة الدفع"><option value="cash">كاش</option><option value="card">كارت (تسجيل بس)</option></select>
-                  <button>بيع</button>
-                </div>
-                <p className="muted small">الدفع هنا تسجيل داخلي: لفتة مابتسحبش من أي كارت. بعد البيع بيطلعلك إيصال داخلي تطبعه.</p>
-                {d.canAddCustomer && (
-                  <details className="more-actions">
-                    <summary>عميل جديد بالاسم (اختياري)</summary>
-                    <div className="inline-form">
-                      <label>اسم العميل<input name="newCustomerName" maxLength={120} /></label>
-                      <label>الموبايل (اختياري)<input name="newCustomerPhone" type="tel" dir="ltr" maxLength={30} /></label>
+                  </label>
+                  {d.canAddCustomer && (
+                    <details className="more-fields new-customer">
+                      <summary>+ عميل جديد</summary>
+                      <div className="field-grid">
+                        <label>اسم العميل<input name="newCustomerName" maxLength={120} /></label>
+                        <label>الموبايل (اختياري)<input name="newCustomerPhone" type="tel" dir="ltr" maxLength={30} /></label>
+                      </div>
                       <button type="submit" formAction={posCustomerAction} formNoValidate className="secondary">ضيفه واختاره</button>
-                      <p className="muted small full">بيتسجّل كعميل للشركة عشان اسمه يظهر على الإيصال. مش محتاج نظام العملاء (CRM)، ومابيتعملوش أي متابعة أو تسويق.</p>
-                      <p className="muted small full">الأصناف اللي اخترتها فوق بتفضل زي ما هي.</p>
-                    </div>
-                  </details>
-                )}
+                      <p className="muted small">الأصناف اللي اخترتها بتفضل زي ما هي.</p>
+                    </details>
+                  )}
+                </div>
+                {/* 2. the items */}
+                <SaleLines
+                  items={d.items.map((it) => ({ id: it.id, name: it.name, price: it.salePrice, available: available(g.warehouseId, it.id) }))}
+                  initial={b ? b.lines : []}
+                  canDiscount={!!d.canDiscount[g.id]}
+                  max={BASKET_ROWS}
+                  taxNote={d.vat === "registered" ? "الإجمالي ده قبل ضريبة القيمة المضافة؛ الضريبة بتتحسب وتظهر في الإيصال." : null}
+                />
+                {/* 3. how it was paid, and confirm */}
+                <div className="sale-confirm">
+                  <label>الدفع
+                    <select name="method" defaultValue={b?.method ?? "cash"}><option value="cash">كاش</option><option value="card">كارت (تسجيل بس)</option></select>
+                  </label>
+                  <button className="primary big">تأكيد البيع</button>
+                </div>
+                <p className="muted small">البيع من هنا مدفوع بالكامل (كاش أو كارت). الدفع تسجيل داخلي: لفتة مابتسحبش من أي كارت. بعد التأكيد بيطلعلك الإيصال تطبعه.</p>
               </form>
               <form action={closeSessionAction} className="row">
                 <input type="hidden" name="sessionId" value={g.openSession.id} />

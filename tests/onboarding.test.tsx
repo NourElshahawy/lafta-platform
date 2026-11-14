@@ -44,6 +44,9 @@ const base = (over: Partial<OnboardingInput> = {}): OnboardingInput => ({
   facts: { hasItems: false, bookingReady: false, members: 1, branches: 1 }, ...over,
 });
 
+// The guide's own heading: its words follow the number of steps shown (2026-11-14), so the tests look for the block.
+const GUIDE = '<h2 id="guide">';
+
 describe("planOnboarding (links only, never access)", () => {
   it("a new shop gets three steps, and the first record is its first item", () => {
     const p = planOnboarding(base())!;
@@ -104,18 +107,18 @@ describe("the dashboard shows the guide to the owner only", () => {
     await as(shop.owner, shop.orgId, (tx, ctx) => setActivities(tx, ctx, { primary: "retail", secondary: [] }));
 
     const first = await dashboard(shop.owner, shop.orgId);
-    expect(first).toContain("أول 3 خطوات في لفتة");
+    expect(first).toContain(GUIDE);
     expect(first).toContain('href="/app/erp/items"');
     expect(first).toContain('href="/app/settings/systems"');
     expect(first).toContain('href="/app/settings/team"');
 
     // Closed in this browser: gone, and the usual setup hint is back.
     const closed = await dashboard(shop.owner, shop.orgId, { [onboardingCookie(shop.orgId)]: "off" });
-    expect(closed).not.toContain("أول 3 خطوات في لفتة");
+    expect(closed).not.toContain(GUIDE);
     expect(closed).toContain("المخزن لسه فاضي");
     // Another company's cookie closes nothing here.
     const other = await newOrg("شركة تانية");
-    expect(await dashboard(shop.owner, shop.orgId, { [onboardingCookie(other.orgId)]: "off" })).toContain("أول 3 خطوات في لفتة");
+    expect(await dashboard(shop.owner, shop.orgId, { [onboardingCookie(other.orgId)]: "off" })).toContain(GUIDE);
 
     // Another company's items and members are not this company's progress (row-level security).
     await as(other.owner, other.orgId, (tx, ctx) => createItem(tx, ctx, { name: "صنف الشركة التانية", unit: "قطعة", salePrice: 1000 }));
@@ -125,24 +128,24 @@ describe("the dashboard shows the guide to the owner only", () => {
     // Invited members keep their own dashboard: no guide, even for a manager who may add items.
     const manager = await addTeamMember(shop, "branch_manager", shop.branchId);
     const cashier = await addTeamMember(shop, "receptionist", shop.branchId);
-    expect(await dashboard(manager, shop.orgId)).not.toContain("أول 3 خطوات في لفتة");
-    expect(await dashboard(cashier, shop.orgId)).not.toContain("أول 3 خطوات في لفتة");
+    expect(await dashboard(manager, shop.orgId)).not.toContain(GUIDE);
+    expect(await dashboard(cashier, shop.orgId)).not.toContain(GUIDE);
 
     // The owner now has a team: that step is done, the first item is still waiting.
     const withTeam = await dashboard(shop.owner, shop.orgId);
-    expect(withTeam).toContain("أول 3 خطوات في لفتة");
+    expect(withTeam).toContain(GUIDE);
     expect(withTeam).toContain(">تم<");
 
     // First item added: everything the data can show is done, so the guide leaves by itself.
     await as(shop.owner, shop.orgId, (tx, ctx) => createItem(tx, ctx, { name: "لمبة", unit: "قطعة", salePrice: 4500 }));
-    expect(await dashboard(shop.owner, shop.orgId)).not.toContain("أول 3 خطوات في لفتة");
+    expect(await dashboard(shop.owner, shop.orgId)).not.toContain(GUIDE);
   });
 
   it("a product that is off is not offered as a first step", async () => {
     const salon = await newOrg("صالون الخطوات", "salon");
     await as(salon.owner, salon.orgId, (tx, ctx) => setProductEnabled(tx, ctx, { product: "booking", enabled: false }));
     const page = await dashboard(salon.owner, salon.orgId);
-    expect(page).toContain("أول 3 خطوات في لفتة");
+    expect(page).toContain(GUIDE);
     expect(page).not.toContain("ضيف أول خدمة");
   });
 });

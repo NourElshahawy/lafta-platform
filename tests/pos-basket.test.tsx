@@ -3,7 +3,7 @@
 // Now the sale form's own fields go back in the address and the page fills them in again.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { basketFrom, basketQuery } from "@/app/app/erp/pos/basket";
+import { basketFrom, basketQuery, BASKET_ROWS } from "@/app/app/erp/pos/basket";
 import PosPage from "@/app/app/erp/pos/page";
 import { posCustomerAction, sellAction } from "@/app/app/erp/advanced-actions";
 import { countStock, createItem, listWarehouses } from "@/modules/inventory/service";
@@ -51,14 +51,17 @@ describe("the basket travels in the address", () => {
     const back = basketFrom(Object.fromEntries(new URLSearchParams(q)));
     expect(back).toEqual({
       session: "s1",
-      lines: [{ item: "a", qty: "3", disc: "5" }, { item: "", qty: "", disc: "" }, { item: "c", qty: "1.5", disc: "" }, { item: "", qty: "", disc: "" }],
+      lines: [{ item: "a", qty: "3", disc: "5" }, { item: "", qty: "", disc: "" }, { item: "c", qty: "1.5", disc: "" }, ...Array.from({ length: BASKET_ROWS - 3 }, () => ({ item: "", qty: "", disc: "" }))],
       customer: "k",
       method: "card",
     });
     expect(q).not.toContain("formKey");
     expect(q).not.toContain("other");
     expect(new URLSearchParams(q).get("error")).toBe("رسالة");
-    expect(basketFrom({ item_0: "x".repeat(500), method: "bitcoin" })).toMatchObject({ method: "cash", lines: [{ item: "x".repeat(64) }, {}, {}, {}] });
+    const cut = basketFrom({ item_0: "x".repeat(500), method: "bitcoin" });
+    expect(cut.method).toBe("cash");
+    expect(cut.lines).toHaveLength(BASKET_ROWS);
+    expect(cut.lines[0]!.item).toBe("x".repeat(64));
   });
 });
 

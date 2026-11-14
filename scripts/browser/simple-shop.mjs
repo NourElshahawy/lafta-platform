@@ -25,6 +25,7 @@ const go = async (path) => { await p.goto(P + path, { settle: 900 }); await p.ev
 const status = () => p.responses.filter((r) => r.type === 'Document').at(-1)?.status;
 const flash = () => p.eval(`(() => { const u = new URL(location.href); return { ok: u.searchParams.get('ok'), error: u.searchParams.get('error') }; })()`);
 const body = () => p.eval(`document.body.innerText`);
+const n = (t) => String(t).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 const submit = async (expr) => { await p.andWait(expr, { settle: 1100, timeout: 40000 }); await p.eval(HELP); };
 
 const b = await launch({ port: 9391 + Math.floor(Math.random() * 200) });
@@ -88,29 +89,74 @@ try {
   await submit(`(() => { const f = document.querySelector('form.item-form'); window.__set(f.elements.name, 'صنف بكمية من غير سعر شراء'); window.__set(f.elements.salePrice, '50'); window.__set(f.elements.openingQty, '5'); f.requestSubmit(); })()`);
   await check('a quantity with no purchase price is refused with a clear message, and no item is left behind', /اكتب سعر الشراء/.test((await flash()).error || '') && !(await p.eval(`!!window.__t('table tbody tr', 'صنف بكمية من غير سعر شراء')`)), JSON.stringify(await flash()));
 
-  // ---- selling: no setup screen; one tax question; then the sale
+  // ---- the first day's guide says how many steps it has; one branch has no branch chooser
+  await go('/app');
+  const guide = await p.eval(`({ title: document.getElementById('guide')?.innerText || '', steps: document.querySelectorAll('.guide-steps > li').length, branch: !!document.getElementById('branch-switch') })`);
+  const words = { 1: 'أول خطوة', 2: 'أول خطوتين', 3: 'أول ٣ خطوات' };
+  await check('the guide\'s title matches the number of steps it shows', guide.steps > 0 && guide.title.includes(words[guide.steps] || '???'), JSON.stringify(guide));
+  await check('a company with one branch is not asked to choose between «all branches» and its only branch', !guide.branch);
+  const radius = await p.eval(`(() => { const e = document.querySelector('.split > .pop > summary'); return e ? getComputedStyle(e).borderRadius : null; })()`);
+  await check('the split button\'s arrow is rounded on its left side only (12px 0 0 12px)', radius === '12px 0px 0px 12px', String(radius));
+
+  // ---- selling: no setup screen; one tax question; the shift; then the sale
   await go('/app/erp/pos');
   const pos = await p.eval(`({ setup: !!document.getElementById('pos-setup'), vat: !!document.querySelector('.vat-question.needs-answer'), start: !!window.__t('button', 'ابدأ البيع') })`);
   await check('the cashier opens with no «set up a point of sale» step; it asks the one VAT question', !pos.setup && pos.vat && pos.start, JSON.stringify(pos));
-  await submit(`window.__t('button', 'ابدأ البيع').click()`);
-  const SALE = `[...document.querySelectorAll('form')].find((f) => f.elements.item_0)`;
-  await submit(`(() => { const f = ${SALE}; const o = [...f.elements.item_0.options].find((o) => o.text.includes('لمبة LED')); window.__set(f.elements.item_0, o.value); window.__set(f.elements.qty_0, '2'); window.__t('button', 'بيع').click(); })()`);
-  await check('a sale before the VAT answer is refused with a plain message; nothing is sold', /القيمة المضافة/.test((await flash()).error || ''), JSON.stringify(await flash()));
   await submit(`window.__t('.vat-answers button', 'لا، مش مسجّل').click()`);
   await check('the owner answers «not registered» from the selling page', /مش مسجّل/.test((await flash()).ok || '') && !(await p.eval(`!!document.querySelector('.vat-question')`)), JSON.stringify(await flash()));
-  const key = await p.eval(`(${SALE}).elements.formKey.value`);
-  await submit(`(() => { const f = ${SALE}; const o = [...f.elements.item_0.options].find((o) => o.text.includes('لمبة LED')); window.__set(f.elements.item_0, o.value); window.__set(f.elements.qty_0, '2'); f.querySelectorAll('button').forEach((x) => { if (x.textContent.trim() === 'بيع') { x.click(); x.click(); } }); })()`);
+  // the drawer: the field starts empty, so typing 25 gives 25 (never 025)
+  const cash = `document.querySelector('input[name=openingCash]')`;
+  const empty = await p.eval(`${cash}.value === '' && ${cash}.required`);
+  await p.eval(`${cash}.focus()`); await sleep(150);
+  await p.s('Input.insertText', { text: '25' }); await sleep(150);
+  const typed = await p.eval(`${cash}.value`);
+  await check('the drawer question starts empty and must be answered; typing 25 gives 25', empty && typed === '25', JSON.stringify({ empty, typed }));
+  await submit(`window.__t('button', 'ابدأ البيع').click()`);
+  const SALE = `[...document.querySelectorAll('form')].find((f) => f.elements.item_0)`;
+  const shape = await p.eval(`(() => { const f = ${SALE}; const els = [...f.elements].filter((e) => e.name); const names = els.map((e) => e.name); return { rows: f.querySelectorAll('.sale-line').length, customerFirst: names.indexOf('customerId') < names.indexOf('item_0'), add: !!window.__t('button', 'إضافة صنف آخر'), confirm: !!window.__t('button', 'تأكيد البيع') }; })()`);
+  await check('the sale form: the customer first, one item line, «إضافة صنف آخر», then «تأكيد البيع»', shape.rows === 1 && shape.customerFirst && shape.add && shape.confirm, JSON.stringify(shape));
+  // a field that holds a number is selected on entry, so typing replaces it (qty starts at 1)
+  await p.eval(`(${SALE}).elements.qty_0.focus()`); await sleep(250);
+  await p.s('Input.insertText', { text: '2' }); await sleep(150);
+  const qty = await p.eval(`(${SALE}).elements.qty_0.value`);
+  await check('typing 2 in the quantity (which starts at 1) gives 2, not 12', qty === '2', qty);
+  await p.eval(`window.__t('button', 'إضافة صنف آخر').click()`); await sleep(200);
+  const two = await p.eval(`(${SALE}).querySelectorAll('.sale-line').length`);
+  await p.eval(`(${SALE}).querySelectorAll('.sale-remove')[1].click()`); await sleep(200);
+  const one = await p.eval(`({ rows: (${SALE}).querySelectorAll('.sale-line').length, qty: (${SALE}).elements.qty_0.value })`);
+  await check('a second line is added on request and removed again; the first line keeps what was typed', two === 2 && one.rows === 1 && one.qty === '2', JSON.stringify({ two, one }));
+  // a new customer on the way keeps the basket
+  await p.eval(`(() => { const f = ${SALE}; const o = [...f.elements.item_0.options].find((o) => o.text.includes('لمبة LED')); const set = (el, v) => { const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v); el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); }; set(f.elements.item_0, o.value); })()`); await sleep(250);
+  const live = n(await p.eval(`(${SALE}).querySelector('.sale-total strong').innerText`));
+  await check('the total is shown while choosing: 2 × 100 = 200', /200/.test(live), live);
+  await submit(`(() => { const f = ${SALE}; f.querySelector('.new-customer').open = true; window.__set(f.elements.newCustomerName, 'أحمد عميل المحل'); window.__set(f.elements.newCustomerPhone, '01000000000'); window.__t('button', 'ضيفه واختاره').click(); })()`);
+  const kept = await p.eval(`(() => { const f = ${SALE}; return { customer: f.elements.customerId.selectedOptions[0].text, item: f.elements.item_0.selectedOptions[0].text, qty: f.elements.qty_0.value }; })()`);
+  await check('a new customer is added from the sale and chosen; the item and quantity stay', kept.customer.includes('أحمد عميل المحل') && kept.item.includes('لمبة LED') && kept.qty === '2', JSON.stringify(kept));
+  await submit(`(() => { const b = window.__t('button', 'تأكيد البيع'); b.click(); b.click(); })()`);
   const sold = await flash();
-  await go('/app/erp/pos');
-  const after = await p.eval(`({ sales: [...document.querySelectorAll('table')].map((t) => t.innerText).join('\\n'), opt: [...(${SALE}).elements.item_0.options].find((o) => o.text.includes('لمبة LED')).text })`);
-  const n = (s) => s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-  await check('2 lamps are sold once (a double click sells once): 200 pounds with no VAT, and 18 left', !sold.error && /200/.test(n(after.sales)) && !/228/.test(n(after.sales)) && /متاح 18/.test(n(after.opt)), JSON.stringify({ sold, opt: after.opt, key: !!key }));
-  const receipt = await p.eval(`[...document.querySelectorAll('a')].find((a) => a.textContent.trim() === 'الإيصال')?.getAttribute('href')`);
-  if (receipt) {
-    await go(receipt);
-    const doc = n(await body());
-    await check('the receipt carries the shop name and the total, and claims no VAT', status() === 200 && doc.includes(shop) && /200/.test(doc) && !/14\s*%/.test(doc), doc.slice(0, 120).replace(/\n/g, ' / '));
-  } else await check('the sale has a receipt', false);
+  const doc = n(await body());
+  await check('the sale goes straight to its receipt: shop name, customer name and phone, 200 with no VAT', !sold.error && doc.includes(shop) && doc.includes('أحمد عميل المحل') && doc.includes('01000000000') && /200/.test(doc) && !/14\s*%/.test(doc), JSON.stringify(sold));
+
+  // ---- the sales page lists what was sold; a quote is not a sale
+  await go('/app/erp/sales');
+  const sales = await p.eval(`({ h: document.querySelector('.ws-main h2')?.innerText, rows: [...document.querySelectorAll('.ws-main > .table-wrap tbody tr')].map((r) => r.innerText.replace(/\\s+/g, ' ')), quotesOpen: document.querySelector('details.quotes')?.open, title: document.getElementById('ws-title')?.innerText })`);
+  await check('«المبيعات» shows the sales that happened, once (a double click sold once), with customer, total, paid state and the receipt link; quotes are folded below', sales.h === 'المبيعات اللي تمت' && sales.rows.length === 1 && sales.rows[0].includes('أحمد عميل المحل') && /مدفوعة/.test(sales.rows[0]) && /الإيصال/.test(sales.rows[0]) && sales.quotesOpen === false, JSON.stringify(sales));
+
+  // ---- moving between sections by the menu: the title follows the page (it stayed on the first one)
+  await p.eval(`document.querySelector('.rail-nav a[href="/app/erp/purchases"]').click()`); await p.waitFor(`location.pathname === '/app/erp/purchases'`, 30000); await sleep(900);
+  const t1 = await p.eval(`document.getElementById('ws-title')?.innerText`);
+  await p.eval(`document.querySelector('.rail-nav a[href="/app/erp/treasury"]').click()`); await p.waitFor(`location.pathname === '/app/erp/treasury'`, 30000); await sleep(900);
+  const t2 = await p.eval(`({ title: document.getElementById('ws-title')?.innerText, crumb: document.querySelector('.ws-eyebrow')?.innerText })`);
+  await check('opening the treasury after purchases shows «الحسابات والخزنة», not the purchases title', t1 === 'المشتريات والموردون' && t2.title === 'الحسابات والخزنة' && !/المشتريات/.test(t2.crumb || ''), JSON.stringify({ t1, t2 }));
+
+  // ---- stock: cost, an honest estimate, and a warning only from a level the owner set
+  await go('/app/erp/stock');
+  const st = n(await p.eval(`document.querySelector('.ws-main').innerText`));
+  await check('stock shows its value at cost (18 × 60 = 1,080), what it would sell for (1,800) and a labelled estimate (720), not called net profit', /1[,٬]?080/.test(st) && /1[,٬]?800/.test(st) && /720/.test(st) && /تقديري/.test(st) && /مش صافي ربح/.test(st), st.slice(0, 200).replace(/\n/g, ' / '));
+  await check('with no alert level set, no item is called low; the page says so', /لسه ماحددتش حد تنبيه/.test(st) && !(await p.eval(`!!document.querySelector('.alerts .alert')`)));
+  await submit(`(() => { const f = [...document.querySelectorAll('form')].find((f) => f.elements.level); const o = [...f.elements.itemId.options].find((o) => o.text.includes('لمبة LED')); window.__set(f.elements.itemId, o.value); window.__set(f.elements.level, '20'); f.requestSubmit(); })()`);
+  const warn = n(await p.eval(`document.querySelector('.alerts')?.innerText || ''`));
+  await check('after setting the level to 20, the lamp (18 left) is listed as running low', (await flash()).ok === 'اتحفظ حد التنبيه.' && /لمبة LED/.test(warn) && /18/.test(warn) && /20/.test(warn), warn);
 } catch (e) {
   await check('the journey ran to the end', false, 'threw: ' + e.message.split('\n')[0]);
 }

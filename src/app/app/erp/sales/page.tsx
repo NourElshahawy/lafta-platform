@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { withOrg } from "@/server/kernel/db";
 import { listItems, listWarehouses } from "@/modules/inventory/service";
 import { listSalesOrders } from "@/modules/sales/service";
+import { recentSales } from "@/modules/pos/service";
+import { getOrganization } from "@/modules/orgs/service";
 import { listCustomers } from "@/modules/catalog/service";
 import { Flash } from "../../flash";
 import { count, money, requireSession } from "../../lib";
@@ -23,14 +25,60 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     items: await listItems(tx, ctx),
     warehouses: await listWarehouses(tx, ctx),
     customers: await listCustomers(tx, ctx),
+    tz: (await getOrganization(tx)).timezone,
+    // What was actually sold at the cashier (each one is paid in full when it is made).
+    posSales: await recentSales(tx, ctx, 50),
   }));
+  // Sales that happened: cashier sales, and orders that were invoiced. A quote is not a sale.
+  const invoiced = d.orders.filter((so) => so.invoice);
+  const open = d.orders.filter((so) => !so.invoice && so.status !== "cancelled");
 
   return (
     <>
       <ErpNav />
       <Flash {...flash} />
-      <h2>عروض الأسعار وأوامر البيع</h2>
-      {d.orders.length === 0 ? <p className="muted">مفيش أوامر بيع لسه.</p> : (
+      <div className="section-head">
+        <h2>المبيعات اللي تمت</h2>
+        <Link href="/app/erp/pos" className="button primary">بيع جديد</Link>
+      </div>
+      {d.posSales.length === 0 && invoiced.length === 0 ? <p className="empty">مفيش مبيعات لسه. أول بيعة من «بيع جديد» هتظهر هنا بإيصالها.</p> : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>المستند</th><th>التاريخ</th><th>العميل</th><th>الإجمالي</th><th>الدفع</th><th></th></tr></thead>
+            <tbody>
+              {d.posSales.map((p) => (
+                <tr key={p.id}>
+                  <td><bdi dir="ltr">{p.number}</bdi> <span className="muted small">كاشير</span></td>
+                  <td>{new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeStyle: "short", timeZone: d.tz }).format(new Date(p.createdAt))}</td>
+                  <td>{p.customerName ?? <span className="muted">من غير عميل</span>}</td>
+                  <td>{money(p.total)}</td>
+                  <td><span className="state posted">مدفوعة ({p.method === "card" ? "كارت" : "كاش"})</span></td>
+                  <td><Link href={`/app/erp/pos/receipts/${p.id}`}>الإيصال</Link></td>
+                </tr>
+              ))}
+              {invoiced.map((so) => {
+                const due = so.invoice!.total - so.invoice!.paid;
+                return (
+                  <tr key={so.id}>
+                    <td><bdi dir="ltr">{so.invoice!.number}</bdi> <span className="muted small">فاتورة</span></td>
+                    <td><span className="muted">—</span></td>
+                    <td>{so.customerName}</td>
+                    <td>{money(so.invoice!.total)}</td>
+                    <td><span className={`state ${due === 0 ? "posted" : so.invoice!.paid > 0 ? "pending" : "disabled"}`}>{due === 0 ? "مدفوعة" : so.invoice!.paid > 0 ? `مدفوعة جزئيًا · متبقي ${money(due)}` : `غير مدفوعة · ${money(due)}`}</span></td>
+                    <td><Link href={`/app/erp/invoices/${so.invoice!.id}`}>الفاتورة</Link></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {d.posSales.length === 50 && <p className="muted small">دي آخر 50 بيعة من الكاشير.</p>}
+
+      <details className="more-fields quotes" open={open.length > 0 || invoiced.some((so) => so.invoice!.total > so.invoice!.paid)}>
+      <summary>عروض الأسعار وأوامر البيع ({count(d.orders.length)})</summary>
+      <p className="muted small">عرض السعر ورقة بسعر لعميل قبل ما يشتري. مش بيع: مابيخصمش من المخزن ومابيتحسبش إيراد لحد ما العميل يوافق وتسلّمه وتعمل الفاتورة.</p>
+      {d.orders.length === 0 ? <p className="muted">مفيش عروض أسعار ولا أوامر بيع.</p> : (
         <ul className="bookings">
           {d.orders.map((so) => {
             const next = NEXT[so.status];
@@ -92,6 +140,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       ) : (
         <p className="muted">علشان تعمل عرض سعر محتاج عميل وصنف واحد على الأقل. <Link href="/app/customers">ضيف عميل</Link> · <Link href="/app/erp/items">ضيف صنف</Link></p>
       )}
+      </details>
     </>
   );
 }

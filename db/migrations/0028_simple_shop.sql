@@ -5,14 +5,14 @@
 --      not_registered  the company charges no VAT: its sales carry no tax, whatever an item's rate says
 --      registered      the item's (or service's) own rate applies, as before
 --    This is NOT a zero rate and NOT an exemption: those belong to goods of a registered company.
---    Companies that existed before this migration already issued documents with their items'
---    rates, so they keep doing so (registered). New companies start as unknown.
+--    Every company starts as unknown, the ones that existed before this migration too: documents
+--    that carry tax do not prove a registration (founder, 2026-11-14). Their issued documents are
+--    not touched; the owner answers once before the next sale document.
 --    The exact legal treatment needs a tax adviser's review before real invoicing (Q-TAX-01).
 -- 2. A reference purchase price on an item: what the shop usually buys it for. It only shows an
 --    expected price difference. It is never the stock's cost: that comes from receipts and counts.
-ALTER TABLE organizations ADD COLUMN vat_status text NOT NULL DEFAULT 'registered'
+ALTER TABLE organizations ADD COLUMN vat_status text NOT NULL DEFAULT 'unknown'
   CHECK (vat_status IN ('unknown', 'not_registered', 'registered'));
-ALTER TABLE organizations ALTER COLUMN vat_status SET DEFAULT 'unknown';
 ALTER TABLE organizations ADD COLUMN vat_status_changed_at timestamptz;
 
 ALTER TABLE items ADD COLUMN ref_cost bigint CHECK (ref_cost IS NULL OR ref_cost >= 0);

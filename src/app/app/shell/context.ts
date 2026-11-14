@@ -46,14 +46,15 @@ export function navSystems(access: Access): NavSystem[] {
 export interface QuickAction { labelAr: string; href: string; permission: Permission; system: string | null }
 
 const QUICK: QuickAction[] = [
-  { labelAr: "بيع على الكاشير", href: "/app/erp/pos", permission: "pos.sell", system: "erp" },
+  { labelAr: "بيع جديد", href: "/app/erp/pos", permission: "pos.sell", system: "erp" },
   { labelAr: "حجز جديد", href: "/app/bookings#new", permission: "booking.manage", system: "booking" },
   { labelAr: "عميل محتمل جديد", href: "/app/crm#new-lead", permission: "crm.manage", system: "crm" },
   { labelAr: "أمر شراء", href: "/app/erp/purchases#new", permission: "purchase.manage", system: "erp" },
-  { labelAr: "عرض سعر لعميل", href: "/app/erp/sales#new", permission: "sales.manage", system: "erp" },
   { labelAr: "مهمة جديدة", href: "/app/ops#new", permission: "ops.manage", system: "operations" },
   { labelAr: "سجّل حادثة", href: "/app/ops/incidents#new", permission: "ops.work", system: "operations" },
   { labelAr: "ارفع فاتورة مصروف", href: "/app/erp/expenses", permission: "expense.record", system: "erp" },
+  // A quote is a side road for a shop (a price on paper before a sale), so it comes after the daily actions.
+  { labelAr: "عرض سعر لعميل", href: "/app/erp/sales#new", permission: "sales.manage", system: "erp" },
   { labelAr: "قيد يدوي", href: "/app/erp/treasury", permission: "journal.create", system: "erp" },
   { labelAr: "ضيف حد للفريق", href: "/app/settings/team#invite", permission: "members.manage", system: null },
 ];

@@ -12,7 +12,7 @@ import {
 } from "@/modules/manufacturing/service";
 import { createAsset, disposeAsset, runDepreciation } from "@/modules/assets/service";
 import { errorMessage, formQty, money, poundsToPiasters, requireSession } from "../lib";
-import { basketQuery } from "./pos/basket";
+import { basketQuery, BASKET_ROWS } from "./pos/basket";
 
 async function run(back: string, ok: string | ((r: never) => string), fn: (tx: Tx, ctx: Ctx) => Promise<unknown>): Promise<never> {
   const { user, org } = await requireSession();
@@ -78,7 +78,7 @@ export async function sellAction(f: FormData) {
   let target: string;
   try {
     const lines: { itemId: string; qty: number; discount: number }[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < BASKET_ROWS; i++) {
       const itemId = text(f, `item_${i}`);
       // The quantity is used exactly as typed: an empty, zero or bad quantity is an error, never 1.
       if (itemId) lines.push({ itemId, qty: formQty(f, `qty_${i}`), discount: money0(f, `disc_${i}`) });
@@ -141,7 +141,7 @@ export async function payRunAction(f: FormData) {
 export async function addBomAction(f: FormData) {
   await run("/app/erp/manufacturing", (r: { version: number }) => `اتحفظت الوصفة (إصدار ${r.version}).`, (tx, ctx) => {
     const lines: { itemId: string; qty: number }[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < BASKET_ROWS; i++) {
       const itemId = text(f, `item_${i}`);
       if (itemId) lines.push({ itemId, qty: formQty(f, `qty_${i}`) });
     }

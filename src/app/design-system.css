@@ -676,3 +676,41 @@ form.card.item-form { display: grid; gap: 14px; max-width: 860px; margin-bottom:
 .vat-question.needs-answer { border-color: var(--lime-line); background: var(--lime-tint); }
 .vat-answers { display: flex; gap: 10px; flex-wrap: wrap; }
 .vat-answers button { min-width: 150px; }
+
+/* ==================================================================
+   Founder review of phase 1 (2026-11-14): the split button's corner, room between cards,
+   the sale form with one line at a time, and the sales and stock summaries.
+   ================================================================== */
+/* The arrow half of the split button: rounded on its outer (left, in RTL) side only. */
+.split > .pop > summary { border-radius: 12px 0 0 12px; }
+/* Cards and sections that follow each other on a page keep a clear gap. */
+.ws-main > * + .card, .ws-main > * + section, .ws-main > * + .table-wrap, .ws-main > * + form.card,
+main.page > * + .card, main.page > * + section, .ws-main > section > * + .card, .ws-main > * + .vat-question { margin-top: 18px; }
+.ws-main > h2, .ws-main > h3, .ws-main > section > h3 { margin: 26px 0 10px; }
+.ws-main > h2:first-child { margin-top: 8px; }
+/* The cashier's sale form: customer, items (one line at a time), total, confirm. */
+.sale-form { display: grid; gap: 16px; max-width: 900px; }
+.sale-customer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.sale-customer select { width: 100%; }
+.sale-customer .new-customer { align-self: stretch; }
+.sale-customer .new-customer[open] { grid-column: 1 / -1; }
+.sale-lines { display: grid; gap: 10px; }
+.sale-line { display: grid; grid-template-columns: minmax(0, 3fr) minmax(90px, 1fr) minmax(90px, 1fr) minmax(110px, auto) auto; gap: 10px; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-2); }
+.sale-line select, .sale-line input { width: 100%; }
+.sale-line .full { grid-column: 1 / -1; margin: 0; }
+.sale-line-total { align-self: center; font-weight: 700; text-align: end; white-space: nowrap; padding-top: 22px; }
+.sale-remove { min-height: 44px; padding: 8px 12px; color: var(--danger); }
+.sale-add { justify-self: start; }
+.sale-total { display: flex; justify-content: space-between; align-items: baseline; margin: 4px 0 0; padding: 14px 16px; border-radius: var(--radius-control); background: var(--lime-tint); border: 1px solid var(--lime-line); }
+.sale-total strong { font-size: 24px; }
+.sale-confirm { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+.sale-confirm button { flex: 1 1 220px; }
+@media (max-width: 760px) {
+  .sale-customer { grid-template-columns: 1fr; }
+  .sale-line { grid-template-columns: 1fr 1fr; }
+  .sale-line .sale-item { grid-column: 1 / -1; }
+  .sale-line-total { padding-top: 0; text-align: start; }
+}
+.doc-customer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+details.quotes { margin-top: 26px; }
+details.quotes > summary { font-size: 15px; }

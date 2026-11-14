@@ -21,6 +21,7 @@ import { Icon, iconFor } from "./shell/icons";
 import { Brand } from "./shell/brand";
 import { RailToggle } from "./shell/rail-toggle";
 import { PopCloser } from "./shell/pop-closer";
+import { NumberFocus } from "./shell/number-focus";
 import { ThemeFollowDevice, ThemeToggle } from "./shell/theme-toggle";
 
 export const dynamic = "force-dynamic";
@@ -69,6 +70,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="app">
       <PopCloser />
+      <NumberFocus />
       <input type="checkbox" id="nav-toggle" className="nav-toggle" aria-hidden="true" tabIndex={-1} />
       <aside className="rail" aria-label="التنقل">
         <div className="rail-head">
@@ -96,13 +98,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               </>
             )}
           </div>
-          {d.branches.branches.length > 0 && (
+          {/* A company with one branch has nothing to choose: daily work is that branch. */}
+          {d.branches.branches.length > 1 && (
             <form action={switchBranch} className="rail-form">
               <CurrentPath name="back" />
-              <label className="rail-label" htmlFor="branch-switch">بتشوف</label>
+              <label className="rail-label" htmlFor="branch-switch">بتشوف بيانات</label>
               <AutoSubmitSelect id="branch-switch" name="branchId" defaultValue={d.branch?.id ?? ""}>
-                <option value="">{d.branches.all ? "كل الفروع" : d.branches.branches.length > 1 ? "كل فروعي" : d.branches.branches[0]!.name}</option>
-                {(d.branches.all || d.branches.branches.length > 1) && d.branches.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                <option value="">{d.branches.all ? "كل الفروع (إجمالي الشركة)" : "كل فروعي (إجمالي)"}</option>
+                {d.branches.branches.map((b) => <option key={b.id} value={b.id}>{b.name} بس</option>)}
               </AutoSubmitSelect>
               <noscript><button type="submit" className="secondary">اعرض</button></noscript>
             </form>
@@ -181,7 +184,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </details>
           </div>
         </header>
-        {d.branch && <p className="context-strip">بتشوف <strong>{d.branch.name}</strong> بس. <Link href="/app" className="small">(غيّره من القائمة)</Link></p>}
+        {d.branch && d.branches.branches.length > 1 && <p className="context-strip">بتشوف <strong>{d.branch.name}</strong> بس. <Link href="/app" className="small">(غيّره من القائمة)</Link></p>}
         <main className="page">{children}</main>
       </div>
     </div>
