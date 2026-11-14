@@ -56,6 +56,12 @@ export function DocumentSheet({ doc, rebuilt, children }: { doc: DocSnapshot; re
         {doc.discount > 0 && <><dt>الخصم</dt><dd>- {money(doc.discount)}</dd></>}
         <dt>الضريبة</dt><dd>{money(doc.tax)}</dd>
         <dt><strong>الإجمالي</strong></dt><dd><strong>{money(doc.total)}</strong></dd>
+        {doc.creditApplied ? (
+          <>
+            <dt>من رصيد مشتريات العميل</dt><dd>- {money(doc.creditApplied)}</dd>
+            {!doc.credit && <><dt><strong>المدفوع {doc.method ? METHOD[doc.method] ?? doc.method : ""}</strong></dt><dd><strong>{money(doc.total - doc.creditApplied)}</strong></dd></>}
+          </>
+        ) : null}
         {doc.credit && (
           <>
             <dt>المدفوع وقت البيع</dt><dd>{doc.credit.paidAtIssue > 0 ? `${money(doc.credit.paidAtIssue)} (${METHOD[doc.credit.paidMethod ?? "cash"]})` : "مفيش"}</dd>

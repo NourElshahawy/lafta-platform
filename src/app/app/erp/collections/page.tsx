@@ -4,6 +4,7 @@ import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { withOrg } from "@/server/kernel/db";
 import { customerDebt, debtors, openDrawers, recentReceipts } from "@/modules/collections/service";
+import { customersWithCredit } from "@/modules/collections/credit";
 import { Flash } from "../../flash";
 import { count, errorMessage, ifAllowed, money, requireSession } from "../../lib";
 import { ErpNav } from "../erp-nav";
@@ -24,7 +25,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
       } catch (e) { problem = errorMessage(e); }
     }
     const tz = (await tx.query<{ timezone: string }>("SELECT timezone FROM organizations WHERE id = app_current_org()")).rows[0]!.timezone;
-    return { list, one, problem, receipts: await recentReceipts(tx, ctx), tz };
+    return { list, one, problem, receipts: await recentReceipts(tx, ctx), tz, credits: await customersWithCredit(tx) };
   }));
   if (!d) return (<><ErpNav /><h2>التحصيل من العملاء</h2><p className="empty" data-denied="collections">مالكش صلاحية تحصيل الفلوس من العملاء. لو محتاجها اطلبها من صاحب الشركة.</p></>);
   const total = d.list.reduce((a, x) => a + x.due, 0);
@@ -39,6 +40,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
       {d.one && (
         <section className="card collect" aria-labelledby="collect-title">
           <h3 id="collect-title">تحصيل من {d.one.customer.name}{d.one.customer.phone ? <span className="muted small"> · <bdi dir="ltr">{d.one.customer.phone}</bdi></span> : null}</h3>
+          {d.one.credit > 0 && <p className="flash ok" role="status">للعميل رصيد مشتريات {money(d.one.credit)}. بيتستخدم في بيعة جديدة من الكاشير، مش بيتصرف كاش.</p>}
           {d.one.branches.length === 0 ? <p className="muted">العميل ده مفيش عليه حاجة دلوقتي.</p> : d.one.branches.map((b) => (
             <div key={b.branchId} className="stack">
               <p><strong>عليه {money(b.due)}</strong> في {count(b.invoices.length)} فاتورة{d.one!.branches.length > 1 ? ` · ${b.branchName}` : ""}.</p>
@@ -71,6 +73,14 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
             </tbody>
           </table>
         </div>
+      )}
+
+      {d.credits.length > 0 && (
+        <>
+          <h3>عملاء ليهم رصيد مشتريات</h3>
+          <p className="muted small">زيادة دفعوها ووافقوا تفضل عندهم. دي فلوس على المحل للعميل في شكل مشتريات، مش إيراد.</p>
+          <ul className="list">{d.credits.map((c) => <li key={c.customerId}><strong>{c.name}</strong> · {money(c.balance)}</li>)}</ul>
+        </>
       )}
 
       {d.receipts.length > 0 && (

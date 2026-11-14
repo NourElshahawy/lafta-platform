@@ -128,7 +128,7 @@ try {
   await check('the debts list shows the customer with 700', /عميل الآجل/.test(rep.ar) && /700/.test(n(rep.ar.split('ليك عند العملاء')[1] || '')));
   await go('/app/erp/pos');
   const shift = n(await p.eval(`document.querySelector('main').innerText`));
-  await check('the open shift: 1000 sold on credit, 300 of it collected, and the drawer should hold 300', /آجل 1000 جنيه \(اتحصّل منه في الوردية 300 جنيه\)/.test(shift) && /المفروض في الدرج: 300 جنيه/.test(shift), shift.match(/عملية[^\n]*/)?.[0] || '');
+  await check('the open shift: 1000 sold on credit, 300 of it collected, and the drawer should hold 300', /آجل 1000 جنيه · تحصيل من عملاء في الوردية 300 جنيه/.test(shift) && /المفروض في الدرج: 300 جنيه/.test(shift), shift.match(/عملية[^\n]*/)?.[0] || '');
 
   // ---- a cashier with no right to sell on credit
   await signIn(acc.cashier);

@@ -22,6 +22,7 @@ export const STARTER_CHART = [
   { code: "2101", nameAr: "الموردين", nameEn: "Accounts payable", type: "liability" },
   { code: "2102", nameAr: "بضاعة مستلمة لم تصل فاتورتها", nameEn: "Goods received not billed", type: "liability" },
   { code: "2103", nameAr: "مستحق للعملاء عن مرتجعات", nameEn: "Customer refunds payable", type: "liability" },
+  { code: "2104", nameAr: "رصيد مشتريات للعملاء", nameEn: "Customer purchase credit", type: "liability" },
   { code: "2201", nameAr: "ضريبة القيمة المضافة المستحقة", nameEn: "VAT payable", type: "liability" },
   { code: "2301", nameAr: "رواتب مستحقة", nameEn: "Salaries payable", type: "liability" },
   { code: "2302", nameAr: "استقطاعات رواتب مستحقة", nameEn: "Payroll deductions payable", type: "liability" },
@@ -70,6 +71,8 @@ export const ACCOUNT = {
   salaries: "5201",
   maintenance: "5107",
   refundsPayable: "2103",
+  /** What the shop owes customers in purchases: an excess they agreed to leave as credit. A liability, never income. */
+  customerCredit: "2104",
   salesReturns: "4103",
   damagedReturns: "5110",
   purchaseReturnDiff: "5111",

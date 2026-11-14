@@ -39,9 +39,13 @@ export function AllocationForm({ customerId, branchId, branchName, invoices, dra
   const bad = Number.isNaN(amountP) || parts.some((x) => Number.isNaN(x.p));
   const diff = Number.isNaN(amountP) ? 0 : amountP - splitP;
   const excess = !Number.isNaN(amountP) && amountP > totalDue ? amountP - totalDue : 0;
-  const ready = !bad && amountP > 0 && diff === 0 && over.length === 0 && excess === 0;
+  const [agreed, setAgreed] = useState(false);
+  // An excess can be kept only when every invoice is paid in full by this payment and the customer said yes.
+  const allPaid = splitP === totalDue && over.length === 0;
+  const keep = excess > 0 && allPaid ? excess : 0;
+  const ready = !bad && amountP > 0 && over.length === 0 && (excess === 0 ? diff === 0 : keep > 0 && agreed);
 
-  const onAmount = (v: string) => { setAmount(v); if (!edited) setSplit(fill(v)); };
+  const onAmount = (v: string) => { setAmount(v); setAgreed(false); if (!edited) setSplit(fill(v)); };
   const suggestAgain = () => { setEdited(false); setSplit(fill(amount)); };
 
   return (
@@ -93,14 +97,25 @@ export function AllocationForm({ customerId, branchId, branchName, invoices, dra
       <p className={`collect-sum ${ready ? "ok" : ""}`} role="status">
         <span>المبلغ <strong>{Number.isNaN(amountP) ? "—" : pounds(amountP)}</strong></span>
         <span>الموزّع على الفواتير <strong>{pounds(splitP)}</strong></span>
-        <span>{diff === 0 ? "التوزيع مظبوط" : diff > 0 ? <>لسه ماتوزّعش <strong>{pounds(diff)}</strong></> : <>الموزّع زايد <strong>{pounds(-diff)}</strong></>}</span>
+        <span>{diff === 0 ? "التوزيع مظبوط" : keep > 0 ? <>زيادة عن كل اللي عليه <strong>{pounds(keep)}</strong></> : diff > 0 ? <>لسه ماتوزّعش <strong>{pounds(diff)}</strong></> : <>الموزّع زايد <strong>{pounds(-diff)}</strong></>}</span>
         <span>هيفضل على العميل في {branchName} <strong>{pounds(Math.max(0, totalDue - splitP))}</strong></span>
       </p>
-      {excess > 0 && <p className="flash error" role="alert">المبلغ أكبر من كل اللي على العميل بـ {pounds(excess)}. الزيادة مابتتسجّلش على فاتورة: سجّل المبلغ المستحق بس ورجّع الباقي للعميل.</p>}
+      {excess > 0 && (
+        <div className="card excess" role="group" aria-label="زيادة عن المستحق">
+          <p><strong>المبلغ أكبر من كل اللي على العميل بـ {pounds(excess)}.</strong> الزيادة مابتتسجّلش على أي فاتورة. اسأل العميل:</p>
+          <ul className="small">
+            <li><strong>مش موافق يسيبها؟</strong> اكتب المبلغ المستحق بس ({typed(totalDue)}) ورجّعله الباقي دلوقتي. مفيش رصيد بيتسجّل.</li>
+            <li><strong>موافق تفضل رصيد مشتريات عنده؟</strong> علّم على الموافقة تحت. الرصيد بيتستخدم في مشترياته الجاية ومابيتصرفش كاش من الكاشير.</li>
+          </ul>
+          {allPaid ? (
+            <label className="row"><input type="checkbox" name="customerAgreed" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> العميل موافق إن {pounds(excess)} تفضل رصيد مشتريات عنده.</label>
+          ) : <p className="muted small">الزيادة بتتحسب بعد ما كل فواتيره تاخد الباقي عليها بالكامل. استخدم «رجّع الاقتراح».</p>}
+        </div>
+      )}
       {edited && <p className="muted small">غيّرت التوزيع المقترح. <button type="button" className="ghost" onClick={suggestAgain}>رجّع الاقتراح</button></p>}
       <div className="row">
         <button className="primary big" disabled={!ready}>تأكيد التحصيل</button>
-        {!ready && amountP > 0 && !bad && <span className="muted small">الزر بيشتغل لما مجموع التوزيع يساوي المبلغ ومفيش فاتورة واخدة أكتر من الباقي عليها.</span>}
+        {!ready && amountP > 0 && !bad && <span className="muted small">{excess > 0 ? "الزر بيشتغل بعد موافقة العميل على الزيادة، أو لما تكتب المبلغ المستحق بس." : "الزر بيشتغل لما مجموع التوزيع يساوي المبلغ ومفيش فاتورة واخدة أكتر من الباقي عليها."}</span>}
       </div>
     </form>
   );

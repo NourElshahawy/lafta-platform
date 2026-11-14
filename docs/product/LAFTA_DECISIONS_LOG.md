@@ -1363,3 +1363,14 @@ Dependency notes (the package allows a reorder with a written reason): a saved d
 | P2-B-04 | The server holds: only this customer's open invoices in this company; no invoice above what it is owed; the split equal to the amount; `payment.collect` in the invoices' branch; one receipt per idempotency key. Invoices are locked in a fixed order, so two people collecting the same debt at once cannot both succeed. |
 | P2-B-05 | Cash may be put in an open till shift (the drawer then expects it) or kept as the shop's cash. |
 | P2-B-06 | A receipt covers one branch's invoices; a customer who owes in two branches is collected in each (V9 open question 5 stays open). An amount above everything owed is refused: keeping an excess needs the customer's agreement (slice C). |
+
+### Slice C — a customer's purchase credit (built)
+
+| ID | What the code does |
+|---|---|
+| P2-C-01 | When a payment is above everything the customer owes, the collections form names the excess and puts it on no invoice. It is kept as purchase credit only when «العميل موافق» is ticked for that amount (PH2-COL-CREDIT-NO-CASHOUT-07); the receipt keeps the words agreed to, who recorded it and when. Without the agreement the excess is not taken: the receipt is for what is owed. Credit is kept only once every invoice of the customer in that branch is paid by that receipt, and never without a debt being paid (it is not a deposit box). |
+| P2-C-02 | Kept credit is a liability, account «رصيد مشتريات للعملاء» (2104), never income: Dr الصندوق 600 / Cr العملاء 500 / Cr 2104 100. Migration 0032 adds the account to every company. |
+| P2-C-03 | On a later sale the cashier form shows the customer's credit and a suggestion; nothing is applied unless an amount is typed or the suggestion is pressed, then the sale is confirmed (PH2-COL-CREDIT-USE-05). Any part may be used (PH2-COL-CREDIT-PARTIAL-06): 40 of 100 on a sale of 100 takes 60 in cash and leaves 60. Entry: Dr الصندوق 60 + Dr 2104 40 / Cr المبيعات 100. On a sale on credit the credit is put on the new invoice (Dr 2104 / Cr العملاء), shown there as a settlement, not as money. No cash receipt is made for credit. |
+| P2-C-04 | Using credit needs `payment.collect` (PH2-COL-CREDIT-PERM-08), checked on the server; `sale.credit` alone does not give it, and no third permission exists. |
+| P2-C-05 | Every addition and use is one insert-only row (`customer_credit_moves`); the balance is their sum. A use locks the customer's credit, so two sales cannot spend it twice; the table itself refuses a balance below zero. No screen pays credit out in cash. |
+| P2-C-06 | The till: a cash sale brings in its total less the credit used; a receipt put in a drawer counts with its whole amount, the part kept as credit included. The dashboard's «collected» counts money only. |

@@ -5,7 +5,7 @@ import { errorMessage, money, requireSession } from "../../../lib";
 import { PrintButton } from "../../../print-button";
 import { DocumentSheet } from "../../document-sheet";
 
-const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل" };
+const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل", customer_credit: "من رصيد مشتريات العميل (من غير فلوس)" };
 
 export default async function InvoicePage({ params }: { params: Promise<{ invoiceId: string }> }) {
   const { invoiceId } = await params;

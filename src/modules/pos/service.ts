@@ -20,7 +20,8 @@ import { checkItemQty, isStockItem, stockOut, warehouseBranch } from "@/modules/
 import { lineAmount } from "@/server/kernel/quantity";
 import { createBranch } from "@/modules/orgs/service";
 import { saleTaxRate } from "@/modules/tax/status";
-import { openInvoiceForPosSale, recordPayment, type SaleDebt } from "@/modules/billing/service";
+import { openInvoiceForPosSale, recordPayment, settleInvoiceFromCredit, type SaleDebt } from "@/modules/billing/service";
+import { creditBalance, lockCredit, useCredit } from "@/modules/collections/credit";
 
 export const registerSchema = z.object({ name: z.string().trim().min(1).max(80), warehouseId: z.uuid() });
 
@@ -101,20 +102,25 @@ export interface RegisterView {
     id: string; openedAt: string; openingCash: number; sales: number; cashSales: number; cardSales: number; cashRefunds: number; count: number;
     /** Sold on credit in this shift (owed, not received), and the cash and card payments taken at this till. */
     creditSales: number; cashCollected: number; cardCollected: number;
+    /** Settled from customers' purchase credit in this shift (no money came in for it). */
+    fromCustomerCredit: number;
   } | null;
 }
 
 export async function listRegisters(tx: Tx, ctx: Ctx): Promise<RegisterView[]> {
   const scope = branchesFor(ctx.access, "pos.sell");
   if (scope !== "*" && scope.length === 0) requirePermission(ctx.access, "pos.sell");
-  const r = await tx.query<{ id: string; name: string; branch_id: string; warehouse_id: string; warehouse: string; session_id: string | null; opened_at: Date | null; opening_cash: string | null; cash: string; card: string; credit: string; got_cash: string; got_card: string; refunds: string; n: number }>(
+  const r = await tx.query<{ id: string; name: string; branch_id: string; warehouse_id: string; warehouse: string; session_id: string | null; opened_at: Date | null; opening_cash: string | null; cash: string; card: string; from_credit: string; credit_on_credit: string; credit: string; got_cash: string; got_card: string; refunds: string; n: number }>(
     `SELECT g.id, g.name, g.branch_id, g.warehouse_id, w.name AS warehouse,
             s.id AS session_id, s.opened_at, s.opening_cash,
-            COALESCE((SELECT sum(total) FROM pos_sales p WHERE p.session_id = s.id AND p.method = 'cash'), 0) AS cash,
-            COALESCE((SELECT sum(total) FROM pos_sales p WHERE p.session_id = s.id AND p.method = 'card'), 0) AS card,
+            COALESCE((SELECT sum(total - credit_applied) FROM pos_sales p WHERE p.session_id = s.id AND p.method = 'cash'), 0) AS cash,
+            COALESCE((SELECT sum(total - credit_applied) FROM pos_sales p WHERE p.session_id = s.id AND p.method = 'card'), 0) AS card,
+            COALESCE((SELECT sum(credit_applied) FROM pos_sales p WHERE p.session_id = s.id), 0) AS from_credit,
+            COALESCE((SELECT sum(credit_applied) FROM pos_sales p WHERE p.session_id = s.id AND p.method = 'credit'), 0) AS credit_on_credit,
             COALESCE((SELECT sum(total) FROM pos_sales p WHERE p.session_id = s.id AND p.method = 'credit'), 0) AS credit,
-            COALESCE((SELECT sum(amount) FROM payments y WHERE y.pos_session_id = s.id AND y.method = 'cash'), 0) AS got_cash,
-            COALESCE((SELECT sum(amount) FROM payments y WHERE y.pos_session_id = s.id AND y.method <> 'cash'), 0) AS got_card,
+            COALESCE((SELECT sum(amount) FROM payments y WHERE y.pos_session_id = s.id AND y.method = 'cash' AND y.receipt_id IS NULL), 0)
+              + COALESCE((SELECT sum(amount) FROM receipts r WHERE r.pos_session_id = s.id AND r.method = 'cash'), 0) AS got_cash,
+            COALESCE((SELECT sum(amount) FROM payments y WHERE y.pos_session_id = s.id AND y.method IN ('card', 'transfer') AND y.receipt_id IS NULL), 0) AS got_card,
             COALESCE((SELECT sum(amount) FROM refunds f WHERE f.pos_session_id = s.id AND f.method = 'cash'), 0) AS refunds,
             (SELECT count(*)::int FROM pos_sales p WHERE p.session_id = s.id) AS n
        FROM pos_registers g JOIN warehouses w ON w.id = g.warehouse_id
@@ -128,7 +134,8 @@ export async function listRegisters(tx: Tx, ctx: Ctx): Promise<RegisterView[]> {
     openSession: g.session_id
       ? {
           id: g.session_id, openedAt: g.opened_at!.toISOString(), openingCash: toMinor(g.opening_cash),
-          cashSales: toMinor(g.cash), cardSales: toMinor(g.card), cashRefunds: toMinor(g.refunds), sales: toMinor(g.cash) + toMinor(g.card) + toMinor(g.credit), count: g.n,
+          cashSales: toMinor(g.cash), cardSales: toMinor(g.card), cashRefunds: toMinor(g.refunds), sales: toMinor(g.cash) + toMinor(g.card) + toMinor(g.credit) + toMinor(g.from_credit) - toMinor(g.credit_on_credit), count: g.n,
+          fromCustomerCredit: toMinor(g.from_credit),
           creditSales: toMinor(g.credit), cashCollected: toMinor(g.got_cash), cardCollected: toMinor(g.got_card),
         }
       : null,
@@ -206,6 +213,12 @@ export const saleSchema = z.object({
    */
   paidNow: z.number().int().nonnegative().default(0),
   paidMethod: z.enum(["cash", "card"]).default("cash"),
+  /**
+   * Part of the customer's purchase credit used on this sale, in piasters (0: none). Any sale with
+   * a customer; whoever uses it needs payment.collect (PH2-COL-CREDIT-PERM-08). It is never applied
+   * unless asked for here, and never more than the customer has or the sale is worth.
+   */
+  useCredit: z.number().int().nonnegative().default(0),
   /** Credit only: the day the rest is due (YYYY-MM-DD), or null when none was agreed. */
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
   lines: z.array(z.object({
@@ -230,6 +243,8 @@ export interface SaleResult {
   id: string; number: string; subtotal: number; discount: number; tax: number; total: number; cost: number;
   /** A sale on credit: its invoice, what was received with it and what is still owed. Absent on a sale paid in full. */
   credit?: { invoiceId: string; invoiceNumber: string; paid: number; due: number; dueDate: string | null };
+  /** Settled from the customer's purchase credit (no money), and what credit they have left. Absent when none was used. */
+  creditApplied?: number; creditLeft?: number;
 }
 
 export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>): Promise<SaleResult> {
@@ -240,11 +255,12 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
   const hash = requestHash({
     sessionId: d.sessionId, method: d.method, customerId: d.customerId, lines: d.lines,
     ...(onCredit ? { paidNow: d.paidNow, paidMethod: d.paidMethod, dueDate: d.dueDate } : {}),
+    ...(d.useCredit > 0 ? { useCredit: d.useCredit } : {}),
   });
   if (d.idempotencyKey) {
     await lockKey(tx, "pos_sale", d.idempotencyKey);
-    const prior = await tx.query<{ id: string; number: string; subtotal: string; discount: string; tax: string; total: string; cost: string; request_hash: string | null }>(
-      "SELECT id, number, subtotal, discount, tax, total, cost, request_hash FROM pos_sales WHERE idempotency_key = $1",
+    const prior = await tx.query<{ id: string; number: string; subtotal: string; discount: string; tax: string; total: string; cost: string; request_hash: string | null; credit_applied: string; customer_id: string | null }>(
+      "SELECT id, number, subtotal, discount, tax, total, cost, request_hash, credit_applied, customer_id FROM pos_sales WHERE idempotency_key = $1",
       [d.idempotencyKey],
     );
     const p = prior.rows[0];
@@ -253,7 +269,9 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
       const debt = await saleDebt(tx, p.id);
       return {
         id: p.id, number: p.number, subtotal: toMinor(p.subtotal), discount: toMinor(p.discount), tax: toMinor(p.tax), total: toMinor(p.total), cost: toMinor(p.cost),
-        ...(debt ? { credit: { invoiceId: debt.invoiceId, invoiceNumber: debt.invoiceNumber, paid: debt.paid, due: debt.due, dueDate: debt.dueDate } } : {}),
+        // `paid` is money received with the sale; credit put on the invoice is reported on its own.
+        ...(debt ? { credit: { invoiceId: debt.invoiceId, invoiceNumber: debt.invoiceNumber, paid: debt.paid - toMinor(p.credit_applied), due: debt.due, dueDate: debt.dueDate } } : {}),
+        ...(toMinor(p.credit_applied) > 0 ? { creditApplied: toMinor(p.credit_applied), creditLeft: await creditBalance(tx, p.customer_id!) } : {}),
       };
     }
   }
@@ -271,6 +289,18 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
     const c = await tx.query("SELECT 1 FROM customers WHERE id = $1", [d.customerId]); // this company's (row-level security)
     if (!c.rowCount) throw notFound("customer");
     if (d.dueDate !== null && (!isCalendarDate(d.dueDate) || d.dueDate < today)) throw new AppError(400, "bad_due_date", "the due date cannot be before today");
+  }
+  if (d.useCredit > 0) {
+    // Using a customer's credit lowers what the shop owes them: the right to collect, checked here
+    // whatever the screen showed. Selling on credit alone does not give it.
+    if (!can(ctx.access, "payment.collect", branchId)) throw new AppError(403, "credit_use_not_allowed", "missing permission payment.collect");
+    if (!d.customerId) throw new AppError(400, "credit_needs_customer", "credit belongs to a customer");
+    const c = await tx.query("SELECT 1 FROM customers WHERE id = $1", [d.customerId]);
+    if (!c.rowCount) throw notFound("customer");
+    // From here to the end of the sale nobody else can spend this customer's credit.
+    await lockCredit(tx, d.customerId);
+    const has = await creditBalance(tx, d.customerId);
+    if (d.useCredit > has) throw new AppError(409, "credit_not_enough", `the customer has ${has} of credit, not ${d.useCredit}`);
   }
 
   const saleId = randomUUID();
@@ -306,8 +336,11 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
   if (onCredit) {
     if (total <= 0) throw new AppError(400, "credit_nothing_owed", "a sale of zero is not a sale on credit");
     // Paying all of it now is a cash sale; more than all of it is not this sale's money.
-    if (d.paidNow >= total) throw new AppError(400, "credit_paid_in_full", "the first payment covers the whole sale");
+    if (d.paidNow + d.useCredit >= total) throw new AppError(400, "credit_paid_in_full", "the first payment covers the whole sale");
   }
+  if (d.useCredit > total) throw new AppError(400, "credit_more_than_sale", "the credit used is more than the sale");
+  // What money has to come in now for a sale paid in full: the total less the credit used.
+  const tender = onCredit ? 0 : total - d.useCredit;
 
   const number = await nextNumber(tx, ctx.orgId, "POS", today);
   // The receipt as printed now; later changes to names or prices do not touch it.
@@ -322,12 +355,13 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
       taxBp: l.taxBp, tax: l.tax, total: l.gross - l.discount + l.tax,
     })),
     subtotal, discount, tax, total,
-    ...(onCredit ? { credit: { paidAtIssue: d.paidNow, paidMethod: d.paidNow > 0 ? d.paidMethod : null, dueAtIssue: total - d.paidNow, dueDate: d.dueDate } } : {}),
+    ...(onCredit ? { credit: { paidAtIssue: d.paidNow, paidMethod: d.paidNow > 0 ? d.paidMethod : null, dueAtIssue: total - d.paidNow - d.useCredit, dueDate: d.dueDate } } : {}),
+    ...(d.useCredit > 0 ? { creditApplied: d.useCredit } : {}),
   };
   await tx.query(
-    `INSERT INTO pos_sales (id, org_id, session_id, number, customer_id, method, subtotal, discount, tax, total, cost, idempotency_key, created_by, request_hash, snapshot)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
-    [saleId, ctx.orgId, d.sessionId, number, d.customerId, d.method, subtotal, discount, tax, total, cost, d.idempotencyKey ?? null, ctx.userId, d.idempotencyKey ? hash : null, JSON.stringify(snapshot)],
+    `INSERT INTO pos_sales (id, org_id, session_id, number, customer_id, method, subtotal, discount, tax, total, cost, idempotency_key, created_by, request_hash, snapshot, credit_applied)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+    [saleId, ctx.orgId, d.sessionId, number, d.customerId, d.method, subtotal, discount, tax, total, cost, d.idempotencyKey ?? null, ctx.userId, d.idempotencyKey ? hash : null, JSON.stringify(snapshot), d.useCredit],
   );
   for (const l of lines) {
     await tx.query(
@@ -339,7 +373,14 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
   const entry: LineInput[] = [];
   // Paid now: the till or the bank. On credit: the customer owes all of it; what they pay with the
   // sale is a payment of its own below (Dr cash / Cr receivable), so cash is never counted before it is received.
-  if (total > 0) entry.push({ accountCode: onCredit ? ACCOUNT.receivable : d.method === "cash" ? ACCOUNT.cash : ACCOUNT.bank, debit: total });
+  // Credit used on a sale paid in full replaces that much money: Dr رصيد مشتريات للعملاء (the shop
+  // owes the customer less), and only the rest reaches the till. On a sale on credit the whole
+  // total is owed first and the credit is then put on the invoice, below.
+  if (onCredit) { if (total > 0) entry.push({ accountCode: ACCOUNT.receivable, debit: total }); }
+  else {
+    if (tender > 0) entry.push({ accountCode: d.method === "cash" ? ACCOUNT.cash : ACCOUNT.bank, debit: tender });
+    if (d.useCredit > 0) entry.push({ accountCode: ACCOUNT.customerCredit, debit: d.useCredit });
+  }
   if (subtotal - discount > 0) entry.push({ accountCode: ACCOUNT.salesRevenue, credit: subtotal - discount });
   if (tax > 0) entry.push({ accountCode: ACCOUNT.vatPayable, credit: tax });
   if (cost > 0) entry.push({ accountCode: ACCOUNT.costOfSales, debit: cost }, { accountCode: ACCOUNT.inventory, credit: cost });
@@ -351,11 +392,17 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
     await tx.query("UPDATE pos_sales SET journal_entry_id = $2 WHERE id = $1", [saleId, entryId]);
   }
   let credit: SaleResult["credit"];
+  let creditLeft: number | undefined;
   if (onCredit) {
     const inv = await openInvoiceForPosSale(tx, ctx, {
       posSaleId: saleId, saleNumber: number, branchId, customerId: d.customerId!, issueDate: today, dueDate: d.dueDate,
       journalEntryId: entryId, lines: snapshot.lines, subtotal, discount, tax, total,
     });
+    if (d.useCredit > 0) {
+      // Credit put on the new invoice: Dr رصيد مشتريات للعملاء / Cr العملاء. No money, no cash receipt.
+      const settled = await settleInvoiceFromCredit(tx, ctx, { invoiceId: inv.id, amount: d.useCredit, date: today, memo: `رصيد مشتريات على ${inv.number}` });
+      creditLeft = await useCredit(tx, ctx, { customerId: d.customerId!, branchId, amount: d.useCredit, posSaleId: saleId, journalEntryId: settled.journalEntryId });
+    }
     let paid = 0;
     if (d.paidNow > 0) {
       // The first payment: an ordinary payment record with its own entry and its own permission
@@ -364,11 +411,17 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
         invoiceId: inv.id, amount: d.paidNow, method: d.paidMethod,
         ...(d.idempotencyKey ? { idempotencyKey: `${d.idempotencyKey}:first` } : {}),
       }, { posSessionId: d.sessionId });
-      paid = p.invoice.paid;
+      paid = d.paidNow;
     }
-    credit = { invoiceId: inv.id, invoiceNumber: inv.number, paid, due: total - paid, dueDate: d.dueDate };
+    credit = { invoiceId: inv.id, invoiceNumber: inv.number, paid, due: total - paid - d.useCredit, dueDate: d.dueDate };
+  } else if (d.useCredit > 0) {
+    creditLeft = await useCredit(tx, ctx, { customerId: d.customerId!, branchId, amount: d.useCredit, posSaleId: saleId, journalEntryId: entryId! });
   }
-  await audit(tx, ctx, "pos.sale", "pos_sale", saleId, { number, total, method: d.method, ...(credit ? { invoiceId: credit.invoiceId, paidNow: credit.paid, due: credit.due, dueDate: credit.dueDate } : {}) });
+  await audit(tx, ctx, "pos.sale", "pos_sale", saleId, {
+    number, total, method: d.method,
+    ...(credit ? { invoiceId: credit.invoiceId, paidNow: credit.paid, due: credit.due, dueDate: credit.dueDate } : {}),
+    ...(d.useCredit > 0 ? { creditApplied: d.useCredit, creditLeft, customerId: d.customerId } : {}),
+  });
   const changed = lines.filter((l) => l.unitPrice !== l.listPrice || l.discount > 0);
   if (changed.length) {
     await audit(tx, ctx, "pos.price_change", "pos_sale", saleId, {
@@ -376,7 +429,7 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
       lines: changed.map((l) => ({ itemId: l.itemId, listPrice: l.listPrice, unitPrice: l.unitPrice, discount: l.discount })),
     });
   }
-  return { id: saleId, number, subtotal, discount, tax, total, cost, ...(credit ? { credit } : {}) };
+  return { id: saleId, number, subtotal, discount, tax, total, cost, ...(credit ? { credit } : {}), ...(d.useCredit > 0 ? { creditApplied: d.useCredit, creditLeft } : {}) };
 }
 
 /** The debt of a cashier sale made on credit, as it stands now; null for a sale paid in full. Callers check who may read it. */
@@ -403,7 +456,7 @@ export async function closeSession(
   requirePermission(ctx.access, "pos.sell", s.register.branch_id);
   if (s.status !== "open") throw new AppError(409, "session_closed", "this session is already closed");
   const c = await tx.query<{ cash: string }>(
-    "SELECT COALESCE(sum(total), 0) AS cash FROM pos_sales WHERE session_id = $1 AND method = 'cash'",
+    "SELECT COALESCE(sum(total - credit_applied), 0) AS cash FROM pos_sales WHERE session_id = $1 AND method = 'cash'",
     [sessionId],
   );
   // Cash refunds of returns paid from this drawer during the session.
@@ -412,8 +465,10 @@ export async function closeSession(
     [sessionId],
   );
   // Cash payments taken at this till during the shift (the first payment of a sale on credit).
+  // A receipt counts with its whole amount: what it kept as the customer's credit is cash in the drawer too.
   const got = await tx.query<{ cash: string }>(
-    "SELECT COALESCE(sum(amount), 0) AS cash FROM payments WHERE pos_session_id = $1 AND method = 'cash'",
+    `SELECT COALESCE((SELECT sum(amount) FROM payments WHERE pos_session_id = $1 AND method = 'cash' AND receipt_id IS NULL), 0)
+          + COALESCE((SELECT sum(amount) FROM receipts WHERE pos_session_id = $1 AND method = 'cash'), 0) AS cash`,
     [sessionId],
   );
   const expected = toMinor(s.opening_cash) + toMinor(c.rows[0]!.cash) + toMinor(got.rows[0]!.cash) - toMinor(out.rows[0]!.cash);

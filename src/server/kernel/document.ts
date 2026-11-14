@@ -42,6 +42,8 @@ export interface DocSnapshot {
    * rest is due (null: no date was agreed). What was paid later is not part of the printed copy.
    */
   credit?: { paidAtIssue: number; paidMethod: string | null; dueAtIssue: number; dueDate: string | null };
+  /** The part of the sale settled from the customer's purchase credit (no money changed hands for it). */
+  creditApplied?: number;
   /** What the document was issued for, e.g. a sales order number. */
   source: string | null;
   /** What `source` is, e.g. "فاتورة" or "إيصال بيع"; defaults to a sales order. */

@@ -112,8 +112,8 @@ try {
 
   // ---- more than everything owed is not taken
   await p.eval(`(${COLLECT}).elements.amount.focus()`); await sleep(200); await p.eval(`(${COLLECT}).elements.amount.select()`); await typeKeys('1500');
-  const excess = await p.eval(`({ warn: document.querySelector('form.collect-form .flash.error')?.innerText || '', ready: !document.querySelector('form.collect-form button.primary').disabled })`);
-  await check('1500 against a debt of 1200: the 300 excess is named, is not put on any invoice, and the receipt cannot be confirmed', /300/.test(n(excess.warn)) && /الزيادة مابتتسجّلش على فاتورة/.test(excess.warn) && !excess.ready, JSON.stringify(excess));
+  const excess = await p.eval(`(() => { const f = document.querySelector('form.collect-form'); const e = f.querySelector('.excess'); return { warn: e ? e.innerText.replace(/\s+/g, ' ') : '', ticked: f.elements.customerAgreed?.checked, parts: [...f.querySelectorAll('tbody input')].map((i) => i.value), ready: !f.querySelector('button.primary').disabled }; })()`);
+  await check('1500 against a debt of 1200: the 300 excess is named and put on no invoice (they take 500 and 700), and with no agreement ticked the receipt cannot be confirmed', /300/.test(n(excess.warn)) && /الزيادة مابتتسجّلش على أي فاتورة/.test(excess.warn) && excess.ticked === false && excess.parts.join() === '500,700' && !excess.ready, JSON.stringify(excess));
   await p.eval(`(${COLLECT}).elements.amount.select()`); await typeKeys('٨٠٠');
 
   // ---- confirm (a double click records once)

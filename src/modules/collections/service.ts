@@ -18,8 +18,10 @@
 // may collect another branch's invoices is open (V9, question 5); until it is decided a customer
 // who owes in two branches is collected in each.
 //
-// An amount above everything owed is not taken here: keeping an excess as purchase credit needs
-// the customer's agreement (slice C).
+// An amount above everything owed: the excess is kept as purchase credit ONLY when the customer
+// agreed then (slice C, credit.ts), after every invoice of theirs in that branch is paid in full.
+// Without the agreement the excess is not taken at all: the receipt is for what is owed, and the
+// rest goes back to the customer on the spot. Nobody can turn collected money into credit later.
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
@@ -31,6 +33,10 @@ import { toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry } from "@/modules/ledger/service";
 import { collectionOrder, suggestAllocation, type Allocation, type OpenInvoice } from "./allocate";
+import { creditBalance, keepCredit, lockCredit } from "./credit";
+
+/** The words the customer agrees to, kept with the receipt. */
+export const CREDIT_CONSENT_AR = "العميل وافق إن الزيادة تفضل رصيد مشتريات عنده يستخدمه في مشترياته الجاية، ومش بتتصرف كاش من الكاشير.";
 
 export interface Debtor { customerId: string; name: string; phone: string | null; invoices: number; due: number; /** The earliest day something is due (an invoice with no due date counts from its issue date). */ earliestDue: string }
 
@@ -51,6 +57,8 @@ export async function debtors(tx: Tx, ctx: Ctx): Promise<Debtor[]> {
 
 export interface CustomerDebt {
   customer: { id: string; name: string; phone: string | null };
+  /** The customer's purchase credit now (piasters). */
+  credit: number;
   /** One group per branch the person may collect in, each in the suggested order. */
   branches: { branchId: string; branchName: string; due: number; invoices: (OpenInvoice & { source: string })[] }[];
 }
@@ -79,7 +87,7 @@ export async function customerDebt(tx: Tx, ctx: Ctx, customerId: string): Promis
     by.set(x.branch_id, g);
   }
   const branches = [...by.values()].map((g) => ({ ...g, invoices: collectionOrder(g.invoices) })).sort((a, b) => a.branchName.localeCompare(b.branchName));
-  return { customer: c.rows[0], branches };
+  return { customer: c.rows[0], credit: await creditBalance(tx, customerId), branches };
 }
 
 export const receiptSchema = z.object({
@@ -89,34 +97,46 @@ export const receiptSchema = z.object({
   method: z.enum(["cash", "card", "transfer"]),
   /** The split the person confirmed: every part above zero, no invoice twice, adding up to the amount. */
   allocations: z.array(z.object({ invoiceId: z.uuid(), amount: z.number().int().positive() })).min(1).max(200),
+  /**
+   * The part of the amount above everything owed that is kept as the customer's purchase credit
+   * (piasters, 0: none). Needs customerAgreed: true. The amount is the split plus this.
+   */
+  keepExcess: z.number().int().nonnegative().default(0),
+  /** The customer said yes, now, to leaving the excess as purchase credit. */
+  customerAgreed: z.boolean().default(false),
   /** Cash put in a till's drawer: the open shift it went into, so the drawer's count expects it. */
   posSessionId: z.uuid().nullable().default(null),
   /** Same key again (a retried request) returns the first receipt instead of recording twice. */
   idempotencyKey: z.string().min(8).max(100).optional(),
 });
 
-export interface ReceiptResult { id: string; number: string; amount: number; allocations: Allocation[] }
+export interface ReceiptResult { id: string; number: string; amount: number; allocations: Allocation[]; /** Kept as the customer's purchase credit. */ creditKept: number }
 
 export async function recordReceipt(tx: Tx, ctx: Ctx, input: z.input<typeof receiptSchema>): Promise<ReceiptResult> {
   const d = receiptSchema.parse(input);
   const byInvoice = (a: Allocation, b: Allocation) => (a.invoiceId < b.invoiceId ? -1 : a.invoiceId > b.invoiceId ? 1 : 0);
   const split = [...d.allocations].sort(byInvoice);
-  const hash = requestHash({ customerId: d.customerId, amount: d.amount, method: d.method, allocations: split, posSessionId: d.posSessionId });
+  const hash = requestHash({
+    customerId: d.customerId, amount: d.amount, method: d.method, allocations: split, posSessionId: d.posSessionId,
+    ...(d.keepExcess > 0 ? { keepExcess: d.keepExcess, customerAgreed: d.customerAgreed } : {}),
+  });
   if (d.idempotencyKey) {
     await lockKey(tx, "receipt", d.idempotencyKey);
-    const prior = await tx.query<{ id: string; number: string; amount: string; request_hash: string | null }>(
-      "SELECT id, number, amount, request_hash FROM receipts WHERE idempotency_key = $1", [d.idempotencyKey],
+    const prior = await tx.query<{ id: string; number: string; amount: string; credit_kept: string; request_hash: string | null }>(
+      "SELECT id, number, amount, credit_kept, request_hash FROM receipts WHERE idempotency_key = $1", [d.idempotencyKey],
     );
     const p = prior.rows[0];
     if (p) {
       assertSameRequest(p.request_hash, hash);
       const rows = await tx.query<{ invoice_id: string; amount: string }>("SELECT invoice_id, amount FROM payments WHERE receipt_id = $1 ORDER BY invoice_id", [p.id]);
-      return { id: p.id, number: p.number, amount: toMinor(p.amount), allocations: rows.rows.map((x) => ({ invoiceId: x.invoice_id, amount: toMinor(x.amount) })) };
+      return { id: p.id, number: p.number, amount: toMinor(p.amount), allocations: rows.rows.map((x) => ({ invoiceId: x.invoice_id, amount: toMinor(x.amount) })), creditKept: toMinor(p.credit_kept) };
     }
   }
   if (new Set(split.map((a) => a.invoiceId)).size !== split.length) throw invalid("an invoice appears twice in the split");
   const sum = split.reduce((a, x) => a + x.amount, 0);
-  if (sum !== d.amount) throw new AppError(400, "allocation_mismatch", `the split adds up to ${sum}, the amount is ${d.amount}`);
+  if (sum + d.keepExcess !== d.amount) throw new AppError(400, "allocation_mismatch", `the split adds up to ${sum}${d.keepExcess ? ` and ${d.keepExcess} is kept as credit` : ""}, the amount is ${d.amount}`);
+  // Credit is kept only on the customer's word (PH2-COL-CREDIT-NO-CASHOUT-07). No word, no credit.
+  if (d.keepExcess > 0 && !d.customerAgreed) throw new AppError(400, "credit_needs_consent", "an excess is kept as credit only when the customer agrees");
 
   // Lock the invoices in id order: two receipts over the same invoices wait for each other and
   // the second one sees what the first one paid.
@@ -147,13 +167,23 @@ export async function recordReceipt(tx: Tx, ctx: Ctx, input: z.input<typeof rece
     if (d.method !== "cash") throw invalid("only cash goes into a drawer");
   }
 
+  if (d.keepExcess > 0) {
+    // An excess exists only once nothing is left to pay: every open invoice of this customer in
+    // this branch is paid in full by this very receipt.
+    const left = await tx.query<{ due: string }>(
+      "SELECT COALESCE(sum(total - paid), 0) AS due FROM invoices WHERE customer_id = $1 AND branch_id = $2 AND paid < total", [d.customerId, branchId],
+    );
+    if (toMinor(left.rows[0]!.due) !== sum) throw new AppError(400, "excess_with_debt", "credit is kept only after everything owed is paid");
+    await lockCredit(tx, d.customerId);
+  }
+
   // What the system would have suggested now, kept next to what was confirmed.
   const open = await tx.query<{ id: string; number: string; issue: string; due: string | null; total: string; paid: string }>(
     `SELECT id, number, to_char(issue_date, 'YYYY-MM-DD') AS issue, to_char(due_date, 'YYYY-MM-DD') AS due, total, paid
        FROM invoices WHERE customer_id = $1 AND branch_id = $2 AND paid < total`,
     [d.customerId, branchId],
   );
-  const suggested = suggestAllocation(open.rows.map((x) => ({ id: x.id, number: x.number, issueDate: x.issue, dueDate: x.due, total: toMinor(x.total), paid: toMinor(x.paid), due: toMinor(x.total) - toMinor(x.paid) })), d.amount);
+  const suggested = suggestAllocation(open.rows.map((x) => ({ id: x.id, number: x.number, issueDate: x.issue, dueDate: x.due, total: toMinor(x.total), paid: toMinor(x.paid), due: toMinor(x.total) - toMinor(x.paid) })), sum);
   const sameAsSuggested = suggested.excess === 0 && JSON.stringify([...suggested.allocations].sort(byInvoice)) === JSON.stringify(split);
 
   const today = await orgToday(tx);
@@ -162,16 +192,20 @@ export async function recordReceipt(tx: Tx, ctx: Ctx, input: z.input<typeof rece
   const entryId = await postSystemEntry(tx, ctx, {
     date: today, branchId, memo: `تحصيل ${number}`, sourceType: "payment", sourceId: receiptId,
     lines: [
+      // All the money received; the debts it pays; and what is kept for the customer (a liability, not income).
       { accountCode: d.method === "cash" ? ACCOUNT.cash : ACCOUNT.bank, debit: d.amount },
-      { accountCode: ACCOUNT.receivable, credit: d.amount },
+      { accountCode: ACCOUNT.receivable, credit: sum },
+      ...(d.keepExcess > 0 ? [{ accountCode: ACCOUNT.customerCredit, credit: d.keepExcess }] : []),
     ],
   });
+  const consent = d.keepExcess > 0 ? { agreed: true, statement: CREDIT_CONSENT_AR, recordedBy: ctx.userId, recordedAt: new Date().toISOString(), amount: d.keepExcess } : null;
   await tx.query(
-    `INSERT INTO receipts (id, org_id, branch_id, number, customer_id, amount, method, pos_session_id, suggested, idempotency_key, request_hash, journal_entry_id, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+    `INSERT INTO receipts (id, org_id, branch_id, number, customer_id, amount, method, pos_session_id, suggested, idempotency_key, request_hash, journal_entry_id, created_by, credit_kept, consent)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
     [receiptId, ctx.orgId, branchId, number, d.customerId, d.amount, d.method, d.posSessionId, JSON.stringify({ allocations: suggested.allocations, changed: !sameAsSuggested }),
-      d.idempotencyKey ?? null, d.idempotencyKey ? hash : null, entryId, ctx.userId],
+      d.idempotencyKey ?? null, d.idempotencyKey ? hash : null, entryId, ctx.userId, d.keepExcess, consent ? JSON.stringify(consent) : null],
   );
+  if (d.keepExcess > 0) await keepCredit(tx, ctx, { customerId: d.customerId, branchId, amount: d.keepExcess, receiptId, journalEntryId: entryId });
   for (const a of split) {
     await tx.query(
       `INSERT INTO payments (org_id, branch_id, invoice_id, amount, method, journal_entry_id, created_by, pos_session_id, receipt_id)
@@ -182,8 +216,9 @@ export async function recordReceipt(tx: Tx, ctx: Ctx, input: z.input<typeof rece
   }
   await audit(tx, ctx, "receipt.record", "receipt", receiptId, {
     number, customerId: d.customerId, amount: d.amount, method: d.method, allocations: split, suggested: suggested.allocations, changedFromSuggestion: !sameAsSuggested,
+    ...(consent ? { creditKept: d.keepExcess, consent } : {}),
   });
-  return { id: receiptId, number, amount: d.amount, allocations: split };
+  return { id: receiptId, number, amount: d.amount, allocations: split, creditKept: d.keepExcess };
 }
 
 export interface ReceiptView {
@@ -194,13 +229,17 @@ export interface ReceiptView {
   lines: { invoiceId: string; invoiceNumber: string; amount: number; total: number; paidNow: number; dueNow: number }[];
   /** True when the person confirmed a split other than the suggested one. */
   changedFromSuggestion: boolean;
+  /** Kept as the customer's purchase credit with their agreement (0: none), and the words agreed to. */
+  creditKept: number; consentStatement: string | null;
+  /** The customer's purchase credit now. */
+  creditNow: number;
 }
 
 /** A receipt as it was recorded, for its page. Whoever may collect or read the books of its branch. */
 export async function getReceiptRecord(tx: Tx, ctx: Ctx, receiptId: string): Promise<ReceiptView> {
   if (!z.uuid().safeParse(receiptId).success) throw notFound("receipt");
-  const r = await tx.query<{ id: string; number: string; received_at: Date; amount: string; method: string; branch_id: string; branch: string; collector: string; customer_id: string; customer: string; phone: string | null; suggested: { changed?: boolean }; company: string; timezone: string }>(
-    `SELECT r.id, r.number, r.received_at, r.amount, r.method, r.branch_id, b.name AS branch, u.name AS collector, r.customer_id, c.name AS customer, c.phone, r.suggested,
+  const r = await tx.query<{ id: string; number: string; received_at: Date; amount: string; method: string; branch_id: string; branch: string; collector: string; customer_id: string; customer: string; phone: string | null; suggested: { changed?: boolean }; company: string; timezone: string; credit_kept: string; consent: { statement?: string } | null }>(
+    `SELECT r.id, r.number, r.received_at, r.amount, r.method, r.branch_id, b.name AS branch, u.name AS collector, r.customer_id, c.name AS customer, c.phone, r.suggested, r.credit_kept, r.consent,
             o.name AS company, o.timezone
        FROM receipts r JOIN branches b ON b.id = r.branch_id JOIN users u ON u.id = r.created_by JOIN customers c ON c.id = r.customer_id
        JOIN organizations o ON o.id = r.org_id
@@ -221,6 +260,8 @@ export async function getReceiptRecord(tx: Tx, ctx: Ctx, receiptId: string): Pro
     customer: { id: x.customer_id, name: x.customer, phone: x.phone },
     lines: ls.rows.map((l) => ({ invoiceId: l.invoice_id, invoiceNumber: l.number, amount: toMinor(l.amount), total: toMinor(l.total), paidNow: toMinor(l.paid), dueNow: toMinor(l.total) - toMinor(l.paid) })),
     changedFromSuggestion: x.suggested?.changed === true,
+    creditKept: toMinor(x.credit_kept), consentStatement: x.consent?.statement ?? null,
+    creditNow: await creditBalance(tx, x.customer_id),
   };
 }
 

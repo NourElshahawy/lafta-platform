@@ -228,6 +228,33 @@ export async function openInvoiceForPosSale(
   return getInvoice(tx, invoiceId);
 }
 
+/**
+ * Puts part of a customer's purchase credit on an invoice: Dr رصيد مشتريات للعملاء / Cr العملاء.
+ * No money is received. The caller holds the credit lock, has checked who may do it
+ * (payment.collect) and records the use of the credit with the entry returned here.
+ */
+export async function settleInvoiceFromCredit(
+  tx: Tx, ctx: Ctx, m: { invoiceId: string; amount: number; date: string; memo: string },
+): Promise<{ paymentId: string; journalEntryId: string }> {
+  if (!Number.isSafeInteger(m.amount) || m.amount <= 0) throw invalid("the credit used must be above zero");
+  const r = await tx.query<{ branch_id: string; total: string; paid: string }>("SELECT branch_id, total, paid FROM invoices WHERE id = $1 FOR UPDATE", [m.invoiceId]);
+  const inv = r.rows[0];
+  if (!inv) throw notFound("invoice");
+  if (m.amount > toMinor(inv.total) - toMinor(inv.paid)) throw invalid("the credit is more than what is due");
+  const p = await tx.query<{ id: string }>(
+    "INSERT INTO payments (org_id, branch_id, invoice_id, amount, method, created_by) VALUES ($1, $2, $3, $4, 'customer_credit', $5) RETURNING id",
+    [ctx.orgId, inv.branch_id, m.invoiceId, m.amount, ctx.userId],
+  );
+  const paymentId = p.rows[0]!.id;
+  const journalEntryId = await postSystemEntry(tx, ctx, {
+    date: m.date, branchId: inv.branch_id, memo: m.memo, sourceType: "payment", sourceId: paymentId,
+    lines: [{ accountCode: ACCOUNT.customerCredit, debit: m.amount }, { accountCode: ACCOUNT.receivable, credit: m.amount }],
+  });
+  await tx.query("UPDATE payments SET journal_entry_id = $2 WHERE id = $1", [paymentId, journalEntryId]);
+  await tx.query("UPDATE invoices SET paid = paid + $2, status = CASE WHEN paid + $2 = total THEN 'paid' ELSE 'issued' END WHERE id = $1", [m.invoiceId, m.amount]);
+  return { paymentId, journalEntryId };
+}
+
 /** What a customer still owes on the invoice of a cashier sale, for the receipt page and the sales list. */
 export interface SaleDebt { invoiceId: string; invoiceNumber: string; customerId: string; total: number; paid: number; due: number; dueDate: string | null }
 

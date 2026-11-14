@@ -729,3 +729,8 @@ input[aria-invalid="true"] { border-color: var(--danger); background: var(--dang
 .collect-table input { max-width: 130px; }
 .collect-sum { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 12px 16px; margin: 0; border-radius: var(--radius-control); background: var(--danger-soft); border: 1px solid var(--danger-line); }
 .collect-sum.ok { background: var(--lime-tint); border-color: var(--lime-line); }
+
+/* A customer's purchase credit on the sale form, and an excess at collection (ERP phase 2, slice C). */
+.sale-credit { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; align-items: end; padding: 12px 16px; border-radius: var(--radius-control); background: var(--lime-tint); border: 1px solid var(--lime-line); }
+.sale-credit .full { grid-column: 1 / -1; margin: 0; }
+.card.excess { border-color: var(--danger-line); background: var(--danger-soft); }

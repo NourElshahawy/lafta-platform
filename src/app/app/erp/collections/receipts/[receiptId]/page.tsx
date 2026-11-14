@@ -49,7 +49,15 @@ export default async function CollectionReceiptPage({ params, searchParams }: { 
         </table>
         <dl className="doc-totals">
           <dt><strong>المبلغ المستلم</strong></dt><dd><strong>{money(r.amount)}</strong></dd>
+          {r.creditKept > 0 && (
+            <>
+              <dt>اتسدّد بيه فواتير</dt><dd>{money(r.amount - r.creditKept)}</dd>
+              <dt><strong>رصيد مشتريات للعميل</strong></dt><dd><strong>{money(r.creditKept)}</strong></dd>
+            </>
+          )}
         </dl>
+        {r.creditKept > 0 && <p className="doc-note small">{r.consentStatement}</p>}
+        {r.creditNow > 0 && <p className="doc-note small no-print">رصيد مشتريات العميل دلوقتي: {money(r.creditNow)}.</p>}
         {r.changedFromSuggestion && <p className="doc-note small no-print">التوزيع ده اتغيّر باليد عن اقتراح النظام وقت التحصيل (متسجّل في سجل التغييرات).</p>}
         <p className="doc-note small">مستند داخلي من نظام لفتة للشركة، وليس مستندًا ضريبيًا إلكترونيًا رسميًا.</p>
       </article>

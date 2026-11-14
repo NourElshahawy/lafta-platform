@@ -92,12 +92,15 @@ export async function sellAction(f: FormData) {
       lines,
       // The terms of a sale on credit, exactly as typed: an empty first payment is none, a wrong one is an error.
       ...(onCredit ? { paidNow: money0(f, "paidNow"), paidMethod: text(f, "paidMethod") === "card" ? "card" as const : "cash" as const, dueDate: text(f, "dueDate") || null } : {}),
+      // The customer's purchase credit: only what was typed on purpose; empty is none.
+      useCredit: money0(f, "useCredit"),
       idempotencyKey: text(f, "formKey") || undefined,
     }));
     // Straight to the receipt: the proof of the sale, ready to print.
-    const said = r.credit
+    const fromCredit = r.creditApplied ? ` اتخصم ${money(r.creditApplied)} من رصيد مشتريات العميل (فاضل له ${money(r.creditLeft ?? 0)}).` : "";
+    const said = (r.credit
       ? `اتسجّل البيع ${r.number} بـ ${money(r.total)} آجل: ${r.credit.paid > 0 ? `اتحصّل ${money(r.credit.paid)} و` : ""}الباقي على العميل ${money(r.credit.due)}.`
-      : `اتسجّل البيع ${r.number} بـ ${money(r.total)}.`;
+      : `اتسجّل البيع ${r.number} بـ ${money(r.total)}.`) + fromCredit;
     target = `/app/erp/pos/receipts/${r.id}?ok=${encodeURIComponent(said)}`;
   } catch (e) {
     // Nothing was recorded; the form comes back as the seller left it (pos/basket.ts).

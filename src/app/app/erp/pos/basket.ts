@@ -12,6 +12,8 @@ export interface Basket {
   session: string; lines: BasketLine[]; customer: string; method: "cash" | "card" | "credit";
   /** A sale on credit: what is paid now, how, and the due date, as typed. */
   paidNow: string; paidMethod: "cash" | "card"; dueDate: string;
+  /** The part of the customer's purchase credit asked for, as typed. */
+  useCredit: string;
 }
 
 const cut = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
@@ -43,6 +45,8 @@ export function basketQuery(f: FormData, extra: Record<string, string> = {}): st
     const due = cut(f.get("dueDate"), 10);
     if (due) q.set("due", due);
   }
+  const useCredit = cut(f.get("useCredit"), NUM);
+  if (useCredit) q.set("credit", useCredit);
   for (const [k, v] of Object.entries(extra)) q.set(k, v);
   return q.toString();
 }
@@ -56,5 +60,6 @@ export function basketFrom(sp: Record<string, string | string[] | undefined>): B
     customer: one("customer", ID),
     method: one("method", 8) === "card" ? "card" : one("method", 8) === "credit" ? "credit" : "cash",
     paidNow: one("paid", NUM), paidMethod: one("paidMethod", 8) === "card" ? "card" : "cash", dueDate: one("due", 10),
+    useCredit: one("credit", NUM),
   };
 }

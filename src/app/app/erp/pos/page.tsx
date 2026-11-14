@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
 import { orgToday } from "@/server/kernel/numbers";
+import { customersWithCredit } from "@/modules/collections/credit";
 import { listWarehouses } from "@/modules/inventory/service";
 import { listRegisters, posReadiness, recentClosedSessions, recentSales, registerStock, sellableItems } from "@/modules/pos/service";
 import { getOrganization } from "@/modules/orgs/service";
@@ -50,6 +51,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
       canCredit: Object.fromEntries(registers.map((g) => [g.id, can(ctx.access, "sale.credit", g.branchId)])),
       canCollect: Object.fromEntries(registers.map((g) => [g.id, can(ctx.access, "payment.collect", g.branchId)])),
       today: await orgToday(tx),
+      // Customers who have purchase credit, for the suggestion on the sale form (PH2-COL-CREDIT-USE-05).
+      credits: Object.fromEntries((await customersWithCredit(tx)).map((c) => [c.customerId, c.balance])),
     };
   });
   const noRegister = d.registers.length === 0;
@@ -121,7 +124,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
             </form>
           ) : (
             <>
-              <p className="small">من {clock(g.openSession.openedAt, d.tz)} · {count(g.openSession.count)} عملية · كاش {money(g.openSession.cashSales)} · كارت {money(g.openSession.cardSales)}{g.openSession.creditSales > 0 ? ` · آجل ${money(g.openSession.creditSales)} (اتحصّل منه في الوردية ${money(g.openSession.cashCollected + g.openSession.cardCollected)})` : ""}</p>
+              <p className="small">من {clock(g.openSession.openedAt, d.tz)} · {count(g.openSession.count)} عملية · كاش {money(g.openSession.cashSales)} · كارت {money(g.openSession.cardSales)}{g.openSession.fromCustomerCredit > 0 ? ` · من رصيد العملاء ${money(g.openSession.fromCustomerCredit)}` : ""}{g.openSession.creditSales > 0 ? ` · آجل ${money(g.openSession.creditSales)}` : ""}{g.openSession.cashCollected + g.openSession.cardCollected > 0 ? ` · تحصيل من عملاء في الوردية ${money(g.openSession.cashCollected + g.openSession.cardCollected)}` : ""}</p>
               <form action={sellAction} className="stack sale-form">
                 <input type="hidden" name="sessionId" value={g.openSession.id} />
                 <input type="hidden" name="formKey" value={randomUUID()} />
@@ -155,6 +158,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
                   pay={{
                     canCredit: !!d.canCredit[g.id], canCollect: !!d.canCollect[g.id], today: d.today,
                     method: b?.method ?? "cash", paidNow: b?.paidNow ?? "", paidMethod: b?.paidMethod ?? "cash", dueDate: b?.dueDate ?? "",
+                    credits: d.credits, useCredit: b?.useCredit ?? "",
                   }}
                 />
                 {/* 3. how it was paid, and confirm */}

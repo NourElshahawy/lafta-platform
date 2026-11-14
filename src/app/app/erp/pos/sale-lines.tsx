@@ -4,7 +4,7 @@
 // removed, and the total is shown as the seller types (founder review of 2026-11-14). The fields keep
 // the names the sale action reads (item_0, qty_0, disc_0, …), numbered in the order shown.
 // Display only: prices, discounts, stock and tax are decided again on the server when the sale is made.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { toLatin } from "../../shell/digits";
 
@@ -20,6 +20,8 @@ const row = (l: SaleLine) => ({ ...l, key: ++seq });
 export interface SalePay {
   canCredit: boolean; canCollect: boolean; /** The company's date today (the earliest due date). */ today: string;
   method: "cash" | "card" | "credit"; paidNow: string; paidMethod: "cash" | "card"; dueDate: string;
+  /** Purchase credit by customer id (piasters), for customers who have some; and what was asked for, as typed. */
+  credits: Record<string, number>; useCredit: string;
 }
 
 export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
@@ -29,6 +31,20 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
   // A basket that came back asking for credit from someone who may not give it falls back to cash.
   const [method, setMethod] = useState<SalePay["method"]>(pay.method === "credit" && !pay.canCredit ? "cash" : pay.method);
   const [paidNow, setPaidNow] = useState(pay.canCollect ? pay.paidNow : "");
+  // The customer is chosen in the same form, above this component: follow that choice.
+  const root = useRef<HTMLDivElement>(null);
+  const [customer, setCustomer] = useState("");
+  const [useCredit, setUseCredit] = useState(pay.canCollect ? pay.useCredit : "");
+  useEffect(() => {
+    const select = root.current?.closest("form")?.elements.namedItem("customerId");
+    if (!(select instanceof HTMLSelectElement)) return;
+    setCustomer(select.value);
+    // Another customer: their credit is theirs; nothing is carried over.
+    const onChange = () => { setCustomer(select.value); setUseCredit(""); };
+    select.addEventListener("change", onChange);
+    return () => select.removeEventListener("change", onChange);
+  }, []);
+  const available = pay.credits[customer] ?? 0;
   const start = initial.filter((l) => l.item);
   const [rows, setRows] = useState(() => (start.length ? start : [{ item: "", qty: "1", disc: "" }]).map(row));
   const set = (key: number, patch: Partial<SaleLine>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -36,8 +52,11 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
   const lineTotal = (r: SaleLine) => { const it = byId.get(r.item); return it ? Math.max(0, Math.round(it.price * num(r.qty)) - Math.round(num(r.disc) * 100)) : 0; };
   const total = rows.reduce((a, r) => a + lineTotal(r), 0);
   const paid = Math.round(num(paidNow) * 100);
+  const fromCredit = available > 0 ? Math.round(num(useCredit) * 100) : 0;
+  const suggested = Math.min(available, total);
+  const typed = (p: number) => (p % 100 === 0 ? String(p / 100) : (p / 100).toFixed(2));
   return (
-    <div className="sale-lines">
+    <div className="sale-lines" ref={root}>
       {rows.map((r, i) => {
         const it = byId.get(r.item);
         const short = it && it.available !== undefined && num(r.qty) > it.available;
@@ -66,6 +85,26 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
       {rows.length < max && <button type="button" className="secondary sale-add" onClick={() => setRows((rs) => [...rs, row({ item: "", qty: "1", disc: "" })])}>+ إضافة صنف آخر</button>}
       <p className="sale-total" role="status"><span>الإجمالي</span><strong>{pounds(total)}</strong></p>
       {taxNote && <p className="muted small">{taxNote}</p>}
+      {available > 0 && (
+        <div className="sale-credit" role="group" aria-label="رصيد مشتريات العميل">
+          <p className="full"><strong>للعميل رصيد مشتريات {pounds(available)}.</strong> مابيتخصمش لوحده: اكتب المبلغ اللي العميل عايز يستخدمه، كله أو جزء منه.</p>
+          {pay.canCollect ? (
+            <>
+              <label>استخدم من الرصيد (جنيه)
+                <input name="useCredit" type="text" data-number="" inputMode="decimal" min={0} max={suggested / 100} step="0.01" placeholder="0 = من غير الرصيد" value={useCredit} onChange={(e) => setUseCredit(e.target.value)} />
+              </label>
+              {suggested > 0 && <button type="button" className="secondary" onClick={() => setUseCredit(typed(suggested))}>استخدم {pounds(suggested)} (المقترح)</button>}
+              {fromCredit > 0 && (
+                <p className="sale-owed full" role="status">
+                  <span>هيتخصم من الرصيد <strong>{pounds(Math.min(fromCredit, suggested))}</strong></span>
+                  <span>المطلوب من العميل دلوقتي <strong>{pounds(Math.max(0, total - fromCredit - (method === "credit" ? paid : 0)))}{method === "credit" ? " (آجل)" : ""}</strong></span>
+                  <span>هيفضل له رصيد <strong>{pounds(Math.max(0, available - fromCredit))}</strong></span>
+                </p>
+              )}
+            </>
+          ) : <p className="muted small full">استخدام الرصيد محتاج صلاحية تحصيل الفلوس. البيع العادي شغال من غيره.</p>}
+        </div>
+      )}
       <div className="sale-pay">
         <label>الدفع
           <select name="method" value={method} onChange={(e) => setMethod(e.target.value as SalePay["method"])}>
@@ -93,7 +132,7 @@ export function SaleLines({ items, initial, canDiscount, max, taxNote, pay }: {
             </label>
             <p className="sale-owed full" role="status">
               <span>المدفوع دلوقتي <strong>{pounds(Math.min(paid, total))}</strong></span>
-              <span>الباقي على العميل <strong>{pounds(Math.max(0, total - paid))}</strong></span>
+              <span>الباقي على العميل <strong>{pounds(Math.max(0, total - paid - fromCredit))}</strong></span>
             </p>
             <p className="muted small full">
               البيع الآجل لازم يكون على عميل مختار فوق. الدفعة بتتسجّل كتحصيل مستقل عن البيعة.
