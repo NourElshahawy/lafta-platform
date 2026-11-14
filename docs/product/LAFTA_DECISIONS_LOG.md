@@ -1387,3 +1387,17 @@ Dependency notes (the package allows a reorder with a written reason): a saved d
 | P2-D-06 | Offline: none. Every request, decision and run needs the server (fail closed). A trusted branch-local approval (P2-OP-02) is not built and not claimed. |
 
 PROPOSED defaults chosen under the founder's delegation (S2-08), recorded as open questions: who may approve; 30 minutes to decide and 15 minutes to use.
+
+### Slice E — a return of a sale that is still owed (built on the existing returns module)
+
+The returns module already had: a return always linked to its original document, draft → review → approved (a manager, `return.approve`) → posted, no line returned twice, the condition of each item (sellable, damaged, to inspect), a refund as its own step and permission (`return.refund`), and posting closed until the platform records the approval of the company's return policy (founder and accountant). Slice E adds what was missing for a debt.
+
+| ID | What the code does |
+|---|---|
+| P2-E-01 | A posted customer return first settles what is still owed on its invoice (a cashier sale on credit, or an invoiced order): Dr مردودات المبيعات (and VAT) / Cr العملاء for as much as is owed, and only the rest Cr مستحق للعملاء عن مرتجعات. Before, the whole value was "owed back", so an unpaid invoice could be refunded in cash while it stayed fully owed. Invoice 1000, paid 300, return 200: 500 owed, nothing refunded. Paid 900, return 200: the last 100 is settled and 100 is owed back. Paid in full, all returned: 1000 owed back. |
+| P2-E-02 | The settlement is its own row on the invoice (`payments`, method `return`, no money) pointing at the return's entry. The invoice, its payments, the receipts and the sale's receipt are not edited; the return is a credit note linked to them. A sale on credit can be returned again (it was closed since slice A). |
+| P2-E-03 | What is owed back is refunded by someone who may refund (as before), or kept as the customer's purchase credit ONLY with their agreement ticked for that amount (`creditReturnToCustomer`: Dr 2103 / Cr 2104, the consent stored). Never store credit by default, never both, never more than is owed back. |
+| P2-E-04 | Stock comes back only for items a person marked sellable; damaged items settle the money but go to «تالف المرتجعات»; an item still «to inspect» blocks posting. A cashier, even with both selling rights, cannot approve, post or refund a return. |
+| P2-E-05 | An unpaid sale returned in full is the cancellation of its invoice by a linked reversal: nothing is owed, nothing is refunded, the goods are back, and the invoice is still there with its credit note. |
+
+Not built in this slice (recorded as open): reversing a wrong collection receipt; a cancellation of an invoice whose goods did not come back; a correction of an invoice's data with no goods returned; a refund to the original tender through a payment provider.

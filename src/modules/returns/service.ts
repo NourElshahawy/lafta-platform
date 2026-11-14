@@ -7,6 +7,12 @@
 //   and every open return counts against it.
 // - Approving is separate from posting, and both are separate from paying
 //   the refund (its own permission; by default not the approver).
+// - A return of a sale that is still owed settles that debt first (ERP phase 2, slice E): the
+//   credit note is put on its invoice for as much as is owed, and only the rest is owed back to
+//   the customer. That rest is refunded by someone who may refund, or kept as purchase credit
+//   when the customer agrees; it is never turned into store credit without their word, and a
+//   refund the law requires stays possible here. The invoice, its payments and the receipt are
+//   never edited: each step is its own linked record.
 // - Posting is OFF until the company's return policy is approved
 //   (return_settings.posting_enabled). The window, refund method, cost of
 //   returned goods and tax treatment are open decisions. The treatment used
@@ -26,6 +32,7 @@ import { docParties, type DocSnapshot } from "@/server/kernel/document";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
 import { guardPayout, overdrawReason } from "@/modules/treasury/service";
 import { checkItemQty, isStockItem, stockIn, stockOut } from "@/modules/inventory/service";
+import { lockCredit } from "@/modules/collections/credit";
 
 export type ReturnKind = "pos_sale" | "sales_order" | "supplier";
 export type ReturnStatus = "draft" | "pending_review" | "approved" | "posted" | "rejected" | "cancelled";
@@ -133,16 +140,14 @@ const CREATE_PERMISSION = { pos_sale: "pos.sell", sales_order: "sales.manage", s
 async function loadSource(tx: Tx, kind: ReturnKind, id: string): Promise<Source> {
   if (!z.uuid().safeParse(id).success) throw notFound("document");
   if (kind === "pos_sale") {
-    const r = await tx.query<{ number: string; created_at: Date; customer_id: string | null; branch_id: string; warehouse_id: string; method: string }>(
-      `SELECT p.number, p.created_at, p.customer_id, g.branch_id, g.warehouse_id, p.method
-         FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id JOIN pos_registers g ON g.id = s.register_id WHERE p.id = $1`,
+    const r = await tx.query<{ number: string; created_at: Date; customer_id: string | null; branch_id: string; warehouse_id: string; invoice_id: string | null }>(
+      `SELECT p.number, p.created_at, p.customer_id, g.branch_id, g.warehouse_id, i.id AS invoice_id
+         FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id JOIN pos_registers g ON g.id = s.register_id
+         LEFT JOIN invoices i ON i.pos_sale_id = p.id WHERE p.id = $1`,
       [id],
     );
     const p = r.rows[0];
     if (!p) throw notFound("sale");
-    // A return of a cashier sale refunds money. A sale on credit may not have been paid: its return
-    // must reduce the debt first (ERP phase 2, slice E). Until that exists it is refused, not guessed.
-    if (p.method === "credit") throw new AppError(409, "credit_sale_return", "a return of a sale on credit is not available yet");
     const ls = await tx.query<{ id: string; item_id: string; name: string; unit: string; qty: number; unit_price: string; discount: string; tax_bp: number; tax: string; cost: string }>(
       `SELECT l.id, l.item_id, i.name, i.unit, l.qty, l.unit_price, l.discount, l.tax_bp, l.tax, l.cost
          FROM pos_sale_lines l JOIN items i ON i.id = l.item_id WHERE l.sale_id = $1 ORDER BY l.id`,
@@ -150,7 +155,8 @@ async function loadSource(tx: Tx, kind: ReturnKind, id: string): Promise<Source>
     );
     return {
       kind, id, number: p.number, label: "إيصال بيع", branchId: p.branch_id, warehouseId: p.warehouse_id, date: p.created_at,
-      customerId: p.customer_id, supplierId: null, invoiceId: null,
+      // A sale on credit has an invoice: its return settles what is owed on it before anything is refunded.
+      customerId: p.customer_id, supplierId: null, invoiceId: p.invoice_id,
       lines: ls.rows.map((l) => ({
         id: l.id, itemId: l.item_id, name: l.name, unit: l.unit, qty: l.qty, unitPrice: toMinor(l.unit_price), taxBp: l.tax_bp,
         net: lineAmount(l.qty, toMinor(l.unit_price)) - toMinor(l.discount), tax: toMinor(l.tax), cost: toMinor(l.cost),
@@ -347,8 +353,8 @@ async function lockReturn(tx: Tx, id: string) {
   const sourceId = (x.pos_sale_id ?? x.sales_order_id ?? x.po_id)!;
   // Same order as createReturn: the original document first, then the return row.
   await lockSource(tx, x.kind, sourceId);
-  const again = await tx.query<{ status: ReturnStatus; refunded: string; total: string; approved_by: string | null }>(
-    "SELECT status, refunded, total, approved_by FROM return_documents WHERE id = $1 FOR UPDATE", [id],
+  const again = await tx.query<{ status: ReturnStatus; refunded: string; total: string; approved_by: string | null; settled: string; credited: string; customer_id: string | null; invoice_id: string | null }>(
+    "SELECT status, refunded, total, approved_by, settled, credited, customer_id, invoice_id FROM return_documents WHERE id = $1 FOR UPDATE", [id],
   );
   return { ...x, ...again.rows[0]!, sourceId };
 }
@@ -410,7 +416,7 @@ export async function setLineCondition(tx: Tx, ctx: Ctx, id: string, lineId: str
  * note (customer) or debit note (supplier). Refused while the company's
  * return policy has posting switched off.
  */
-export async function postReturn(tx: Tx, ctx: Ctx, id: string): Promise<{ noteNumber: string; total: number; cost: number }> {
+export async function postReturn(tx: Tx, ctx: Ctx, id: string): Promise<{ noteNumber: string; total: number; cost: number; /** The part that settled what was still owed on the invoice. */ settled: number }> {
   const x = await lockReturn(tx, id);
   requirePermission(ctx.access, "return.approve", x.branch_id);
   const settings = await getReturnSettings(tx);
@@ -459,6 +465,16 @@ export async function postReturn(tx: Tx, ctx: Ctx, id: string): Promise<{ noteNu
   }
   const total = subtotal + tax;
 
+  // What is still owed on the invoice of this sale takes the credit note first. The invoice is
+  // locked, so a payment being collected at the same moment and this return cannot both count
+  // the same debt. Only the rest is money owed back to the customer.
+  let settled = 0;
+  if (x.kind !== "supplier" && src.invoiceId && total > 0) {
+    const inv = await tx.query<{ total: string; paid: string }>("SELECT total, paid FROM invoices WHERE id = $1 FOR UPDATE", [src.invoiceId]);
+    const due = inv.rows[0] ? toMinor(inv.rows[0].total) - toMinor(inv.rows[0].paid) : 0;
+    settled = Math.min(total, Math.max(0, due));
+  }
+
   const entry: LineInput[] = [];
   if (x.kind === "supplier") {
     // The supplier owes the purchase price back; stock leaves at average cost; the gap is a price difference.
@@ -471,7 +487,8 @@ export async function postReturn(tx: Tx, ctx: Ctx, id: string): Promise<{ noteNu
   } else {
     if (subtotal > 0) entry.push({ accountCode: ACCOUNT.salesReturns, debit: subtotal });
     if (tax > 0) entry.push({ accountCode: ACCOUNT.vatPayable, debit: tax });
-    if (total > 0) entry.push({ accountCode: ACCOUNT.refundsPayable, credit: total });
+    if (settled > 0) entry.push({ accountCode: ACCOUNT.receivable, credit: settled });
+    if (total - settled > 0) entry.push({ accountCode: ACCOUNT.refundsPayable, credit: total - settled });
     if (backToStock > 0) entry.push({ accountCode: ACCOUNT.inventory, debit: backToStock });
     if (damaged > 0) entry.push({ accountCode: ACCOUNT.damagedReturns, debit: damaged });
     if (backToStock + damaged > 0) entry.push({ accountCode: ACCOUNT.costOfSales, credit: backToStock + damaged });
@@ -496,11 +513,19 @@ export async function postReturn(tx: Tx, ctx: Ctx, id: string): Promise<{ noteNu
   };
   await tx.query(
     `UPDATE return_documents SET status = 'posted', posted_by = $2, posted_at = now(), subtotal = $3, tax = $4, total = $5, cost = $6,
-            note_number = $7, snapshot = $8, journal_entry_id = $9 WHERE id = $1`,
-    [id, ctx.userId, subtotal, tax, total, cost, noteNumber, JSON.stringify(snapshot), entryId],
+            note_number = $7, snapshot = $8, journal_entry_id = $9, settled = $10 WHERE id = $1`,
+    [id, ctx.userId, subtotal, tax, total, cost, noteNumber, JSON.stringify(snapshot), entryId, settled],
   );
-  await audit(tx, ctx, "return.post", "return", id, { noteNumber, total, cost });
-  return { noteNumber, total, cost };
+  if (settled > 0) {
+    // The credit note on the invoice: a settlement row of its own (no money), pointing at the return's entry.
+    await tx.query(
+      "INSERT INTO payments (org_id, branch_id, invoice_id, amount, method, journal_entry_id, created_by) VALUES ($1, $2, $3, $4, 'return', $5, $6)",
+      [ctx.orgId, x.branch_id, src.invoiceId, settled, entryId, ctx.userId],
+    );
+    await tx.query("UPDATE invoices SET paid = paid + $2, status = CASE WHEN paid + $2 = total THEN 'paid' ELSE 'issued' END WHERE id = $1", [src.invoiceId, settled]);
+  }
+  await audit(tx, ctx, "return.post", "return", id, { noteNumber, total, cost, settledOnInvoice: settled, owedBack: x.kind === "supplier" ? 0 : total - settled });
+  return { noteNumber, total, cost, settled };
 }
 
 // ----------------------------------------------------------------- refunds --
@@ -533,7 +558,8 @@ export async function refundReturn(tx: Tx, ctx: Ctx, id: string, input: z.input<
   if (settings.refundNeedsSecondPerson && x.approved_by === ctx.userId) {
     throw new AppError(409, "same_person", "the person who approved the return cannot also pay it");
   }
-  const left = toMinor(x.total) - toMinor(x.refunded);
+  // What is owed back: the return, less what settled the invoice's debt, what was refunded and what was kept as credit.
+  const left = toMinor(x.total) - toMinor(x.settled) - toMinor(x.refunded) - toMinor(x.credited);
   if (d.amount > left) throw invalid(`only ${left} is left to refund`);
 
   // A cash refund of a cashier sale comes out of that register's drawer while its session is open.
@@ -570,6 +596,43 @@ export async function refundReturn(tx: Tx, ctx: Ctx, id: string, input: z.input<
   return { id: refundId, amount: d.amount };
 }
 
+/** The words a customer agrees to when money owed back from a return is kept as purchase credit. */
+export const RETURN_CREDIT_CONSENT_AR = "العميل وافق إن المبلغ المستحق له عن المرتجع يفضل رصيد مشتريات عنده بدل ما يستلمه، وده اختياره مش شرط من المحل.";
+
+/**
+ * Keeps what a posted return still owes the customer as their purchase credit, instead of
+ * paying it back, ONLY when the customer agrees (P2-OP-03: store credit never replaces a refund
+ * without their word; the refund stays available). Same person and rules as paying the refund.
+ * Dr مستحق للعملاء عن مرتجعات / Cr رصيد مشتريات للعملاء. No money moves.
+ */
+export async function creditReturnToCustomer(tx: Tx, ctx: Ctx, id: string, input: { amount: number; customerAgreed: boolean }): Promise<{ amount: number }> {
+  const amount = z.number().int().positive().parse(input.amount);
+  const x = await lockReturn(tx, id);
+  requirePermission(ctx.access, "return.refund", x.branch_id);
+  if (x.kind === "supplier" || !x.customer_id) throw invalid("only a customer's return can become their purchase credit");
+  if (x.status !== "posted") throw new AppError(409, "bad_transition", "only a posted return can be settled");
+  if (input.customerAgreed !== true) throw new AppError(400, "credit_needs_consent", "purchase credit needs the customer's agreement");
+  const settings = await getReturnSettings(tx);
+  if (settings.refundNeedsSecondPerson && x.approved_by === ctx.userId) throw new AppError(409, "same_person", "the person who approved the return cannot also settle it");
+  if (toMinor(x.credited) > 0) throw new AppError(409, "duplicate", "this return already has its purchase credit");
+  const left = toMinor(x.total) - toMinor(x.settled) - toMinor(x.refunded) - toMinor(x.credited);
+  if (amount > left) throw invalid(`only ${left} is left to settle`);
+  await lockCredit(tx, x.customer_id);
+  const entryId = await postSystemEntry(tx, ctx, {
+    date: await orgToday(tx), branchId: x.branch_id, memo: "مرتجع: رصيد مشتريات للعميل بموافقته", sourceType: "refund", sourceId: id,
+    lines: [{ accountCode: ACCOUNT.refundsPayable, debit: amount }, { accountCode: ACCOUNT.customerCredit, credit: amount }],
+  });
+  const consent = { agreed: true, statement: RETURN_CREDIT_CONSENT_AR, recordedBy: ctx.userId, recordedAt: new Date().toISOString(), amount };
+  await tx.query(
+    `INSERT INTO customer_credit_moves (org_id, branch_id, customer_id, amount, kind, return_id, journal_entry_id, created_by, consent)
+     VALUES ($1, $2, $3, $4, 'returned', $5, $6, $7, $8)`,
+    [ctx.orgId, x.branch_id, x.customer_id, amount, id, entryId, ctx.userId, JSON.stringify(consent)],
+  );
+  await tx.query("UPDATE return_documents SET credited = credited + $2 WHERE id = $1", [id, amount]);
+  await audit(tx, ctx, "return.credit", "return", id, { amount, consent });
+  return { amount };
+}
+
 // ----------------------------------------------------------------- reading --
 
 const VIEW_PERMISSIONS = ["pos.sell", "sales.manage", "purchase.manage", "return.approve", "return.refund", "journal.view"] as const;
@@ -582,16 +645,18 @@ export interface ReturnView {
   id: string; number: string; kind: ReturnKind; status: ReturnStatus; reason: string; reviewNote: string | null;
   sourceNumber: string; partyName: string | null; createdAt: string; createdBy: string;
   subtotal: number; tax: number; total: number; cost: number; refunded: number; noteNumber: string | null;
+  /** Settled what was owed on the invoice; kept as the customer's purchase credit; and what is still owed back. */
+  settled: number; credited: number; owedBack: number;
 }
 
-type ReturnRow = { id: string; number: string; kind: ReturnKind; status: ReturnStatus; reason: string; review_note: string | null; src: string; party: string | null; created_at: Date; maker: string; subtotal: string; tax: string; total: string; cost: string; refunded: string; note_number: string | null };
+type ReturnRow = { id: string; number: string; kind: ReturnKind; status: ReturnStatus; reason: string; review_note: string | null; src: string; party: string | null; created_at: Date; maker: string; subtotal: string; tax: string; total: string; cost: string; refunded: string; note_number: string | null ; settled: string; credited: string };
 
 /** Returns with their original document's number and the customer or supplier; `where` filters on d. */
 async function selectReturns(tx: Tx, where: string, params: unknown[]): Promise<ReturnView[]> {
   const r = await tx.query<ReturnRow>(
     `SELECT d.id, d.number, d.kind, d.status, d.reason, d.review_note,
             COALESCE(p.number, i.number, po.number) AS src, COALESCE(c.name, s.name) AS party, d.created_at, u.name AS maker,
-            d.subtotal, d.tax, d.total, d.cost, d.refunded, d.note_number
+            d.subtotal, d.tax, d.total, d.cost, d.refunded, d.note_number, d.settled, d.credited
        FROM return_documents d JOIN users u ON u.id = d.created_by
        LEFT JOIN pos_sales p ON p.id = d.pos_sale_id LEFT JOIN invoices i ON i.id = d.invoice_id LEFT JOIN purchase_orders po ON po.id = d.po_id
        LEFT JOIN customers c ON c.id = d.customer_id LEFT JOIN suppliers s ON s.id = d.supplier_id
@@ -603,6 +668,8 @@ async function selectReturns(tx: Tx, where: string, params: unknown[]): Promise<
     id: x.id, number: x.number, kind: x.kind, status: x.status, reason: x.reason, reviewNote: x.review_note, sourceNumber: x.src,
     partyName: x.party, createdAt: x.created_at.toISOString(), createdBy: x.maker, subtotal: toMinor(x.subtotal), tax: toMinor(x.tax),
     total: toMinor(x.total), cost: toMinor(x.cost), refunded: toMinor(x.refunded), noteNumber: x.note_number,
+    settled: toMinor(x.settled), credited: toMinor(x.credited),
+    owedBack: x.status === "posted" && x.kind !== "supplier" ? toMinor(x.total) - toMinor(x.settled) - toMinor(x.refunded) - toMinor(x.credited) : 0,
   }));
 }
 

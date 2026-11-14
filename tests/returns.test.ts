@@ -12,6 +12,7 @@ import { approvePurchaseOrder, createPurchaseOrder, createVendorBill, receivePur
 import { closeSession, openSession, sell } from "@/modules/pos/service";
 import { confirmSalesOrder, createQuote, deliverSalesOrder, invoiceSalesOrder } from "@/modules/sales/service";
 import { trialBalance } from "@/modules/ledger/service";
+import { getInvoiceDocument } from "@/modules/billing/service";
 import {
   approveReturn, cancelReturn, createReturn, getReturn, listReturns, postReturn, refundReturn, rejectReturn, returnableLines,
   setLineCondition, submitReturn, updateReturnSettings,
@@ -224,7 +225,11 @@ describe("returns of an invoiced order and fractions", () => {
     expect(p.total).toBe(1875 + 263); // 1.5 × 12.50, and 14% rounded half up from the line's own tax share
     expect(p.cost).toBe(1200);
     expect((await owner((tx, ctx) => stockLevels(tx, ctx))).find((l) => l.itemId === cable)!.qty).toBe(19);
-    await owner((tx, ctx) => refundReturn(tx, ctx, r.id, { amount: p.total, method: "transfer" }));
+    // The invoice was never paid, so the return takes its value off what the customer owes and
+    // nothing is paid back (ERP phase 2, slice E; before it, the unpaid amount was "refunded").
+    expect(p.settled).toBe(p.total);
+    expect(await code(owner((tx, ctx) => refundReturn(tx, ctx, r.id, { amount: p.total, method: "transfer" })))).toBe("invalid");
+    expect((await owner((tx, ctx) => getInvoiceDocument(tx, ctx, inv.id))).paid).toBe(p.total);
     const b = await books(s);
     expect(b.balanced).toBe(true);
     expect(b.net("1301")).toBe(b.stockValue);

@@ -108,7 +108,7 @@ try {
   const sheet = n(await p.eval(`document.querySelector('.doc-sheet').innerText.replace(/\\s+/g, ' ')`));
   const debt = n(await p.eval(`document.querySelector('.card.debt')?.innerText.replace(/\\s+/g, ' ') || ''`));
   await check('the receipt: a sale on credit of 1000 to the named customer, 300 paid at the sale, 700 left; it is not shown as a paid cash sale', /آجل/.test(said) && /700/.test(n(said)) && /آجل \(على حساب العميل\)/.test(sheet) && sheet.includes('عميل الآجل') && /المدفوع وقت البيع 300/.test(sheet) && /الباقي على العميل وقت البيع 700/.test(sheet) && /من غير ميعاد محدد/.test(sheet), sheet.slice(-260));
-  await check('under the receipt: the invoice of the debt, 300 collected so far, 700 still owed, and no «return» shortcut for a sale on credit', /INV-/.test(debt) && /اتحصّل لحد دلوقتي 300/.test(debt) && /الباقي على العميل 700/.test(debt) && !(await p.eval(`!!window.__t('a', 'اعمل مرتجع')`)), debt);
+  await check('under the receipt: the invoice of the debt, 300 collected so far, 700 still owed, and the sale can be returned from here', /INV-/.test(debt) && /اتحصّل لحد دلوقتي 300/.test(debt) && /الباقي على العميل 700/.test(debt) && (await p.eval(`!!window.__t('a', 'اعمل مرتجع')`)), debt);
   await check('the document still says it is internal, not an official tax e-invoice', /وليس فاتورة ضريبية إلكترونية رسمية/.test(sheet));
 
   // ---- the books

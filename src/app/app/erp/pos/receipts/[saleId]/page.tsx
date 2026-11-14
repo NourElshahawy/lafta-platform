@@ -24,7 +24,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
       {ok && <p className="flash ok no-print" role="status">{ok}</p>}
       <div className="row no-print">
         <Link className="button" href="/app/erp/pos">بيع جديد</Link><PrintButton />
-        {!doc.debt && <Link href={`/app/erp/returns/new?kind=pos_sale&source=${doc.id}`}>اعمل مرتجع</Link>}
+        <Link href={`/app/erp/returns/new?kind=pos_sale&source=${doc.id}`}>اعمل مرتجع</Link>
       </div>
       {doc.debt && (
         <section className="card debt no-print" aria-label="حساب الفاتورة دلوقتي">

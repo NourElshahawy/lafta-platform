@@ -4,7 +4,7 @@
 import { redirect } from "next/navigation";
 import { withOrg, type Ctx, type Tx } from "@/server/kernel/db";
 import {
-  approveReturn, cancelReturn, createReturn, postReturn, refundReturn, rejectReturn, setLineCondition, submitReturn, updateReturnSettings,
+  approveReturn, cancelReturn, createReturn, creditReturnToCustomer, postReturn, refundReturn, rejectReturn, setLineCondition, submitReturn, updateReturnSettings,
   type Condition, type ReturnKind,
 } from "@/modules/returns/service";
 import { errorMessage, formNumber, formQty, money, poundsToPiasters, requireSession } from "../../lib";
@@ -73,6 +73,13 @@ export async function refundAction(f: FormData) {
       overdrawReason: text(f, "overdrawReason") || undefined,
     }),
   );
+}
+
+/** What a return still owes the customer, kept as their purchase credit: only with the «العميل موافق» box ticked. */
+export async function returnCreditAction(f: FormData) {
+  const id = text(f, "returnId");
+  await run(detail(id), (r: { amount: number }) => `اتسجّل ${money(r.amount)} رصيد مشتريات للعميل بموافقته.`, (tx, ctx) =>
+    creditReturnToCustomer(tx, ctx, id, { amount: poundsToPiasters(f.get("amount")), customerAgreed: f.get("customerAgreed") === "on" }));
 }
 
 export async function returnSettingsAction(f: FormData) {

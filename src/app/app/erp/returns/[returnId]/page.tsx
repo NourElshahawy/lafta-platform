@@ -8,7 +8,7 @@ import { PrintButton } from "../../../print-button";
 import { DocumentSheet } from "../../document-sheet";
 import { ErpNav } from "../../erp-nav";
 import { OverdrawField } from "../../overdraw-field";
-import { refundAction, returnStepAction } from "../actions";
+import { refundAction, returnCreditAction, returnStepAction } from "../actions";
 import { CONDITION_AR, RETURN_KIND_AR, RETURN_STATUS_AR } from "../labels";
 
 const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل" };
@@ -34,7 +34,8 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
   } catch (e) {
     return <><ErpNav /><section className="card"><p>{errorMessage(e)}</p><Link href="/app/erp/returns">ارجع للمرتجعات</Link></section></>;
   }
-  const left = r.total - r.refunded;
+  // What is still to be settled: the return, less what it took off the debt of the invoice, what was paid back and what was kept as credit.
+  const left = r.kind === "supplier" ? r.total - r.refunded : r.status === "posted" ? r.owedBack : r.total;
   return (
     <>
       <div className="no-print"><ErpNav /></div>
@@ -68,6 +69,14 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
           </tbody>
         </table>
         <p><strong>الإجمالي: {money(r.total)}</strong>{r.status === "posted" ? ` · اترد ${money(r.refunded)} · المتبقي ${money(left)}` : " (تقديري لحد الترحيل)"}</p>
+        {r.status === "posted" && r.kind !== "supplier" && (r.settled > 0 || r.credited > 0) && (
+          <p className="small" role="status">
+            {r.settled > 0 && <>اتخصم من اللي على العميل في الفاتورة: <strong>{money(r.settled)}</strong>. </>}
+            {r.credited > 0 && <>رصيد مشتريات للعميل بموافقته: <strong>{money(r.credited)}</strong>. </>}
+            {left > 0 ? <>لسه مستحق للعميل: <strong>{money(left)}</strong>.</> : "مفيش مبلغ مستحق للعميل عن المرتجع ده."}
+          </p>
+        )}
+        {r.status !== "posted" && r.kind !== "supplier" && <p className="muted small">لو الفاتورة لسه عليها مبلغ، المرتجع بيتخصم منه الأول، والباقي بس هو اللي بيترد للعميل.</p>}
 
         <div className="booking-actions">
           {r.status === "draft" && r.can.edit && <Step id={r.id} step="submit" label="ابعت للمراجعة" />}
@@ -85,6 +94,14 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
               <select name="method" defaultValue="cash" aria-label="طريقة الرد"><option value="cash">كاش</option><option value="card">كارت</option><option value="transfer">تحويل</option></select>
               <OverdrawField show={r.canOverdraw} />
               <button>سجّل الرد</button>
+            </form>
+          )}
+          {r.status === "posted" && r.kind !== "supplier" && r.can.refund && left > 0 && r.credited === 0 && r.partyName && (
+            <form action={returnCreditAction} className="row return-credit">
+              <input type="hidden" name="returnId" value={r.id} />
+              <label>أو يفضل رصيد مشتريات للعميل (جنيه)<input name="amount" type="text" data-number="" inputMode="decimal" min={0.01} step="0.01" max={left / 100} defaultValue={left / 100} /></label>
+              <label className="row"><input type="checkbox" name="customerAgreed" required /> العميل موافق، وده اختياره (حقه يستلم المبلغ)</label>
+              <button className="secondary">سجّله رصيد مشتريات</button>
             </form>
           )}
         </div>

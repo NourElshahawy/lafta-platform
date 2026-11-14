@@ -239,7 +239,7 @@ describe("what a sale on credit refuses", () => {
     expect(await code(as(org.owner, org.orgId, (tx, ctx) => sell(tx, ctx, { ...base, lines: [{ itemId, qty: 1 }] })))).not.toBe("ok");
   });
 
-  it("another company sees nothing of the sale, its invoice or its payment; a return of a sale on credit waits for its own slice", async () => {
+  it("another company sees nothing of the sale, its invoice or its payment; its return is reachable by its own company only", async () => {
     const { org, itemId, customerId, sessionId } = await shop("محل العزل");
     const other = await newOrg("شركة غريبة");
     const sale = await as(org.owner, org.orgId, (tx, ctx) => sell(tx, ctx, { sessionId, method: "credit", customerId, paidNow: 30000, lines: [{ itemId, qty: 1 }] }));
@@ -248,6 +248,8 @@ describe("what a sale on credit refuses", () => {
     expect(await code(as(other.owner, other.orgId, (tx, ctx) => getReceipt(tx, ctx, sale.id)))).toBe("not_found");
     expect(await code(as(other.owner, other.orgId, (tx, ctx) => recordPayment(tx, ctx, { invoiceId: sale.credit!.invoiceId, amount: 100, method: "cash" })))).toBe("not_found");
     expect(await as(other.owner, other.orgId, (tx) => saleDebt(tx, sale.id))).toBeNull();
-    expect(await code(as(org.owner, org.orgId, (tx, ctx) => returnableLines(tx, ctx, "pos_sale", sale.id)))).toBe("credit_sale_return");
+    // Its return is available (slice E): the line can come back, and another company cannot reach it.
+    expect((await as(org.owner, org.orgId, (tx, ctx) => returnableLines(tx, ctx, "pos_sale", sale.id))).lines).toHaveLength(1);
+    expect(await code(as(other.owner, other.orgId, (tx, ctx) => returnableLines(tx, ctx, "pos_sale", sale.id)))).toBe("not_found");
   });
 });

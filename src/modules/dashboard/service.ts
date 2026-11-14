@@ -45,7 +45,7 @@ export async function todaySummary(tx: Tx, ctx: Ctx, now = new Date(), opts: { b
          WHERE a.type = 'revenue' AND e.status = 'posted' AND e.entry_date = $1::date
            AND ($3::uuid[] IS NULL OR e.branch_id = ANY($3))) AS revenue,
        (SELECT coalesce(sum(amount), 0) FROM payments
-         WHERE method <> 'customer_credit' AND (received_at AT TIME ZONE $2)::date = $1::date
+         WHERE method IN ('cash', 'card', 'transfer') AND (received_at AT TIME ZONE $2)::date = $1::date
            AND ($3::uuid[] IS NULL OR branch_id = ANY($3))) AS collected,
        (SELECT count(*) FROM bookings
          WHERE (starts_at AT TIME ZONE $2)::date = $1::date

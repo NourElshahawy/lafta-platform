@@ -2,7 +2,7 @@
 // check does not have to sign up again and again (sign-up is limited per address and hour, and
 // that limit is not touched here: no counter is read, changed or removed).
 //
-//   DATABASE_URL=<app role url of lafta_acceptance_checks…> npx tsx scripts/browser/check-company.ts "اسم المحل" [--cashier]
+//   DATABASE_URL=<app role url of lafta_acceptance_checks…> npx tsx scripts/browser/check-company.ts "اسم المحل" [--cashier] [--returns-policy]
 //
 // It calls the same functions the sign-up route calls (account, company, the ERP as the chosen
 // system), so the company is what a sign-up would have made. With --cashier it also adds one
@@ -16,10 +16,12 @@
 // Output: one JSON line { email, password, orgName, cashier? } on stdout, for the calling check
 // only. The passwords are random, used for that run, and written nowhere.
 import { randomBytes } from "node:crypto";
+import { Client } from "pg";
 import { getPool, withNewOrg, withOrg, withUser } from "@/server/kernel/db";
 import { createUser } from "@/modules/identity/service";
 import { addMember, createOrganization, newOrgId } from "@/modules/orgs/service";
 import { DEFAULT_BRANCH_NAME, initialProducts, recordInitialChoice } from "@/modules/onboarding/first-run";
+import { updateReturnSettings } from "@/modules/returns/service";
 
 export const CHECKS_DB = /^lafta_acceptance_checks(_[a-z0-9]+)?$/;
 
@@ -53,6 +55,27 @@ async function main() {
       await addMember(tx, ctx, { email: c.email, name: "كاشير الفحص", roleKey: "receptionist", branchId: b.rows[0]!.id });
     });
     cashier = c;
+  }
+  // With --returns-policy: the fixture a return check needs. Posting a return is closed until the
+  // platform has a recorded approval of the company's return policy (founder + accountant), which
+  // only the database owner can write. Here a record MARKED AS A CHECK FIXTURE is written for this
+  // one throwaway company, in the checks' database only (the name is verified again), and the
+  // company's own switch is turned on by its owner. It approves nothing for any real company.
+  if (process.argv.includes("--returns-policy")) {
+    const ownerUrl = process.env.CHECKS_OWNER_DATABASE_URL;
+    if (!ownerUrl) throw new Error("CHECKS_OWNER_DATABASE_URL is needed for --returns-policy");
+    const ownerDb = decodeURIComponent(new URL(ownerUrl).pathname.replace(/^\//, ""));
+    if (ownerDb !== db || !CHECKS_DB.test(ownerDb)) throw new Error(`refusing to record a policy fixture in "${ownerDb}"`);
+    const owner = new Client({ connectionString: ownerUrl });
+    await owner.connect();
+    try {
+      await owner.query(
+        `INSERT INTO platform_policy_approvals (policy_key, for_org, policy_version, founder_approval, accountant_approval, reference)
+         VALUES ('returns.posting', $1, 'check-fixture', 'browser check fixture', 'browser check fixture', 'not a real approval: a throwaway company in the checks database')`,
+        [orgId],
+      );
+    } finally { await owner.end(); }
+    await withOrg(ownerId, orgId, (tx, ctx) => updateReturnSettings(tx, ctx, { postingEnabled: true, windowDays: null, refundNeedsSecondPerson: false }));
   }
   await getPool().end();
   process.stdout.write(JSON.stringify({ email, password, orgName, ...(cashier ? { cashier } : {}) }) + "\n");
