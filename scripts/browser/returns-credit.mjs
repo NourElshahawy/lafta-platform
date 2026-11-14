@@ -119,7 +119,7 @@ try {
   await check('the books at the end: cash 600 (300 + 400 − 100), nobody owes, nothing is owed back, returns 400, stock 840 (14 chairs), and it balances', has(b2.bs, 'الصندوق', /= 600 /) && !b2.bs.some((x) => x.includes('1201')) && !b2.bs.some((x) => x.includes('2103')) && b2.pl.some((x) => x.includes('مردودات المبيعات') && /400/.test(x)) && has(b2.bs, 'المخزون', /= 840 /) && b2.balanced, [...b2.pl, ...b2.bs].join(' | ').slice(0, 420));
   await go('/app/erp/invoices/' + (await (async () => { await go(receipt); return p.eval(`document.querySelector('.card.debt a[href^="/app/erp/invoices/"]').getAttribute('href').split('/').pop()`); })()));
   const inv = await main();
-  await check('the invoice still says 1000, and lists what settled it: the cash payments and the two credit notes (no money)', /الإجمالي 1000 جنيه/.test(inv) && (inv.match(/مرتجع \(إشعار دائن، من غير فلوس\)/g) || []).length === 2 && /اتدفعت بالكامل/.test(inv), inv.slice(-420));
+  await check('the invoice still says 1000 and says what was money and what was not: 700 received, 300 settled by the two credit notes, nothing owed; it is never called «paid 1000»', /الإجمالي 1000 جنيه/.test(inv) && (inv.match(/مرتجع \(إشعار دائن، من غير فلوس\)/g) || []).length === 2 && /فلوس اتقبضت \(كاش، كارت، تحويل\) 700 جنيه/.test(inv) && /اتسوّى بإشعارات دائنة[^0-9]*300 جنيه/.test(inv) && /الفاتورة اتسوّت بالكامل/.test(inv) && !/اتدفعت بالكامل|المدفوع لحد دلوقتي/.test(inv), inv.slice(-420));
 
   // ---- a cashier may start a return, not approve or post it
   await signIn(acc.cashier);

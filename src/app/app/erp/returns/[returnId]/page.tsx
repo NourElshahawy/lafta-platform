@@ -95,6 +95,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
               <select name="method" defaultValue="cash" aria-label="طريقة الرد"><option value="cash">كاش</option><option value="card">كارت</option><option value="transfer">تحويل</option></select>
               <OverdrawField show={r.canOverdraw} />
               <button>سجّل الرد</button>
+              {r.kind === "pos_sale" && <p className="muted small full">الرد الكاش بيتصرف من درج الكاشير اللي اتباعت منه البيعة: لازم ورديته تكون مفتوحة والدرج فيه المبلغ. غير كده رد بتحويل.</p>}
             </form>
           )}
           {r.status === "posted" && r.kind !== "supplier" && r.can.refund && left > 0 && r.credited === 0 && r.partyName && (
