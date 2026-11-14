@@ -22,6 +22,7 @@ import { createBranch } from "@/modules/orgs/service";
 import { saleTaxRate } from "@/modules/tax/status";
 import { openInvoiceForPosSale, recordPayment, settleInvoiceFromCredit, type SaleDebt } from "@/modules/billing/service";
 import { creditBalance, lockCredit, useCredit } from "@/modules/collections/credit";
+import { drawerCash } from "./drawer";
 
 export const registerSchema = z.object({ name: z.string().trim().min(1).max(80), warehouseId: z.uuid() });
 
@@ -543,23 +544,8 @@ export async function closeSession(
   const s = await lockSession(tx, sessionId);
   requirePermission(ctx.access, "pos.sell", s.register.branch_id);
   if (s.status !== "open") throw new AppError(409, "session_closed", "this session is already closed");
-  const c = await tx.query<{ cash: string }>(
-    "SELECT COALESCE(sum(total - credit_applied), 0) AS cash FROM pos_sales WHERE session_id = $1 AND method = 'cash'",
-    [sessionId],
-  );
-  // Cash refunds of returns paid from this drawer during the session.
-  const out = await tx.query<{ cash: string }>(
-    "SELECT COALESCE(sum(amount), 0) AS cash FROM refunds WHERE pos_session_id = $1 AND method = 'cash'",
-    [sessionId],
-  );
-  // Cash payments taken at this till during the shift (the first payment of a sale on credit).
-  // A receipt counts with its whole amount: what it kept as the customer's credit is cash in the drawer too.
-  const got = await tx.query<{ cash: string }>(
-    `SELECT COALESCE((SELECT sum(amount) FROM payments WHERE pos_session_id = $1 AND method = 'cash' AND receipt_id IS NULL), 0)
-          + COALESCE((SELECT sum(amount) FROM receipts WHERE pos_session_id = $1 AND method = 'cash'), 0) AS cash`,
-    [sessionId],
-  );
-  const expected = toMinor(s.opening_cash) + toMinor(c.rows[0]!.cash) + toMinor(got.rows[0]!.cash) - toMinor(out.rows[0]!.cash);
+  // Opening cash, plus cash sales and cash taken at this till, less cash paid out of it (pos/drawer.ts).
+  const expected = await drawerCash(tx, sessionId);
   const difference = countedCash - expected;
   let entryId: string | null = null;
   if (difference !== 0) {

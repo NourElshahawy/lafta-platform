@@ -19,6 +19,7 @@
 //   when posting is switched on is the proposal documented in the README:
 //   the original price, discount, tax and cost, in proportion, as new
 //   reversing entries. Posted entries are never edited.
+import { takeFromSaleDrawer } from "@/modules/pos/drawer";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchesFor, can, requirePermission } from "@/server/kernel/access";
@@ -562,16 +563,12 @@ export async function refundReturn(tx: Tx, ctx: Ctx, id: string, input: z.input<
   const left = toMinor(x.total) - toMinor(x.settled) - toMinor(x.refunded) - toMinor(x.credited);
   if (d.amount > left) throw invalid(`only ${left} is left to refund`);
 
-  // A cash refund of a cashier sale comes out of that register's drawer while its session is open.
+  // A cash refund of a cashier sale comes out of the drawer of the till it was sold at: that
+  // till must have an open shift and its drawer must hold the amount, checked here with the
+  // shift locked. Cash elsewhere in the company does not count (the company-wide check below
+  // stays as well). With no open shift or a short drawer the refund goes by transfer, or waits.
   let sessionId: string | null = null;
-  if (x.kind === "pos_sale" && d.method === "cash") {
-    const s = await tx.query<{ id: string }>(
-      `SELECT s2.id FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id
-         JOIN pos_sessions s2 ON s2.register_id = s.register_id AND s2.status = 'open' WHERE p.id = $1`,
-      [x.pos_sale_id],
-    );
-    sessionId = s.rows[0]?.id ?? null;
-  }
+  if (x.kind === "pos_sale" && d.method === "cash") sessionId = await takeFromSaleDrawer(tx, x.pos_sale_id!, d.amount);
   const money = d.method === "cash" ? ACCOUNT.cash : ACCOUNT.bank;
   const lines: LineInput[] = x.kind === "supplier"
     ? [{ accountCode: money, debit: d.amount }, { accountCode: ACCOUNT.payable, credit: d.amount }]

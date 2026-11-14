@@ -171,6 +171,8 @@ export function errorMessage(e: unknown): string {
       case "closed": return "ده اتقفل خلاص ومينفعش يتغيّر.";
       case "session_open": return "نقطة البيع دي عليها وردية مفتوحة بالفعل.";
       case "session_closed": return "الوردية دي اتقفلت.";
+      case "drawer_closed": return "الكاشير اللي اتباعت منه العملية دي مفيش عليه وردية مفتوحة، فمفيش درج تتصرف منه الفلوس. افتح وردية على نفس الكاشير، أو رد المبلغ بتحويل.";
+      case "drawer_short": return "الدرج بتاع الكاشير ده مفيهوش المبلغ ده دلوقتي، حتى لو خزنة الشركة فيها. رد اللي الدرج يكفّيه، أو رد المبلغ بتحويل.";
       case "rejected":
         if (e.message.includes("is closed")) return "الفترة المحاسبية دي مقفولة.";
         return "البيانات دي مرفوضة من قواعد الحسابات.";
