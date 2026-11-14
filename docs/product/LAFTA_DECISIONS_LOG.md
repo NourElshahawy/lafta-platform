@@ -1352,3 +1352,14 @@ Source: the founder's explicit go-ahead of 2026-11-14 and the phase 2 package (k
 | P2-A-06 | A return of a sale on credit is refused until slice E (it must reduce the debt before any money goes back). Cash sales return as before. |
 
 Dependency notes (the package allows a reorder with a written reason): a saved draft in the database belongs to slice D, where an approval must bind to an exact draft revision; in slice A a refused sale goes back to the form with everything the seller chose, as in phase 1. The screen that collects later payments across invoices is slice B; the payment service already takes a later payment of one invoice.
+
+### Slice B — collecting from a customer, split over their invoices (built)
+
+| ID | What the code does |
+|---|---|
+| P2-B-01 | «التحصيل من العملاء» (`/app/erp/collections`, for whoever holds `payment.collect`): customers who owe, what each owes invoice by invoice, and one form for one payment. |
+| P2-B-02 | One receipt (`receipts`, number REC-…) is the one record of the money. Its split is rows of the existing `payments` table that carry its id (one per invoice). It posts ONE entry for its amount: Dr الصندوق or البنك / Cr العملاء. Collecting is never revenue. A receipt can be inserted and read only; it is never edited or deleted. |
+| P2-B-03 | The split is suggested as CONFIRMED (PH2-COL-ALLOC-02, PH2-COL-DUE-FALLBACK-03): due first; no due date counts from the issue date; equal due dates by the earlier issue date. The last tie-break (invoice number, then id, in plain character order) is a technical detail, PROPOSED. The person may change every part before confirming; the receipt keeps the suggestion next to what was confirmed and says when they differ (audit `receipt.record`). |
+| P2-B-04 | The server holds: only this customer's open invoices in this company; no invoice above what it is owed; the split equal to the amount; `payment.collect` in the invoices' branch; one receipt per idempotency key. Invoices are locked in a fixed order, so two people collecting the same debt at once cannot both succeed. |
+| P2-B-05 | Cash may be put in an open till shift (the drawer then expects it) or kept as the shop's cash. |
+| P2-B-06 | A receipt covers one branch's invoices; a customer who owes in two branches is collected in each (V9 open question 5 stays open). An amount above everything owed is refused: keeping an excess needs the customer's agreement (slice C). |

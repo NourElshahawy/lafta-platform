@@ -27,6 +27,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
       <DocumentSheet doc={doc.snapshot} rebuilt={doc.rebuilt}>
         <section className="doc-payments">
           <p><strong>المدفوع لحد دلوقتي:</strong> {money(doc.paid)} · {due > 0 ? `المتبقي ${money(due)}` : "اتدفعت بالكامل"}</p>
+          {due > 0 && <p className="no-print"><Link href={`/app/erp/collections?customer=${doc.customerId}`}>سجّل تحصيل من العميل</Link></p>}
           {doc.payments.length > 0 && (
             <ul className="small">
               {doc.payments.map((p, i) => (

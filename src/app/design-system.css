@@ -724,3 +724,8 @@ input[aria-invalid="true"] { border-color: var(--danger); background: var(--dang
 .sale-owed { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; padding: 12px 16px; border-radius: var(--radius-control); background: var(--danger-soft); border: 1px solid var(--danger-line); }
 .sale-owed strong { font-size: 18px; }
 .card.debt { border-color: var(--danger-line); background: var(--danger-soft); }
+
+/* Collections: a payment split over invoices (ERP phase 2, slice B). */
+.collect-table input { max-width: 130px; }
+.collect-sum { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 12px 16px; margin: 0; border-radius: var(--radius-control); background: var(--danger-soft); border: 1px solid var(--danger-line); }
+.collect-sum.ok { background: var(--lime-tint); border-color: var(--lime-line); }

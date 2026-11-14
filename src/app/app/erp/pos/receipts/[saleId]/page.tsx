@@ -13,7 +13,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   try {
     doc = await withOrg(user.id, org.id, async (tx, ctx) => {
       const receipt = await getReceipt(tx, ctx, saleId); // checks who may open this branch's sales
-      return { ...receipt, debt: await saleDebt(tx, saleId) };
+      return { ...receipt, debt: await saleDebt(tx, saleId), canCollect: ctx.access.grants.has("payment.collect") };
     });
   } catch (e) {
     return <section className="card"><p>{errorMessage(e)}</p><Link href="/app/erp/pos">ارجع للكاشير</Link></section>;
@@ -34,7 +34,10 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
             {doc.debt.due > 0 && <> · {doc.debt.dueDate ? <>ميعاد السداد <bdi dir="ltr">{doc.debt.dueDate}</bdi></> : "من غير ميعاد سداد محدد"}</>}
           </p>
           <p className="muted small">اللي اتحصّل وقت البيع متسجّل كتحصيل مستقل، مش جزء من البيعة.</p>
-          <Link href={`/app/erp/invoices/${doc.debt.invoiceId}`}>افتح الفاتورة وتحصيلاتها</Link>
+          <p className="row">
+            {doc.debt.due > 0 && doc.canCollect && <Link className="button secondary" href={`/app/erp/collections?customer=${doc.debt.customerId}`}>سجّل تحصيل من العميل</Link>}
+            <Link href={`/app/erp/invoices/${doc.debt.invoiceId}`}>افتح الفاتورة وتحصيلاتها</Link>
+          </p>
         </section>
       )}
       <DocumentSheet doc={doc.snapshot} rebuilt={doc.rebuilt} />

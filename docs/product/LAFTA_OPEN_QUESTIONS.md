@@ -240,3 +240,6 @@ Legal and tax points are release gates for a qualified accountant or lawyer, not
 | Q-P2-RETURN-CREDIT-01 | OPEN until slice E | Return of a sale on credit. | Refused with a clear message. |
 | Q-P2-OFFLINE-01 | OPEN (architecture gate) | Trusted branch-local approval and offline collection (P2-OP-02, LOCAL-BRANCH-INDEPENDENCE). | Not built. Every sale, payment and approval needs the server; nothing is queued in the browser. |
 | Q-LOCAL-03 | OPEN | While disconnected, does each branch own its stock, calendar and sales, with company reports delayed? | Not built. |
+| Q-P2-COLLECT-BRANCH-01 | OPEN (V9 question 5) | May one branch collect another branch's invoices of the same customer in one receipt? | No: one receipt, one branch; the collector needs `payment.collect` in that branch. |
+| Q-P2-COLLECT-TIE-01 | PROPOSED | The last tie-break of the suggested order when due date and issue date are equal. | Invoice number, then id, in plain character order. |
+| Q-P2-RECEIPT-REVERSE-01 | OPEN until slice E | Correcting a wrong receipt (wrong customer, wrong amount). | Not possible from the screens: a receipt is insert-only. A linked reversal comes with slice E. |

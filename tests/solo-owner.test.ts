@@ -193,7 +193,7 @@ describe("the systems catalog", () => {
     expect(open(await as(org.owner, org.orgId, async (_tx, ctx) => navSystems(ctx.access)))).toEqual(["ai", "erp", "store"]);
     // The cashier's menu follows both the company's choice and the role: selling in the ERP, nothing else.
     expect(open(await as(cashier, org.orgId, async (_tx, ctx) => navSystems(ctx.access)))).toEqual(["erp"]);
-    expect(visibleLinks(systemByKey("erp")!, await as(cashier, org.orgId, async (_tx, ctx) => ctx.access)).map((l) => l.href)).toEqual(["/app/erp/pos", "/app/erp/returns"]);
+    expect(visibleLinks(systemByKey("erp")!, await as(cashier, org.orgId, async (_tx, ctx) => ctx.access)).map((l) => l.href)).toEqual(["/app/erp/pos", "/app/erp/collections", "/app/erp/returns"]);
 
     // Saving the same choice again writes nothing new; changing it is audited per product.
     const audits = async () => (await one(org, "SELECT 1 FROM audit_log WHERE action LIKE 'product.%'")).length;
@@ -221,7 +221,7 @@ describe("the ERP's sections are grouped, not changed", () => {
   it("keeps every route and permission, puts each under a heading, and sells first", () => {
     const erp = systemByKey("erp")!;
     expect(erp.links.map((l) => l.href).sort()).toEqual([
-      "/app/erp", "/app/erp/assets", "/app/erp/expenses", "/app/erp/items", "/app/erp/manufacturing", "/app/erp/payroll", "/app/erp/pos",
+      "/app/erp", "/app/erp/assets", "/app/erp/collections", "/app/erp/expenses", "/app/erp/items", "/app/erp/manufacturing", "/app/erp/payroll", "/app/erp/pos",
       "/app/erp/purchases", "/app/erp/reports", "/app/erp/returns", "/app/erp/sales", "/app/erp/stock", "/app/erp/treasury",
     ]);
     expect(erp.links[0]).toMatchObject({ href: "/app/erp", permission: "inventory.view" });
@@ -229,6 +229,7 @@ describe("the ERP's sections are grouped, not changed", () => {
     expect([...new Set(erp.links.map((l) => l.groupAr).filter(Boolean))]).toEqual(["البيع والكاشير", "الأصناف والمخزون", "المشتريات والموردون", "الحسابات والخزنة", "التقارير"]);
     const perm = Object.fromEntries(erp.links.map((l) => [l.href, l.permission]));
     expect(perm["/app/erp/pos"]).toBe("pos.sell");
+    expect(perm["/app/erp/collections"]).toBe("payment.collect"); // collecting is its own right, not part of selling
     expect(perm["/app/erp/treasury"]).toBe("journal.view");
     expect(perm["/app/erp/payroll"]).toBe("payroll.manage");
     expect(perm["/app/erp/reports"]).toBe("reports.view");

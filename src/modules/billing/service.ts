@@ -229,7 +229,7 @@ export async function openInvoiceForPosSale(
 }
 
 /** What a customer still owes on the invoice of a cashier sale, for the receipt page and the sales list. */
-export interface SaleDebt { invoiceId: string; invoiceNumber: string; total: number; paid: number; due: number; dueDate: string | null }
+export interface SaleDebt { invoiceId: string; invoiceNumber: string; customerId: string; total: number; paid: number; due: number; dueDate: string | null }
 
 async function invoiceSnapshot(
   tx: Tx,
@@ -252,6 +252,8 @@ export interface InvoiceDocument extends DocumentView {
   payments: { amount: number; method: string; receivedAt: string }[];
   /** The sales order it was issued for, if any (returns start from it). */
   salesOrderId: string | null;
+  /** Whose debt it is (collections start from the customer). */
+  customerId: string;
 }
 
 /** May this person open invoices of this branch. */
@@ -282,7 +284,7 @@ export async function getInvoiceDocument(tx: Tx, ctx: Ctx, invoiceId: string): P
     [invoiceId],
   );
   const live = {
-    paid: toMinor(i.paid), status: i.status, salesOrderId: i.sales_order_id,
+    paid: toMinor(i.paid), status: i.status, salesOrderId: i.sales_order_id, customerId: i.customer_id,
     payments: pays.rows.map((p) => ({ amount: toMinor(p.amount), method: p.method, receivedAt: p.received_at.toISOString() })),
   };
   if (i.snapshot) return { id: i.id, snapshot: i.snapshot, rebuilt: false, ...live };

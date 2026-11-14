@@ -381,13 +381,13 @@ export async function sell(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>):
 
 /** The debt of a cashier sale made on credit, as it stands now; null for a sale paid in full. Callers check who may read it. */
 export async function saleDebt(tx: Tx, saleId: string): Promise<SaleDebt | null> {
-  const r = await tx.query<{ id: string; number: string; total: string; paid: string; due_date: string | null }>(
-    "SELECT id, number, total, paid, to_char(due_date, 'YYYY-MM-DD') AS due_date FROM invoices WHERE pos_sale_id = $1",
+  const r = await tx.query<{ id: string; number: string; customer_id: string; total: string; paid: string; due_date: string | null }>(
+    "SELECT id, number, customer_id, total, paid, to_char(due_date, 'YYYY-MM-DD') AS due_date FROM invoices WHERE pos_sale_id = $1",
     [saleId],
   );
   const i = r.rows[0];
   if (!i) return null;
-  return { invoiceId: i.id, invoiceNumber: i.number, total: toMinor(i.total), paid: toMinor(i.paid), due: toMinor(i.total) - toMinor(i.paid), dueDate: i.due_date };
+  return { invoiceId: i.id, invoiceNumber: i.number, customerId: i.customer_id, total: toMinor(i.total), paid: toMinor(i.paid), due: toMinor(i.total) - toMinor(i.paid), dueDate: i.due_date };
 }
 
 /**
