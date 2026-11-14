@@ -94,7 +94,7 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
                   <tr key={r.id}>
                     <td><bdi dir="ltr">{r.number}</bdi></td>
                     <td>{new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeStyle: "short", timeZone: d.tz }).format(new Date(r.receivedAt))}</td>
-                    <td>{r.customerName}</td><td>{money(r.amount)}</td><td>{METHOD[r.method] ?? r.method}</td>
+                    <td>{r.customerName}</td><td>{money(r.amount)}{r.reversed ? <span className="state disabled"> اتعكس</span> : null}</td><td>{METHOD[r.method] ?? r.method}</td>
                     <td><Link href={`/app/erp/collections/receipts/${r.id}`}>إيصال التحصيل</Link></td>
                   </tr>
                 ))}

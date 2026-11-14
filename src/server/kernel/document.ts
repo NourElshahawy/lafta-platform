@@ -50,7 +50,13 @@ export interface DocSnapshot {
   source: string | null;
   /** What `source` is, e.g. "فاتورة" or "إيصال بيع"; defaults to a sales order. */
   sourceLabel?: string;
-  /** Credit and debit notes: why the goods came back. */
+  /**
+   * A credit note that is not a return of goods: `not_delivered` cancels an invoice issued by
+   * mistake whose goods never left the shop; `value` reduces an invoice while the goods stay with
+   * the customer (modules/billing/adjustments). Absent on a return's note.
+   */
+  noteKind?: "not_delivered" | "value";
+  /** Credit and debit notes: why the goods came back, or why the invoice was corrected. */
   reason?: string;
   lines: DocLine[];
   subtotal: number;
@@ -89,7 +95,7 @@ export async function docParties(
  */
 export interface DocBrand { logo: string | null; asIssued: boolean }
 
-const BRAND_TABLES = { pos_sale: "pos_sales", invoice: "invoices", return: "return_documents", receipt: "receipts" } as const;
+const BRAND_TABLES = { pos_sale: "pos_sales", invoice: "invoices", return: "return_documents", receipt: "receipts", adjustment: "invoice_adjustments" } as const;
 
 export async function documentBrand(tx: Tx, kind: keyof typeof BRAND_TABLES, id: string): Promise<DocBrand> {
   const r = await tx.query<{ identity_kept: boolean; logo: string | null }>(

@@ -8,6 +8,12 @@ const KIND: Record<DocSnapshot["kind"], string> = {
   pos_receipt: "إيصال بيع", invoice: "فاتورة", credit_note: "إشعار دائن (مرتجع من عميل)", debit_note: "إشعار مدين (مرتجع لمورد)",
 };
 
+/** A credit note that corrects an invoice without goods coming back says so in its title. */
+const NOTE_KIND: Record<NonNullable<DocSnapshot["noteKind"]>, string> = {
+  not_delivered: "إشعار دائن: إلغاء فاتورة صدرت بالغلط (البضاعة ماخرجتش من المحل)",
+  value: "إشعار دائن: تصحيح قيمة فاتورة (من غير مرتجع بضاعة)",
+};
+
 const qty = (n: number) => (Number.isInteger(n) ? count(n) : new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 3 }).format(n));
 const percent = (bp: number) => `${new Intl.NumberFormat("ar-EG", { maximumFractionDigits: 2 }).format(bp / 100)}٪`;
 
@@ -32,7 +38,7 @@ export function DocumentSheet({ doc, rebuilt, children, brand }: {
           <p>{doc.branch.name}{doc.branch.address ? ` · ${doc.branch.address}` : ""}</p>
         </div>
         <div className="doc-meta">
-          <strong>{KIND[doc.kind]}</strong>
+          <strong>{doc.noteKind ? NOTE_KIND[doc.noteKind] : KIND[doc.kind]}</strong>
           <p>رقم <bdi dir="ltr">{doc.number}</bdi></p>
           <p>{when}</p>
         </div>

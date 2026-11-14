@@ -54,7 +54,7 @@ export const PRODUCT_PERMISSIONS: Record<ProductKey, readonly Permission[]> = {
   booking: ["booking.view", "booking.manage"],
   crm: ["crm.view", "crm.manage"],
   erp: [
-    "inventory.view", "inventory.manage", "purchase.manage", "purchase.approve", "sales.manage", "pos.sell", "pos.manage", "sale.credit",
+    "inventory.view", "inventory.manage", "purchase.manage", "purchase.approve", "sales.manage", "pos.sell", "pos.manage", "sale.credit", "receipt.reverse", "invoice.adjust",
     "price.override", "discount.give", "price.manage", "return.approve", "return.refund", "manufacturing.manage", "assets.manage",
     "payroll.manage", "payroll.approve",
   ],

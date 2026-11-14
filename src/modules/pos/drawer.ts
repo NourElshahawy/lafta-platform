@@ -19,7 +19,9 @@ export async function drawerCash(tx: Tx, sessionId: string): Promise<number> {
             COALESCE((SELECT sum(total - credit_applied) FROM pos_sales WHERE session_id = s.id AND method = 'cash'), 0) AS sales,
             COALESCE((SELECT sum(amount) FROM payments WHERE pos_session_id = s.id AND method = 'cash' AND receipt_id IS NULL), 0)
               + COALESCE((SELECT sum(amount) FROM receipts WHERE pos_session_id = s.id AND method = 'cash'), 0) AS got,
-            COALESCE((SELECT sum(amount) FROM refunds WHERE pos_session_id = s.id AND method = 'cash'), 0) AS out
+            COALESCE((SELECT sum(amount) FROM refunds WHERE pos_session_id = s.id AND method = 'cash'), 0)
+              + COALESCE((SELECT sum(amount) FROM receipt_reversals WHERE pos_session_id = s.id), 0)
+              + COALESCE((SELECT sum(total - settled) FROM invoice_adjustments WHERE pos_session_id = s.id AND back_as = 'cash'), 0) AS out
        FROM pos_sessions s WHERE s.id = $1`,
     [sessionId],
   );

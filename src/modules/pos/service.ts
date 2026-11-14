@@ -100,7 +100,9 @@ export interface RegisterView {
   warehouseId: string;
   warehouseName: string;
   openSession: {
-    id: string; openedAt: string; openingCash: number; sales: number; cashSales: number; cardSales: number; cashRefunds: number; count: number;
+    id: string; openedAt: string; openingCash: number; sales: number; cashSales: number; cardSales: number;
+    /** Cash paid out of this drawer in the shift: refunds of returns, money given back on a corrected invoice, and wrong collections reversed. */
+    cashRefunds: number; count: number;
     /** Sold on credit in this shift (owed, not received), and the cash and card payments taken at this till. */
     creditSales: number; cashCollected: number; cardCollected: number;
     /** Settled from customers' purchase credit in this shift (no money came in for it). */
@@ -122,7 +124,9 @@ export async function listRegisters(tx: Tx, ctx: Ctx): Promise<RegisterView[]> {
             COALESCE((SELECT sum(amount) FROM payments y WHERE y.pos_session_id = s.id AND y.method = 'cash' AND y.receipt_id IS NULL), 0)
               + COALESCE((SELECT sum(amount) FROM receipts r WHERE r.pos_session_id = s.id AND r.method = 'cash'), 0) AS got_cash,
             COALESCE((SELECT sum(amount) FROM payments y WHERE y.pos_session_id = s.id AND y.method IN ('card', 'transfer') AND y.receipt_id IS NULL), 0) AS got_card,
-            COALESCE((SELECT sum(amount) FROM refunds f WHERE f.pos_session_id = s.id AND f.method = 'cash'), 0) AS refunds,
+            COALESCE((SELECT sum(amount) FROM refunds f WHERE f.pos_session_id = s.id AND f.method = 'cash'), 0)
+              + COALESCE((SELECT sum(amount) FROM receipt_reversals v WHERE v.pos_session_id = s.id), 0)
+              + COALESCE((SELECT sum(total - settled) FROM invoice_adjustments j WHERE j.pos_session_id = s.id AND j.back_as = 'cash'), 0) AS refunds,
             (SELECT count(*)::int FROM pos_sales p WHERE p.session_id = s.id) AS n
        FROM pos_registers g JOIN warehouses w ON w.id = g.warehouse_id
        LEFT JOIN pos_sessions s ON s.register_id = g.id AND s.status = 'open'

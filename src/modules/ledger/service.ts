@@ -81,7 +81,7 @@ export const ACCOUNT = {
 export type SystemSource =
   | "invoice" | "payment" | "goods_receipt" | "vendor_bill" | "supplier_payment" | "delivery" | "stock_adjustment"
   | "pos_sale" | "pos_close" | "payroll" | "payroll_payment" | "mo_start" | "mo_complete" | "fixed_asset" | "depreciation"
-  | "maintenance_part" | "expense" | "return" | "refund";
+  | "maintenance_part" | "expense" | "return" | "refund" | "receipt_reversal" | "invoice_adjustment";
 
 export async function seedChart(tx: Tx, orgId: string): Promise<void> {
   for (const a of STARTER_CHART) {

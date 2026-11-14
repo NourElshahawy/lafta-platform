@@ -34,6 +34,7 @@ import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry } from "@/modules/ledger/service";
 import { collectionOrder, suggestAllocation, type Allocation, type OpenInvoice } from "./allocate";
 import { creditBalance, keepCredit, lockCredit } from "./credit";
+import { canReverse, reversalOf, type ReversalView } from "./reversal";
 
 /** The words the customer agrees to, kept with the receipt. */
 export const CREDIT_CONSENT_AR = "العميل وافق إن الزيادة تفضل رصيد مشتريات عنده يستخدمه في مشترياته الجاية، ومش بتتصرف كاش من الكاشير.";
@@ -237,6 +238,10 @@ export interface ReceiptView {
   creditKept: number; consentStatement: string | null;
   /** The customer's purchase credit now. */
   creditNow: number;
+  /** The linked reversal, when the receipt was recorded wrongly and undone. The receipt itself is never changed. */
+  reversal: ReversalView | null;
+  /** This person may reverse it (receipt.reverse in its branch) and it is not reversed yet. */
+  canReverse: boolean;
 }
 
 /** A receipt as it was recorded, for its page. Whoever may collect or read the books of its branch. */
@@ -254,6 +259,7 @@ export async function getReceiptRecord(tx: Tx, ctx: Ctx, receiptId: string): Pro
   if (!x) throw notFound("receipt");
   // Whoever collects or reads the books there, and the person who recorded it (a cashier whose one collection a manager approved).
   if (x.created_by !== ctx.userId && !(["payment.collect", "reports.view", "journal.view"] as const).some((p) => can(ctx.access, p, x.branch_id))) throw new AppError(403, "forbidden", "missing permission payment.collect");
+  const reversal = await reversalOf(tx, receiptId);
   const ls = await tx.query<{ invoice_id: string; number: string; amount: string; total: string; paid: string }>(
     `SELECT p.invoice_id, i.number, p.amount, i.total, i.paid FROM payments p JOIN invoices i ON i.id = p.invoice_id
       WHERE p.receipt_id = $1 ORDER BY COALESCE(i.due_date, i.issue_date), i.issue_date, i.number`,
@@ -267,22 +273,24 @@ export async function getReceiptRecord(tx: Tx, ctx: Ctx, receiptId: string): Pro
     changedFromSuggestion: x.suggested?.changed === true,
     creditKept: toMinor(x.credit_kept), consentStatement: x.consent?.statement ?? null,
     creditNow: await creditBalance(tx, x.customer_id),
+    reversal, canReverse: !reversal && canReverse(ctx, x.branch_id),
   };
 }
 
-export interface RecentReceipt { id: string; number: string; receivedAt: string; customerName: string; amount: number; method: string }
+export interface RecentReceipt { id: string; number: string; receivedAt: string; customerName: string; amount: number; method: string; /** Undone by a linked reversal. */ reversed: boolean }
 
 /** The latest receipts in the branches where this person may collect. */
 export async function recentReceipts(tx: Tx, ctx: Ctx, limit = 20): Promise<RecentReceipt[]> {
   const scope = branchFilter(ctx.access, "payment.collect");
-  const r = await tx.query<{ id: string; number: string; received_at: Date; customer: string; amount: string; method: string }>(
-    `SELECT r.id, r.number, r.received_at, c.name AS customer, r.amount, r.method
+  const r = await tx.query<{ id: string; number: string; received_at: Date; customer: string; amount: string; method: string; reversed: boolean }>(
+    `SELECT r.id, r.number, r.received_at, c.name AS customer, r.amount, r.method,
+            EXISTS (SELECT 1 FROM receipt_reversals v WHERE v.receipt_id = r.id) AS reversed
        FROM receipts r JOIN customers c ON c.id = r.customer_id
       WHERE ($1::uuid[] IS NULL OR r.branch_id = ANY ($1))
       ORDER BY r.received_at DESC, r.number DESC LIMIT $2`,
     [scope, limit],
   );
-  return r.rows.map((x) => ({ id: x.id, number: x.number, receivedAt: x.received_at.toISOString(), customerName: x.customer, amount: toMinor(x.amount), method: x.method }));
+  return r.rows.map((x) => ({ id: x.id, number: x.number, receivedAt: x.received_at.toISOString(), customerName: x.customer, amount: toMinor(x.amount), method: x.method, reversed: x.reversed }));
 }
 
 /** Open shifts in a branch, for «the cash went into this drawer». */

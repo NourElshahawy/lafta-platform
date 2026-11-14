@@ -1,7 +1,9 @@
 // One collection receipt as it was recorded: the money, and the invoices it was split over.
 import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
+import { randomUUID } from "node:crypto";
 import { getReceiptRecord } from "@/modules/collections/service";
+import { reverseReceiptAction } from "../../actions";
 import { documentBrand } from "@/server/kernel/document";
 import { LegacyLogoNote } from "../../../document-sheet";
 import { errorMessage, money, requireSession } from "../../../../lib";
@@ -9,9 +11,9 @@ import { PrintButton } from "../../../../print-button";
 
 const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل" };
 
-export default async function CollectionReceiptPage({ params, searchParams }: { params: Promise<{ receiptId: string }>; searchParams: Promise<{ ok?: string }> }) {
+export default async function CollectionReceiptPage({ params, searchParams }: { params: Promise<{ receiptId: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { receiptId } = await params;
-  const { ok } = await searchParams;
+  const { ok, error } = await searchParams;
   const { user, org } = await requireSession();
   let r;
   try {
@@ -23,11 +25,29 @@ export default async function CollectionReceiptPage({ params, searchParams }: { 
   return (
     <>
       {ok && <p className="flash ok no-print" role="status">{ok}</p>}
+      {error && <p className="flash error no-print" role="alert">{error}</p>}
       <div className="row no-print">
         <Link className="button" href="/app/erp/collections">تحصيل تاني</Link><PrintButton />
         <Link href={`/app/erp/collections?customer=${r.customer.id}`}>حساب العميل</Link>
       </div>
+      {r.canReverse && (
+        <details className="card no-print reverse-receipt">
+          <summary>الإيصال ده اتسجّل غلط؟ اعكسه</summary>
+          <p className="muted small">العكس مش مسح: الإيصال بيفضل زي ما هو، وبيتسجّل عليه إشعار عكس برقمه وسببه واسمك. المبلغ بيرجع دين على العميل في نفس الفواتير، والفلوس بتخرج من نفس المكان اللي دخلت فيه. بيتعمل مرة واحدة.</p>
+          <form action={reverseReceiptAction} className="inline-form">
+            <input type="hidden" name="receiptId" value={r.id} />
+            <input type="hidden" name="formKey" value={randomUUID()} />
+            <label className="full">سبب العكس<input name="reason" required minLength={5} maxLength={500} placeholder="مثال: المبلغ اتكتب 500 بدل 50" /></label>
+            <button className="secondary">اعكس الإيصال {money(r.amount)}</button>
+          </form>
+        </details>
+      )}
       <article className="doc-sheet">
+        {r.reversal && (
+          <p className="doc-reversed" role="status" data-reversed="">
+            <strong>الإيصال ده اتعكس</strong> بإشعار العكس <bdi dir="ltr">{r.reversal.number}</bdi> · {new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeStyle: "short", timeZone: r.timezone }).format(new Date(r.reversal.at))} · {r.reversal.by} · السبب: {r.reversal.reason}. مابقاش محسوب على الفواتير.
+          </p>
+        )}
         <header className="doc-head">
           <div className="doc-brand">{r.brand.logo ? <img src={r.brand.logo} alt="" className="doc-logo" /> : null}<h2>{r.company}</h2><p>{r.branchName}</p></div>
           <div className="doc-meta"><strong>إيصال تحصيل</strong><p>رقم <bdi dir="ltr">{r.number}</bdi></p><p>{when}</p></div>

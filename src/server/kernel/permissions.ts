@@ -41,6 +41,16 @@ export const PERMISSIONS = [
   "return.approve",
   /** Pay the refund of a posted return. */
   "return.refund",
+  /**
+   * Reverse a collection receipt that was recorded wrongly (a linked reversal; the receipt stays).
+   * A right of its own: collecting (payment.collect) does not give it. Owner only by default (PROPOSED).
+   */
+  "receipt.reverse",
+  /**
+   * Correct or cancel an issued invoice when no goods come back (a linked credit note; the invoice
+   * stays). Not a return. Owner only by default (PROPOSED).
+   */
+  "invoice.adjust",
   /** Pay from cash or bank beyond its book balance (with a reason; it goes to review). Owner only by default. */
   "payment.overdraw",
   "payroll.manage",

@@ -246,6 +246,17 @@ function priceShare(kind: ReturnKind, l: SourceLine, before: number, qty: number
 }
 
 /** Lock order: every change to the returns of one original document waits for the others. */
+/**
+ * An invoice that was corrected or cancelled without goods coming back (billing/adjustments) is
+ * not also returned: the return would credit the original prices again. Both take the same lock
+ * on the sale, so one always sees the other. The case goes to the accountant.
+ */
+async function refuseCorrectedInvoice(tx: Tx, invoiceId: string | null | undefined): Promise<void> {
+  if (!invoiceId) return;
+  const r = await tx.query("SELECT 1 FROM invoice_adjustments WHERE invoice_id = $1 LIMIT 1", [invoiceId]);
+  if (r.rowCount) throw new AppError(409, "return_after_adjustment", "this sale's invoice was corrected or cancelled; a return of it needs the accountant");
+}
+
 const lockSource = (tx: Tx, kind: ReturnKind, id: string) => lockKey(tx, "return_source", `${kind}:${id}`);
 
 export interface ReturnableLine { sourceLineId: string; itemId: string; name: string; unit: string; qty: number; returned: number; returnable: number; unitPrice: number }
@@ -295,6 +306,7 @@ export async function createReturn(tx: Tx, ctx: Ctx, input: z.input<typeof creat
   await lockSource(tx, d.kind, d.sourceId);
   const src = await loadSource(tx, d.kind, d.sourceId);
   requirePermission(ctx.access, CREATE_PERMISSION[d.kind], src.branchId);
+  await refuseCorrectedInvoice(tx, src.invoiceId);
 
   const settings = await getReturnSettings(tx);
   if (settings.windowDays !== null && d.kind !== "supplier") {
@@ -426,6 +438,7 @@ export async function postReturn(tx: Tx, ctx: Ctx, id: string): Promise<{ noteNu
   }
   step(["approved"], "posted", x.status);
   const src = await loadSource(tx, x.kind, x.sourceId);
+  await refuseCorrectedInvoice(tx, src.invoiceId);
   const head = await tx.query<{ reason: string; warehouse_id: string; number: string }>("SELECT reason, warehouse_id, number FROM return_documents WHERE id = $1", [id]);
   const h = head.rows[0]!;
   const lines = await tx.query<{ id: string; source_line_id: string; item_id: string; qty: number; condition: Condition | null }>(

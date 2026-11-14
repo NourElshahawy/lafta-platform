@@ -275,7 +275,7 @@ export async function invoiceSettlement(tx: Tx, invoiceId: string): Promise<Invo
     `SELECT COALESCE(sum(amount) FILTER (WHERE method IN ('cash', 'card', 'transfer')), 0) AS received,
             COALESCE(sum(amount) FILTER (WHERE method = 'customer_credit'), 0) AS from_credit,
             COALESCE(sum(amount) FILTER (WHERE method NOT IN ('cash', 'card', 'transfer', 'customer_credit')), 0) AS notes
-       FROM payments WHERE invoice_id = $1`,
+       FROM payments WHERE invoice_id = $1 AND reversal_id IS NULL`,
     [invoiceId],
   );
   const x = r.rows[0]!;
@@ -304,7 +304,8 @@ export interface InvoiceDocument extends DocumentView {
   paid: number;
   settlement: InvoiceSettlement;
   status: "issued" | "paid";
-  payments: { amount: number; method: string; receivedAt: string }[];
+  /** Every settlement row, oldest first. `reversed`: a row of a receipt that was later reversed; it no longer counts. */
+  payments: { amount: number; method: string; receivedAt: string; reversed: boolean }[];
   /** The sales order it was issued for, if any (returns start from it). */
   salesOrderId: string | null;
   /** Whose debt it is (collections start from the customer). */
@@ -334,14 +335,14 @@ export async function getInvoiceDocument(tx: Tx, ctx: Ctx, invoiceId: string): P
   const i = r.rows[0];
   if (!i) throw notFound("invoice");
   if (!canSeeBranchInvoices(ctx, i.branch_id)) throw forbidden("invoice.issue");
-  const pays = await tx.query<{ amount: string; method: string; received_at: Date }>(
-    "SELECT amount, method, received_at FROM payments WHERE invoice_id = $1 ORDER BY received_at",
+  const pays = await tx.query<{ amount: string; method: string; received_at: Date; reversed: boolean }>(
+    "SELECT amount, method, received_at, reversal_id IS NOT NULL AS reversed FROM payments WHERE invoice_id = $1 ORDER BY received_at",
     [invoiceId],
   );
   const live = {
     paid: toMinor(i.paid), status: i.status, salesOrderId: i.sales_order_id, customerId: i.customer_id,
     settlement: await invoiceSettlement(tx, invoiceId),
-    payments: pays.rows.map((p) => ({ amount: toMinor(p.amount), method: p.method, receivedAt: p.received_at.toISOString() })),
+    payments: pays.rows.map((p) => ({ amount: toMinor(p.amount), method: p.method, receivedAt: p.received_at.toISOString(), reversed: p.reversed })),
   };
   if (i.snapshot) return { id: i.id, snapshot: i.snapshot, rebuilt: false, ...live };
 

@@ -756,3 +756,8 @@ input[aria-invalid="true"] { border-color: var(--danger); background: var(--dang
 .settlement { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin: 8px 0; max-width: 560px; }
 .settlement dt, .settlement dd { margin: 0; }
 .settlement dd { text-align: end; font-variant-numeric: tabular-nums; }
+
+/* A document that was undone by a linked record says so on its face, on screen and in print (phase 2 review). */
+.doc-reversed { border: 2px solid var(--danger); color: var(--danger); border-radius: var(--radius-control); padding: 8px 12px; margin: 0 0 12px; }
+.adjust-invoice form + form, .adjust-invoice .adjust-value { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--lime-line); }
+.back-choice { border: 1px solid var(--lime-line); border-radius: var(--radius-control); padding: 8px 12px; display: grid; gap: 6px; }
