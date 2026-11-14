@@ -1,12 +1,17 @@
 // Browser check of the simple shop's first day (founder direction of 2026-11-14), in the
 // platform's DEFAULT mode, on a LOCAL test database only:
 //   PLATFORM_URL=http://localhost:<port> node scripts/browser/simple-shop.mjs
-// It signs up TWO new ERP-only companies (sign-up is limited to 5 an hour per address), adds an
+// It signs up ONE new ERP-only company (sign-up is limited to 5 an hour per address; that limit is
+// left alone). A second company is prepared in the checks' database when CHECKS_DATABASE_URL is
+// given (the app role's URL of lafta_acceptance_checks), otherwise it is signed up too. It adds an
 // item with the stock the shop already has, answers the VAT question and sells at the cashier.
 // No pictures unless a check fails (SHOP_OUT, one picture of that moment). Deletes nothing.
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { launch } from './cdp.mjs';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+const tsxCli = createRequire(import.meta.url).resolve('tsx/cli');
 
 const P = process.env.PLATFORM_URL || 'http://localhost:3400';
 if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(P)) throw new Error('local app only');
@@ -170,11 +175,24 @@ try {
   // Numbers are typed with ARABIC digits, the way an Arabic keyboard sends them.
   await p.s('Network.clearBrowserCookies', {});
   const shop2 = `محل أرقام ${tag}`;
-  await go('/signup');
-  await p.eval(`(() => { const f = document.querySelector('form'); window.__set(f.elements.name, 'صاحب المحل'); window.__set(f.elements.email, 'shop2-${tag}@example.com'); window.__set(f.elements.password, 'Shop-${tag}-pass-9'); window.__set(f.elements.orgName, ${JSON.stringify(shop2)}); window.__set(f.elements.businessType, 'retail'); })()`);
-  await sleep(300);
-  await p.eval(`document.querySelector('form button[type=submit]').click()`);
+  if (process.env.CHECKS_DATABASE_URL) {
+    // The second company is prepared straight in the checks' own database (scripts/browser/check-company.ts:
+    // the same functions sign-up calls), and its owner signs in. One sign-up per run is enough to check sign-up.
+    const out = execFileSync(process.execPath, [tsxCli, 'scripts/browser/check-company.ts', shop2], { env: { ...process.env, DATABASE_URL: process.env.CHECKS_DATABASE_URL }, encoding: 'utf8' });
+    const acc = JSON.parse(out.trim().split('\n').at(-1));
+    await go('/login');
+    await p.eval(`(() => { const f = document.querySelector('form'); window.__set(f.elements.email, ${JSON.stringify(acc.email)}); window.__set(f.elements.password, ${JSON.stringify(acc.password)}); })()`);
+    await sleep(300);
+    await p.eval(`document.querySelector('form button[type=submit]').click()`);
+  } else {
+    await go('/signup');
+    await p.eval(`(() => { const f = document.querySelector('form'); window.__set(f.elements.name, 'صاحب المحل'); window.__set(f.elements.email, 'shop2-${tag}@example.com'); window.__set(f.elements.password, 'Shop-${tag}-pass-9'); window.__set(f.elements.orgName, ${JSON.stringify(shop2)}); window.__set(f.elements.businessType, 'retail'); })()`);
+    await sleep(300);
+    await p.eval(`document.querySelector('form button[type=submit]').click()`);
+  }
   await p.waitFor(`location.pathname === '/app'`, 40000); await sleep(1500); await p.eval(HELP);
+  const menu2 = await p.eval(`[...document.querySelectorAll('.rail a')].map((a) => a.innerText.replace(/\s+/g, ' ').trim())`);
+  await check('the second shop (prepared for the check, or signed up) opens as an ERP-only company', menu2.some((m) => m.includes('البيع والكاشير')) && !menu2.some((m) => /الحجوزات/.test(m)) && (await body()).includes(shop2), menu2.join(' | '));
 
   // ---- an ERP-only company reads nothing about bookings
   const BOOKING_WORDS = /حجز|حجوزات|الحجوزات|مقدّم خدمة|مقدّمو الخدمة|استقبال/;
