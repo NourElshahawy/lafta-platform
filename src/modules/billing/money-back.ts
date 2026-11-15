@@ -44,7 +44,6 @@ import type { Ctx, Tx } from "@/server/kernel/db";
 import { requirePermission } from "@/server/kernel/access";
 import { AppError } from "@/server/kernel/errors";
 import { lockKey } from "@/server/kernel/idempotency";
-import { transferRefAsWritten } from "./transfer-ref";
 import { toMinor } from "@/server/kernel/money";
 import { openShiftOfTill, takeFromDrawer } from "@/modules/pos/drawer";
 
@@ -151,6 +150,10 @@ export const partsOf = (plan: PlanPart[]): BackPart[] => plan.map((p) => ({ meth
  * The caller then checks the bank book for a transfer, posts ONE entry and records the parts.
  */
 export async function planMoneyBack(tx: Tx, q: BackRequest): Promise<PlanPart[]> {
+  // The invoice first, the lock a receipt's reversal takes too: a reversal of a payment this would
+  // give back from waits for this transaction (and then sees its parts), or this waits for the
+  // reversal (and then no longer finds the payment). Never both.
+  if (q.origin.invoiceId) await tx.query("SELECT 1 FROM invoices WHERE id = $1 FOR UPDATE", [q.origin.invoiceId]);
   const plan: PlanPart[] = [];
   let need = q.amount;
   for (const source of await moneySources(tx, q.origin)) {
@@ -204,7 +207,7 @@ export const REFUND_BANK_ACCOUNT = "1102";
  * `problem`: null when accepted, else empty | short | long | chars.
  */
 export async function checkTransferRef(tx: Tx, reference: string | null | undefined): Promise<{ written: string; problem: "empty" | "short" | "long" | "chars" | null; key: string }> {
-  const written = transferRefAsWritten(reference);
+  const written = reference ?? ""; // exactly as typed: the form, the service and the database judge the same text
   const r = await tx.query<{ problem: "empty" | "short" | "long" | "chars" | null; key: string }>(
     "SELECT app_transfer_ref_problem($1) AS problem, app_transfer_ref_match_key($1) AS key", [written],
   );
@@ -236,7 +239,7 @@ export async function recordBankTransfer(
 ): Promise<void> {
   await tx.query(
     "INSERT INTO bank_refund_transfers (org_id, branch_id, reference, amount, refund_id, adjustment_id, confirmed_by) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-    [ctx.orgId, t.branchId, transferRefAsWritten(t.reference), t.amount, t.refundId ?? null, t.adjustmentId ?? null, ctx.userId],
+    [ctx.orgId, t.branchId, t.reference, t.amount, t.refundId ?? null, t.adjustmentId ?? null, ctx.userId],
   );
 }
 

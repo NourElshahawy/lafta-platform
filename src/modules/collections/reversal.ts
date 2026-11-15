@@ -17,9 +17,14 @@
 //   - a cash receipt put in a till whose shift is already closed and counted: the count has
 //     already settled that drawer against the receipt;
 //   - credit the receipt kept that the customer has since used;
-//   - an invoice it paid on which money was since owed back or given back because of that
-//     payment (a return or a correction after the receipt): undoing the payment would leave a
-//     refund with nothing behind it;
+//   - money of this receipt that was given back (a part of a refund or of a correction drew on
+//     its payment rows), and an invoice it paid on which a return or a correction OWES money back
+//     (total > settled): that money is owed because the invoice was paid. Undoing the payment
+//     would leave a refund with nothing behind it. This is decided by those RELATIONSHIPS, never
+//     by comparing times: posted_at and received_at are when each transaction started, and a
+//     return whose posting started before the receipt and committed after it once looked older
+//     than the receipt it drew on (review of e43cdb3). The database refuses the same
+//     (app_payment_reversal_guard, migration 0044);
 //   - cash that is no longer there: the till's drawer, or the company's cash or bank in the
 //     books, holds less than the receipt.
 import { randomUUID } from "node:crypto";
@@ -52,8 +57,8 @@ export async function reverseReceipt(tx: Tx, ctx: Ctx, input: z.input<typeof rev
   const d = reversalSchema.parse(input);
   // One reversal at a time per receipt: a second request waits here and then finds the first.
   await lockKey(tx, "receipt_reversal", d.receiptId);
-  const r = await tx.query<{ id: string; number: string; branch_id: string; customer_id: string; amount: string; method: string; pos_session_id: string | null; credit_kept: string; received_at: Date }>(
-    "SELECT id, number, branch_id, customer_id, amount, method, pos_session_id, credit_kept, received_at FROM receipts WHERE id = $1", [d.receiptId],
+  const r = await tx.query<{ id: string; number: string; branch_id: string; customer_id: string; amount: string; method: string; pos_session_id: string | null; credit_kept: string }>(
+    "SELECT id, number, branch_id, customer_id, amount, method, pos_session_id, credit_kept FROM receipts WHERE id = $1", [d.receiptId],
   );
   const rec = r.rows[0];
   if (!rec) throw notFound("receipt"); // another company's too: row-level security
@@ -76,17 +81,27 @@ export async function reverseReceipt(tx: Tx, ctx: Ctx, input: z.input<typeof rev
     "SELECT id, number, paid, pos_sale_id FROM invoices WHERE id = ANY ($1) ORDER BY id FOR UPDATE", [split.map((a) => a.invoiceId)],
   );
   const byId = new Map(inv.rows.map((x) => [x.id, x]));
+  // Then the receipt's own payment rows: a refund or a correction drawing on one of them at this
+  // moment holds it (its part locks the row it comes from); this waits, and then sees that part.
+  await tx.query("SELECT id FROM payments WHERE receipt_id = $1 ORDER BY id FOR UPDATE", [rec.id]);
+  const given = await tx.query<{ n: string }>(
+    `SELECT (SELECT count(*) FROM return_refund_parts f JOIN payments y ON y.id = f.payment_id WHERE y.receipt_id = $1)
+          + (SELECT count(*) FROM invoice_adjustment_refunds f JOIN payments y ON y.id = f.payment_id WHERE y.receipt_id = $1) AS n`, [rec.id],
+  );
+  if (Number(given.rows[0]!.n) > 0) throw review("money of this receipt was already given back to the customer (a refund of a return or a correction); the accountant must undo it by hand");
   for (const a of split) {
     const i = byId.get(a.invoiceId);
     if (!i || toMinor(i.paid) < a.amount) throw review("an invoice of this receipt no longer carries its payment");
-    // Money owed back or given back on this invoice after the receipt exists because of what was
-    // paid; taking the payment away would leave that refund with nothing behind it.
-    const back = await tx.query<{ n: string }>(
-      `SELECT (SELECT count(*) FROM return_documents d WHERE d.pos_sale_id = $2 AND d.status = 'posted' AND d.total > d.settled AND d.posted_at > $3)
-            + (SELECT count(*) FROM invoice_adjustments j WHERE j.invoice_id = $1 AND j.total > j.settled AND j.created_at > $3) AS n`,
-      [i.id, i.pos_sale_id, rec.received_at],
+    // Money owed back on this invoice is owed because it was paid: whatever the order the
+    // documents were written in, taking a payment away would leave that refund with nothing
+    // behind it. Returns of a cashier sale and of an invoiced order alike.
+    const owed = await tx.query<{ n: string }>(
+      `SELECT (SELECT count(*) FROM return_documents d WHERE d.kind <> 'supplier' AND d.status = 'posted' AND d.total > d.settled
+                 AND (d.invoice_id = $1 OR ($2::uuid IS NOT NULL AND d.pos_sale_id = $2)))
+            + (SELECT count(*) FROM invoice_adjustments j WHERE j.invoice_id = $1 AND j.total > j.settled) AS n`,
+      [i.id, i.pos_sale_id],
     );
-    if (Number(back.rows[0]!.n) > 0) throw review(`money was owed back on invoice ${i.number} after this receipt (a return or a correction); the accountant must undo it by hand`);
+    if (Number(owed.rows[0]!.n) > 0) throw review(`money is owed back to the customer on invoice ${i.number} (a return or a correction); the accountant must undo it by hand`);
   }
 
   // The money leaves the place the receipt put it in.

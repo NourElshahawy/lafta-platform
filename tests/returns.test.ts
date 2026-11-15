@@ -11,6 +11,8 @@ import { createItem, inventoryValue, stockLevels } from "@/modules/inventory/ser
 import { approvePurchaseOrder, createPurchaseOrder, createVendorBill, receivePurchaseOrder } from "@/modules/purchasing/service";
 import { closeSession, openSession, sell } from "@/modules/pos/service";
 import { confirmSalesOrder, createQuote, deliverSalesOrder, invoiceSalesOrder } from "@/modules/sales/service";
+import { reverseReceipt } from "@/modules/collections/reversal";
+import { recordReceipt } from "@/modules/collections/service";
 import { trialBalance } from "@/modules/ledger/service";
 import { getInvoiceDocument, recordPayment } from "@/modules/billing/service";
 import {
@@ -282,6 +284,37 @@ describe("the refund of an invoiced order's return follows how the invoice was p
     expect(await code(owner((tx, ctx) => refundReturn(tx, ctx, byCash.id, { amount: byCash.total, method: "transfer", transferSent: true, transferRef: "TRX-9002" })))).toBe("refund_back_original_only");
     const end = await books(s);
     expect([end.net("1101"), end.net("1102"), end.net("2103")]).toEqual([mid.net("1101"), mid.net("1102"), mid.net("2103")]);
+  });
+});
+
+describe("a receipt on an invoiced order is not reversed once money is owed back on that invoice (review of e43cdb3)", () => {
+  it("the order's return owes the customer money because the receipt paid the invoice: the receipt is not reversed, by the service or straight in the tables", async () => {
+    const s = await shop();
+    await enablePosting(s, false);
+    const owner = runAs(s.owner.id, s.orgId);
+    const mgr = runAs(s.team.managerA.id, s.orgId);
+    const cable = await owner((tx, ctx) => createItem(tx, ctx, { name: "سلك للعكس", unit: "متر", salePrice: 1000, qtyDecimals: 1 }));
+    await buy(s, cable, 40, 800);
+    const so = await mgr((tx, ctx) => createQuote(tx, ctx, { customerId: s.customers.contractor, warehouseId: s.whA, lines: [{ itemId: cable, qty: 10 }] }));
+    await mgr((tx, ctx) => confirmSalesOrder(tx, ctx, so.id));
+    await mgr((tx, ctx) => deliverSalesOrder(tx, ctx, so.id));
+    const inv = await mgr((tx, ctx) => invoiceSalesOrder(tx, ctx, so.id));
+    const receipt = await owner((tx, ctx) => recordReceipt(tx, ctx, { customerId: s.customers.contractor, amount: inv.total, method: "transfer", allocations: [{ invoiceId: inv.id, amount: inv.total }] }));
+    const line = (await mgr((tx, ctx) => returnableLines(tx, ctx, "sales_order", so.id))).lines[0]!.sourceLineId;
+    const r = await mgr((tx, ctx) => createReturn(tx, ctx, { kind: "sales_order", sourceId: so.id, reason: "رجّع جزء", lines: [{ sourceLineId: line, qty: 4, condition: "sellable" }] }));
+    await mgr((tx, ctx) => submitReturn(tx, ctx, r.id));
+    await owner((tx, ctx) => approveReturn(tx, ctx, r.id));
+    const p = await owner((tx, ctx) => postReturn(tx, ctx, r.id));
+    expect(p.settled).toBe(0); // paid in full by the receipt: all of it is owed back
+    const before = await books(s);
+    // e43cdb3 looked for returns of a cashier sale only (pos_sale_id): an order's return did not count.
+    expect(await code(owner((tx, ctx) => reverseReceipt(tx, ctx, { receiptId: receipt.id, reason: "اتسجّل على العميل بالغلط" })))).toBe("reversal_needs_review");
+    expect(await code(owner(async (tx) => { await tx.query(`WITH v AS (
+        INSERT INTO receipt_reversals (org_id, branch_id, receipt_id, number, reason, amount, credit_taken_back, journal_entry_id, created_by)
+        SELECT org_id, branch_id, id, 'REV-Z', 'مباشر', amount, credit_kept, journal_entry_id, $2 FROM receipts WHERE id = $1 RETURNING id)
+      UPDATE payments SET reversal_id = (SELECT id FROM v) WHERE receipt_id = $1`, [receipt.id, s.owner.id]); }))).toBe("rejected");
+    const after = await books(s);
+    expect([after.net("1102"), after.net("1201"), after.net("2103")]).toEqual([before.net("1102"), before.net("1201"), before.net("2103")]);
   });
 });
 

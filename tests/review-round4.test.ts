@@ -20,7 +20,7 @@ import { approveReturn, createReturn, creditReturnToCustomer, postReturn, refund
 import { trialBalance } from "@/modules/ledger/service";
 import { setVatStatus } from "@/modules/tax/status";
 import { withOrg } from "@/server/kernel/db";
-import { addTeamMember, as, newOrg, recordReturnPolicyApproval, type TestOrg } from "./helpers";
+import { addTeamMember, as, asHistory, newOrg, recordReturnPolicyApproval, type TestOrg } from "./helpers";
 
 const q = <T extends Record<string, unknown>>(user: User, orgId: string, sql: string, params: unknown[] = []) => withOrg(user.id, orgId, async (tx) => (await tx.query<T>(sql, params)).rows);
 const code = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string; name?: string }) => e.code ?? e.name ?? "error");
@@ -126,7 +126,7 @@ describe("P2-R4-01: one bank transfer back is one bank movement, whatever docume
     const a = await paidByTransfer(s), b = await paidByTransfer(s);
     const ra = await giveBack(s, a.saleId, 2), rb = await giveBack(s, b.saleId, 6);
     await refund(s, ra.id, 20000, sent("  trx-1001  "));
-    expect(await transfers(s)).toEqual([{ reference: "trx-1001", reference_key: "TRX-1001", amount: "20000", of: "refund" }]); // kept as written, compared in its normal form
+    expect(await transfers(s)).toEqual([{ reference: "  trx-1001  ", reference_key: "TRX-1001", amount: "20000", of: "refund" }]); // kept exactly as written, compared in its normal form
     const before = await state(s);
     for (const same of ["TRX-1001", "trx-1001", " Trx - 1001 ", "TRX-١٠٠١", "TRX-۱۰۰۱"]) {
       expect(await code(refund(s, rb.id, 10000, sent(same))), same).toBe("transfer_ref_used");
@@ -193,8 +193,11 @@ describe("P2-R4-01: one bank transfer back is one bank movement, whatever docume
     const ins = (reference: string, amount: number, refundId: string, more = "") => code(q(s.org.owner, s.org.orgId,
       `INSERT INTO bank_refund_transfers (org_id, branch_id, reference, amount, refund_id, confirmed_by${more ? ", " + more.split("=")[0] : ""})
        VALUES (app_current_org(), $1, $2, $3, $4, $5${more ? ", " + more.split("=")[1] : ""})`, [branch, reference, amount, refundId, s.org.owner.id]));
-    // A second refund row written by other code, then its transfer with the reference already taken (in another spelling).
-    const other = (await q<{ id: string }>(s.org.owner, s.org.orgId, "INSERT INTO refunds (org_id, return_id, amount, method, paid_by, transfer_ref) VALUES (app_current_org(), $1, 10000, 'original', $2, 'db-3001') RETURNING id", [rb.id, s.org.owner.id]))[0]!.id;
+    // A second refund row written before today's rules (as history: the app may not commit a refund without its parts and entry).
+    let other = "";
+    await asHistory(s.org.orgId, ["refunds"], async (c) => {
+      other = (await c.query<{ id: string }>("INSERT INTO refunds (org_id, return_id, amount, method, paid_by, transfer_ref) VALUES (app_current_org(), $1, 10000, 'original', $2, 'db-3001') RETURNING id", [rb.id, s.org.owner.id])).rows[0]!.id;
+    });
     const pay = (await q<{ id: string }>(s.org.owner, s.org.orgId, "SELECT id FROM payments WHERE invoice_id = $1 AND method = 'transfer'", [b.invoiceId]))[0]!.id;
     // Other code writes a real part by transfer for that refund and then its transfer, with the reference already taken (in
     // another spelling): the UNIQUE (company, bank account, reference in its normal form) refuses it, and the part goes with it.

@@ -14,7 +14,7 @@ import { approveReturn, createReturn, creditReturnToCustomer, getReturn, postRet
 import { trialBalance } from "@/modules/ledger/service";
 import { setVatStatus } from "@/modules/tax/status";
 import { withOrg } from "@/server/kernel/db";
-import { addTeamMember, as, newOrg, recordReturnPolicyApproval, type TestOrg } from "./helpers";
+import { addTeamMember, as, asHistory, newOrg, recordReturnPolicyApproval, type TestOrg } from "./helpers";
 
 const q = <T extends Record<string, unknown>>(user: User, orgId: string, sql: string, params: unknown[] = []) => withOrg(user.id, orgId, async (tx) => (await tx.query<T>(sql, params)).rows);
 const code = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string; name?: string }) => e.code ?? e.name ?? "error");
@@ -266,8 +266,11 @@ describe("a return's refund leaves the place the money came into, never another"
     const t = await shop("محل رد قديم");
     const old = await sellNow(t, 4, "cash");
     const ret = await giveBack(t, old.id, 4);
-    await q(t.org.owner, t.org.orgId, "INSERT INTO refunds (org_id, return_id, amount, method, pos_session_id, paid_by) VALUES (app_current_org(), $1, 10000, 'cash', $2, $3)", [ret.id, t.sessionId, t.org.owner.id]);
-    await q(t.org.owner, t.org.orgId, "UPDATE return_documents SET refunded = refunded + 10000 WHERE id = $1", [ret.id]);
+    // Written as history (the rules of today refuse such a row from the app: migration 0044).
+    await asHistory(t.org.orgId, ["refunds", "return_documents"], async (c) => {
+      await c.query("INSERT INTO refunds (org_id, return_id, amount, method, pos_session_id, paid_by) VALUES (app_current_org(), $1, 10000, 'cash', $2, $3)", [ret.id, t.sessionId, t.org.owner.id]);
+      await c.query("UPDATE return_documents SET refunded = refunded + 10000 WHERE id = $1", [ret.id]);
+    });
     expect(await code(refund(t, ret.id, 30000))).toBe("refund_needs_review");
     expect(await code(own(t, (tx, ctx) => creditReturnToCustomer(tx, ctx, ret.id, { amount: 30000, customerAgreed: true })))).not.toBe("ok");
     expect((await till(t))!.cashRefunds).toBe(10000); // the old row still counts against the drawer it left

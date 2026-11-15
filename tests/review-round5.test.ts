@@ -4,6 +4,8 @@
 // And the run itself: the tests drop and rebuild only an isolated database (tests/test-db.ts).
 import { describe, expect, it } from "vitest";
 import type { PoolClient } from "pg";
+import type { Ctx } from "@/server/kernel/db";
+import { orgToday } from "@/server/kernel/numbers";
 import type { User } from "@/modules/identity/service";
 import { addOpeningStock, createItem, listItems } from "@/modules/inventory/service";
 import { listRegisters, openSession, sell, setupPointOfSale } from "@/modules/pos/service";
@@ -13,7 +15,7 @@ import { creditBalance } from "@/modules/collections/credit";
 import { adjustInvoice } from "@/modules/billing/adjustments";
 import { TRANSFER_REF_PATTERN } from "@/modules/billing/transfer-ref";
 import { approveReturn, createReturn, postReturn, refundReturn, returnableLines, submitReturn, updateReturnSettings } from "@/modules/returns/service";
-import { trialBalance } from "@/modules/ledger/service";
+import { ACCOUNT, postSystemEntry, trialBalance } from "@/modules/ledger/service";
 import { setVatStatus } from "@/modules/tax/status";
 import { withOrg } from "@/server/kernel/db";
 import { as, newOrg, ownerPool, recordReturnPolicyApproval, type TestOrg } from "./helpers";
@@ -178,11 +180,24 @@ describe("R5-02: a transfer back is always exactly the parts that went back by i
   const part = (x: Awaited<ReturnType<typeof refunded>>, amount: number, refundId = x.refundId): [string, unknown[]] =>
     ["INSERT INTO return_refund_parts (org_id, branch_id, return_id, refund_id, payment_id, method, back_as, amount) VALUES (app_current_org(), $1, $2, $3, $4, 'transfer', 'transfer', $5)", [x.branch, x.returnId, refundId, x.pay, amount]];
   /** Runs statements as the app role in one transaction and fires the deferred checks now (SET CONSTRAINTS ALL IMMEDIATE), then rolls back. */
-  const tryInTx = (x: Awaited<ReturnType<typeof refunded>>, fn: (tx: PoolClient) => Promise<void>) => code(withOrg(x.s.org.owner.id, x.s.org.orgId, async (tx) => {
-    await fn(tx as PoolClient);
+  const tryInTx = (x: Awaited<ReturnType<typeof refunded>>, fn: (tx: PoolClient, ctx: Ctx) => Promise<void>) => code(withOrg(x.s.org.owner.id, x.s.org.orgId, async (tx, ctx) => {
+    await fn(tx as PoolClient, ctx);
     await tx.query("SET CONSTRAINTS ALL IMMEDIATE");
     throw Object.assign(new Error("checked, rolled back"), { code: "passed" });
   }));
+  /**
+   * A refund of `amount` written by hand, straight in the tables, as other code could: its row, its
+   * posted entry (Dr 2103 / Cr the account named) and the return's figure. The caller adds the
+   * transfer and the parts, in the order it chooses. Returns the refund's id.
+   */
+  async function handRefund(tx: PoolClient, ctx: Ctx, x: Awaited<ReturnType<typeof refunded>>, amount: number, creditAccount: string = ACCOUNT.bank, refundedNow: number = amount): Promise<string> {
+    const id = (await tx.query<{ id: string }>("INSERT INTO refunds (org_id, return_id, amount, method, paid_by, transfer_ref) VALUES (app_current_org(), $1, $2, 'original', $3, 'ROW-1') RETURNING id", [x.returnId, amount, x.s.org.owner.id])).rows[0]!.id;
+    const entry = await postSystemEntry(tx, ctx, { date: await orgToday(tx), branchId: x.branch, memo: "رد مكتوب باليد", sourceType: "refund", sourceId: id,
+      lines: [{ accountCode: ACCOUNT.refundsPayable, debit: amount }, { accountCode: creditAccount, credit: amount }] });
+    await tx.query("UPDATE refunds SET journal_entry_id = $2 WHERE id = $1", [id, entry]);
+    await tx.query("UPDATE return_documents SET refunded = refunded + $2 WHERE id = $1", [x.returnId, refundedNow]);
+    return id;
+  }
 
   it("the reproduction: one more transfer part of 100 written straight by the app role after a transfer of 200 is refused at commit; nothing stays", async () => {
     const x = await refunded("محل جزء زيادة");
@@ -191,18 +206,22 @@ describe("R5-02: a transfer back is always exactly the parts that went back by i
     expect(await state(x.s)).toEqual(before);
     expect(await q(x.s.org.owner, x.s.org.orgId, "SELECT t.amount::int AS transfer, (SELECT sum(amount)::int FROM return_refund_parts p WHERE p.refund_id = t.refund_id AND p.back_as = 'transfer') AS parts FROM bank_refund_transfers t"))
       .toEqual([{ transfer: 20000, parts: 20000 }]);
-    // A second refund row with its own transfer of 100 but a part of 150: refused too, whatever the order of the rows.
-    const second = (await q<{ id: string }>(x.s.org.owner, x.s.org.orgId, "INSERT INTO refunds (org_id, return_id, amount, method, paid_by, transfer_ref) VALUES (app_current_org(), $1, 10000, 'original', $2, 'ROW-1') RETURNING id", [x.returnId, x.s.org.owner.id]))[0]!.id;
-    const transfer = (amount: number, ref: string): [string, unknown[]] => ["INSERT INTO bank_refund_transfers (org_id, branch_id, reference, amount, refund_id, confirmed_by) VALUES (app_current_org(), $1, $2, $3, $4, $5)", [x.branch, ref, amount, second, x.s.org.owner.id]];
-    expect(await tryInTx(x, async (tx) => { await tx.query(...transfer(10000, "ROW-1")); await tx.query(...part(x, 15000, second)); })).toBe("rejected");
-    expect(await tryInTx(x, async (tx) => { await tx.query(...part(x, 15000, second)); await tx.query(...transfer(10000, "ROW-1")); })).toBe("rejected");
-    // The same two rows with equal amounts pass in either order: the check is at commit, so the order of writing gives no false refusal.
-    expect(await tryInTx(x, async (tx) => { await tx.query(...transfer(10000, "ROW-1")); await tx.query(...part(x, 10000, second)); })).toBe("passed");
-    expect(await tryInTx(x, async (tx) => { await tx.query(...part(x, 10000, second)); await tx.query(...transfer(10000, "ROW-1")); })).toBe("passed");
-    // A part by transfer with no transfer at all, and a transfer with no part: both refused.
-    expect(await tryInTx(x, async (tx) => { await tx.query(...part(x, 10000, second)); })).toBe("rejected");
-    expect(await tryInTx(x, async (tx) => { await tx.query(...transfer(10000, "ROW-2")); })).toBe("rejected");
-    expect(await state(x.s)).toMatchObject({ rows: { ...before.rows, refunds: (before.rows.refunds ?? 0) + 1 } }); // only the bare refund row written above
+    // A whole second refund of 100 written by hand: correct in either order, refused as soon as any one piece disagrees.
+    const transfer = (refundId: string, amount: number, ref = "ROW-1"): [string, unknown[]] =>
+      ["INSERT INTO bank_refund_transfers (org_id, branch_id, reference, amount, refund_id, confirmed_by) VALUES (app_current_org(), $1, $2, $3, $4, $5)", [x.branch, ref, amount, refundId, x.s.org.owner.id]];
+    // The check is at commit, so the order of writing gives no false refusal.
+    expect(await tryInTx(x, async (tx, ctx) => { const id = await handRefund(tx, ctx, x, 10000); await tx.query(...transfer(id, 10000)); await tx.query(...part(x, 10000, id)); })).toBe("passed");
+    expect(await tryInTx(x, async (tx, ctx) => { const id = await handRefund(tx, ctx, x, 10000); await tx.query(...part(x, 10000, id)); await tx.query(...transfer(id, 10000)); })).toBe("passed");
+    // One piece off, each alone: the parts are more than the refund; the transfer is not its part; a part with no transfer; a
+    // transfer with no part; the entry pays it out of the cash box; the return does not say it; the refund is not «original».
+    expect(await tryInTx(x, async (tx, ctx) => { const id = await handRefund(tx, ctx, x, 10000); await tx.query(...transfer(id, 10000)); await tx.query(...part(x, 15000, id)); })).toBe("rejected");
+    expect(await tryInTx(x, async (tx, ctx) => { const id = await handRefund(tx, ctx, x, 10000); await tx.query(...part(x, 10000, id)); await tx.query(...transfer(id, 5000)); })).toBe("rejected");
+    expect(await tryInTx(x, async (tx, ctx) => { const id = await handRefund(tx, ctx, x, 10000); await tx.query(...part(x, 10000, id)); })).toBe("rejected");
+    expect(await tryInTx(x, async (tx, ctx) => { const id = await handRefund(tx, ctx, x, 10000); await tx.query(...transfer(id, 10000)); })).toBe("rejected");
+    expect(await tryInTx(x, async (tx, ctx) => { const id = await handRefund(tx, ctx, x, 10000, ACCOUNT.cash); await tx.query(...transfer(id, 10000)); await tx.query(...part(x, 10000, id)); })).toBe("rejected");
+    expect(await tryInTx(x, async (tx, ctx) => { const id = await handRefund(tx, ctx, x, 10000, ACCOUNT.bank, 0); await tx.query(...transfer(id, 10000)); await tx.query(...part(x, 10000, id)); })).toBe("rejected");
+    expect(await tryInTx(x, async (tx) => { await tx.query("INSERT INTO refunds (org_id, return_id, amount, method, paid_by) VALUES (app_current_org(), $1, 10000, 'cash', $2)", [x.returnId, x.s.org.owner.id]); })).toBe("rejected");
+    expect(await state(x.s)).toEqual(before);
   });
 
   it("the app role cannot rewrite or delete a part or a transfer, nor switch the checks off; the table owner cannot rewrite them either, and a delete that unbalances is refused", async () => {

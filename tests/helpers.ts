@@ -114,3 +114,26 @@ export async function recordReturnPolicyApproval(orgId: string): Promise<void> {
     [orgId],
   );
 }
+
+/**
+ * Writes rows AS HISTORY: what a database written before today's rules may hold. Only the table
+ * owner can do this, the way a migration does: the user triggers of the named tables are switched
+ * off for this one transaction and switched on again before it commits. Used by tests that check
+ * how old rows are reported or refused; never by the application.
+ */
+export async function asHistory(orgId: string, tables: string[], fn: (c: import("pg").PoolClient) => Promise<void>): Promise<void> {
+  const c = await ownerPool.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
+    for (const t of tables) await c.query(`ALTER TABLE ${t} DISABLE TRIGGER USER`);
+    await fn(c);
+    for (const t of tables) await c.query(`ALTER TABLE ${t} ENABLE TRIGGER USER`);
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
