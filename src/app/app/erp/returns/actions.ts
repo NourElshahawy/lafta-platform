@@ -72,7 +72,8 @@ export async function refundAction(f: FormData) {
       amount: poundsToPiasters(f.get("amount")),
       ...(method === "cash" || method === "card" || method === "transfer" ? { method } : {}),
       transferSent: f.get("transferSent") === "on",
-      transferRef: text(f, "transferRef") || undefined,
+      // As typed: not trimmed here (a trimmed hidden character would no longer be seen); the database judges it.
+      transferRef: String(f.get("transferRef") ?? "") || undefined,
       idempotencyKey: text(f, "formKey") || undefined,
       overdrawReason: text(f, "overdrawReason") || undefined,
     }),

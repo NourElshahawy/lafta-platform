@@ -40,6 +40,7 @@ import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/servi
 import { guardPayout, overdrawReason } from "@/modules/treasury/service";
 import { checkItemQty, isStockItem, stockIn, stockOut } from "@/modules/inventory/service";
 import { lockCredit } from "@/modules/collections/credit";
+import { transferRefAsWritten } from "@/modules/billing/transfer-ref";
 import { hasUntracedBack, moneySources, planMoneyBack, recordBankTransfer, sumOf, wayOf, type BackWay, type Origin, type PaidBy, type PlanPart, type Way } from "@/modules/billing/money-back";
 
 export type ReturnKind = "pos_sale" | "sales_order" | "supplier";
@@ -561,7 +562,8 @@ export const refundSchema = z.object({
   method: z.enum(["cash", "card", "transfer"]).optional(),
   /** With a part that goes back by transfer: the person made the transfer at the bank, says so, and writes the bank's reference. */
   transferSent: z.boolean().default(false),
-  transferRef: z.string().trim().max(100).optional(),
+  // As written: no trimming of other characters here. The database judges it (billing/money-back).
+  transferRef: z.string().max(200).optional(),
   idempotencyKey: z.string().min(8).max(100).optional(),
   overdrawReason,
 });
@@ -648,7 +650,7 @@ export async function refundReturn(tx: Tx, ctx: Ctx, id: string, input: z.input<
     origin, amount: d.amount, keepAsCredit: false, named: d.method ?? null, transferSent: d.transferSent, transferRef: d.transferRef, codes: BACK_CODES,
   });
   const cash = sumOf(plan, "cash"), transfer = sumOf(plan, "transfer"), credit = sumOf(plan, "customer_credit");
-  const transferRef = transfer > 0 ? d.transferRef!.trim() : null;
+  const transferRef = transfer > 0 ? transferRefAsWritten(d.transferRef) : null;
   if (credit > 0) {
     if (!x.customer_id) throw new AppError(409, "refund_needs_review", "purchase credit was used on this sale but the return has no customer");
     await lockCredit(tx, x.customer_id);

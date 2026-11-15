@@ -14,6 +14,12 @@ const SOURCE_AR: Record<string, string> = {
 };
 const STATUS_AR = { pending_review: "مستني مراجعة", accepted: "مقبول", questioned: "عليه ملاحظة" } as const;
 const ACCOUNT_AR: Record<string, string> = { "1101": "الخزنة", "1102": "البنك" };
+const REASON_AR: Record<string, string> = {
+  not_registered: "رقمه مكرر مع رد أو تصحيح قبله",
+  same_as_earlier: "رقمه هو نفس رقم تحويل قبله لو اتشالت الحروف المخفية",
+  characters_not_accepted: "رقمه فيه حروف أو رموز مخفية أو مش مقبولة دلوقتي (اتساب زي ما هو)",
+  amount_not_parts: "مبلغ التحويل مش مساوي للأجزاء اللي رجعت بيه",
+};
 
 export default async function TreasuryPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { user, org } = await requireSession();
@@ -37,10 +43,10 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
       {d.refConflicts.length > 0 && (
         <section className="card" data-ref-conflicts={d.refConflicts.length}>
           <h3>تحويلات رد للعملاء محتاجة مراجعة يدوية</h3>
-          <p className="small">الردود دي اتسجّلت قبل ما رقم التحويل يتسجّل مرة واحدة بس، ورقمها مكرر مع رد تاني: ممكن يكون تحويل واحد اتسجّل حركتين في البنك. النظام ماغيّرش ولا مسح فيها حاجة. راجعها مع كشف البنك والمحاسب.</p>
+          <p className="small">الردود دي اتسجّلت قبل القواعد الحالية لرقم التحويل: ممكن يكون تحويل واحد اتسجّل حركتين في البنك، أو رقمه فيه حروف مخفية، أو مبلغه مش مطابق. النظام ماغيّرش ولا مسح فيها حاجة. راجعها مع كشف البنك والمحاسب.</p>
           <ul className="small">
             {d.refConflicts.map((c) => (
-              <li key={c.sourceId}>{c.source === "refund" ? "رد مرتجع" : "تصحيح فاتورة"} · {money(c.amount)} · مرجع التحويل: <bdi dir="ltr">{c.reference}</bdi> · {new Date(c.recordedAt).toLocaleDateString("ar-EG")}</li>
+              <li key={c.sourceId + c.reason} data-reason={c.reason}>{c.source === "refund" ? "رد مرتجع" : "تصحيح فاتورة"} · {money(c.amount)} · مرجع التحويل: <bdi dir="ltr">{c.reference}</bdi> · {new Date(c.recordedAt).toLocaleDateString("ar-EG")} · {REASON_AR[c.reason]}</li>
             ))}
           </ul>
         </section>

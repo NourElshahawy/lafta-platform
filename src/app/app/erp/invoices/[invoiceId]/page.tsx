@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { getInvoiceDocument } from "@/modules/billing/service";
 import { invoiceAdjustments, refundSources, type RefundSource } from "@/modules/billing/adjustments";
 import { backPartsText, sourceText } from "../../back-parts";
+import { TRANSFER_REF_HINT_AR, TRANSFER_REF_PATTERN } from "@/modules/billing/transfer-ref";
 import { adjustInvoiceAction } from "../../collections/actions";
 import { errorMessage, money, requireSession } from "../../../lib";
 import { PrintButton } from "../../../print-button";
@@ -122,7 +123,7 @@ function BackChoice({ amount, sources }: { amount: number | null; sources: Refun
       </ul>
       <label className="row"><input type="radio" name="backAs" value="original" defaultChecked /> يرجع بنفس الطريقة اللي اتدفع بيها</label>
       {anyTransfer && <label className="row"><input type="checkbox" name="transferSent" /> أؤكد إني حوّلت للعميل من البنك المبلغ اللي كان دافعه بتحويل (لو التصحيح هيرجّع منه)</label>}
-      {anyTransfer && <label>رقم التحويل أو مرجعه من البنك<input name="transferRef" maxLength={100} placeholder="مطلوب لو فيه مبلغ هيرجع بتحويل" /></label>}
+      {anyTransfer && <label>رقم التحويل أو مرجعه من البنك<input name="transferRef" maxLength={100} placeholder="مطلوب لو فيه مبلغ هيرجع بتحويل" pattern={TRANSFER_REF_PATTERN} title={TRANSFER_REF_HINT_AR} dir="ltr" /><span className="muted small">{TRANSFER_REF_HINT_AR}</span></label>}
       <label className="row"><input type="radio" name="backAs" value="customer_credit" /> العميل اختار إن المبلغ يفضل رصيد مشتريات عنده (مفيش فلوس بتخرج)</label>
       <label className="row"><input type="checkbox" name="customerAgreed" /> العميل موافق إنه يفضل رصيد مشتريات، وده اختياره (حقه يستلم المبلغ)</label>
     </fieldset>

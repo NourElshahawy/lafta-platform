@@ -61,6 +61,7 @@ import { isStockItem, stockIn } from "@/modules/inventory/service";
 import { bookBalance } from "@/modules/treasury/service";
 import { lockCredit } from "@/modules/collections/credit";
 import { INVOICE_READ_PERMISSIONS } from "./service";
+import { transferRefAsWritten } from "./transfer-ref";
 import { hasUntracedBack, partsOf as planParts, planMoneyBack, recordBankTransfer, sourcesForDisplay, sumOf, type BackPart, type BackWay, type PaidBy, type PlanPart, type RefundSource } from "./money-back";
 
 /** The words a customer agrees to when money owed back from a correction is kept as purchase credit. */
@@ -83,7 +84,8 @@ export const adjustmentSchema = z.object({
   customerAgreed: z.boolean().default(false),
   /** With a part that goes back by transfer: the person made the transfer at the bank, says so, and writes the bank's reference. */
   transferSent: z.boolean().default(false),
-  transferRef: z.string().trim().max(100).optional(),
+  // As written: no trimming of other characters here (a trimmed BOM or no-break space would hide what was typed). The database judges it.
+  transferRef: z.string().max(200).optional(),
   idempotencyKey: z.string().min(8).max(100).optional(),
 });
 
@@ -230,7 +232,7 @@ export async function adjustInvoice(tx: Tx, ctx: Ctx, input: z.input<typeof adju
   }
   const backBy = (way: BackWay) => sumOf(plan, way);
   const backParts: BackPart[] = planParts(plan);
-  const transferRef = backBy("transfer") > 0 ? d.transferRef!.trim() : null;
+  const transferRef = backBy("transfer") > 0 ? transferRefAsWritten(d.transferRef) : null;
 
   const today = await orgToday(tx);
   const number = await nextNumber(tx, ctx.orgId, "ICN", today);

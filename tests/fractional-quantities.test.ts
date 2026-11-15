@@ -2,6 +2,7 @@
 // cashier sales and invoices take 2.5; whole-unit items still refuse it; the
 // money math is exact and the books stay balanced.
 import { randomUUID } from "node:crypto";
+import { upgradeDbName } from "./test-db";
 import { describe, expect, it } from "vitest";
 import { Client } from "pg";
 import "./helpers";
@@ -172,7 +173,7 @@ describe("upgrade to fractional quantities", () => {
     const host = process.env.PGHOST ?? "localhost";
     const port = process.env.PGPORT ?? "5432";
     const adminUrl = process.env.ADMIN_DATABASE_URL ?? `postgres://postgres:postgres@${host}:${port}/postgres`;
-    const dbName = "lafta_upgrade_qty";
+    const dbName = upgradeDbName("qty"); // dropped and rebuilt: derived from the isolated test database (tests/test-db.ts)
     await bootstrap({ adminUrl, dbName, ownerPassword: "lafta_owner", appPassword: "lafta_app", reset: true });
     await migrate(`postgres://lafta_owner:lafta_owner@${host}:${port}/${dbName}`, () => {}, "0017_prices_documents.sql");
     const su = new Client({ connectionString: adminUrl.replace(/\/[^/]*$/, `/${dbName}`) });

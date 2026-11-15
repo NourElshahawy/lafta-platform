@@ -121,18 +121,20 @@ describe("P2-R4-01: one bank transfer back is one bank movement, whatever docume
     expect(await q(s.org.owner, s.org.orgId, "SELECT DISTINCT account_code, confirmed_by FROM bank_refund_transfers")).toEqual([{ account_code: "1102", confirmed_by: s.org.owner.id }]);
   });
 
-  it("spaces, letter case, Arabic digits and invisible marks do not make a new reference; punctuation does, so nothing a bank tells apart is merged", async () => {
+  it("spaces, letter case and Arabic digits do not make a new reference; invisible marks are refused (review of 9587a77); punctuation stays, so nothing a bank tells apart is merged", async () => {
     const s = await shop("محل مرجع بأشكال");
     const a = await paidByTransfer(s), b = await paidByTransfer(s);
     const ra = await giveBack(s, a.saleId, 2), rb = await giveBack(s, b.saleId, 6);
     await refund(s, ra.id, 20000, sent("  trx-1001  "));
     expect(await transfers(s)).toEqual([{ reference: "trx-1001", reference_key: "TRX-1001", amount: "20000", of: "refund" }]); // kept as written, compared in its normal form
     const before = await state(s);
-    for (const same of ["TRX-1001", "trx-1001", " Trx - 1001 ", "TRX-١٠٠١", "TRX-۱۰۰۱", "‏TRX-1001‎", "trx- 1001"]) {
+    for (const same of ["TRX-1001", "trx-1001", " Trx - 1001 ", "TRX-١٠٠١", "TRX-۱۰۰۱"]) {
       expect(await code(refund(s, rb.id, 10000, sent(same))), same).toBe("transfer_ref_used");
     }
+    // Hidden direction marks and a no-break space are no longer seen through quietly: such a reference is refused as written.
+    for (const hidden of ["‏TRX-1001‎", "trx- 1001", "‏‎-"]) expect(await code(refund(s, rb.id, 10000, sent(hidden))), JSON.stringify(hidden)).toBe("transfer_ref_invalid");
     // Too little to identify a transfer is not a confirmation at all.
-    for (const empty of ["", "  ", "1 2", "‏‎-"]) expect(await code(refund(s, rb.id, 10000, sent(empty))), JSON.stringify(empty)).toBe("refund_transfer_unconfirmed");
+    for (const empty of ["", "  ", "1 2"]) expect(await code(refund(s, rb.id, 10000, sent(empty))), JSON.stringify(empty)).toBe("refund_transfer_unconfirmed");
     expect(await state(s)).toEqual(before);
     // Different references stay different: no accidental collision by stripping punctuation.
     for (const other of ["TRX1001", "TRX-1001/2", "TRX_1001", "TRX-10010"]) expect(await code(refund(s, rb.id, 10000, sent(other))), other).toBe("ok");

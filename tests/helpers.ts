@@ -10,10 +10,14 @@ import { activateBranch, assignBranch } from "@/modules/products/branches";
 import { approveManualEntry, createManualEntry } from "@/modules/ledger/service";
 import { orgToday } from "@/server/kernel/numbers";
 
+import { testDbName } from "./test-db";
+
 const host = process.env.PGHOST ?? "localhost";
 const port = process.env.PGPORT ?? "5432";
-export const APP_URL = `postgres://lafta_app:lafta_app@${host}:${port}/lafta_test`;
-export const OWNER_URL = `postgres://lafta_owner:lafta_owner@${host}:${port}/lafta_test`;
+// The same isolated database the global setup built (tests/test-db.ts), never a fixed name.
+const TEST_DB = testDbName();
+export const APP_URL = `postgres://lafta_app:lafta_app@${host}:${port}/${TEST_DB}`;
+export const OWNER_URL = `postgres://lafta_owner:lafta_owner@${host}:${port}/${TEST_DB}`;
 
 const appPool = new Pool({ connectionString: APP_URL, max: 5 });
 setPool(appPool);

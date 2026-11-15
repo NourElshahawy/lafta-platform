@@ -2,6 +2,7 @@
 // branch lists, cashier price and discount, the same request at the same
 // moment, cashier sales on the CRM timeline, supplier invoice numbers.
 import { randomUUID } from "node:crypto";
+import { upgradeDbName } from "./test-db";
 import { describe, expect, it } from "vitest";
 import { Client } from "pg";
 import "./helpers";
@@ -172,7 +173,7 @@ describe("supplier invoice numbers", () => {
     const host = process.env.PGHOST ?? "localhost";
     const port = process.env.PGPORT ?? "5432";
     const adminUrl = process.env.ADMIN_DATABASE_URL ?? `postgres://postgres:postgres@${host}:${port}/postgres`;
-    const dbName = "lafta_upgrade_refs";
+    const dbName = upgradeDbName("refs"); // dropped and rebuilt: derived from the isolated test database (tests/test-db.ts)
     await bootstrap({ adminUrl, dbName, ownerPassword: "lafta_owner", appPassword: "lafta_app", reset: true });
     await migrate(`postgres://lafta_owner:lafta_owner@${host}:${port}/${dbName}`, () => {}, "0015_ocr_quota_accounting.sql");
     const su = new Client({ connectionString: adminUrl.replace(/\/[^/]*$/, `/${dbName}`) });

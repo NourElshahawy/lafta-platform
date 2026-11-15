@@ -12,6 +12,7 @@ import { OverdrawField } from "../../overdraw-field";
 import { refundAction, returnCreditAction, returnStepAction } from "../actions";
 import { CONDITION_AR, RETURN_KIND_AR, RETURN_STATUS_AR } from "../labels";
 import { backPartsText, sourceText } from "../../back-parts";
+import { TRANSFER_REF_HINT_AR, TRANSFER_REF_PATTERN } from "@/modules/billing/transfer-ref";
 
 const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل", original: "بنفس طريقة التحصيل" };
 
@@ -114,7 +115,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
               {r.backPlan.some((s) => s.way === "transfer") && (
                 <>
                   <label className="row"><input type="checkbox" name="transferSent" /> أؤكد إني حوّلت للعميل من البنك المبلغ اللي هيرجع بتحويل. التسجيل هنا مش تحويل</label>
-                  <label>رقم التحويل أو مرجعه من البنك<input name="transferRef" maxLength={100} /></label>
+                  <label>رقم التحويل أو مرجعه من البنك<input name="transferRef" maxLength={100} pattern={TRANSFER_REF_PATTERN} title={TRANSFER_REF_HINT_AR} dir="ltr" /><span className="muted small">{TRANSFER_REF_HINT_AR}</span></label>
                 </>
               )}
               <OverdrawField show={r.canOverdraw} />

@@ -3,6 +3,7 @@
 // level security even for their owner, so a migration that forgets to lift it
 // silently skips existing organizations; this test catches that.
 import { afterAll, describe, expect, it } from "vitest";
+import { upgradeDbName } from "./test-db";
 import { Client } from "pg";
 import { bootstrap } from "../scripts/bootstrap-db";
 import { migrate } from "../scripts/migrate";
@@ -10,7 +11,7 @@ import { migrate } from "../scripts/migrate";
 const host = process.env.PGHOST ?? "localhost";
 const port = process.env.PGPORT ?? "5432";
 const adminUrl = process.env.ADMIN_DATABASE_URL ?? `postgres://postgres:postgres@${host}:${port}/postgres`;
-const dbName = "lafta_upgrade_test";
+const dbName = upgradeDbName("test"); // dropped and rebuilt: derived from the isolated test database (tests/test-db.ts)
 const ownerUrl = `postgres://lafta_owner:lafta_owner@${host}:${port}/${dbName}`;
 const superUrl = adminUrl.replace(/\/[^/]*$/, `/${dbName}`);
 
