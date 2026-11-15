@@ -11,6 +11,12 @@
 // Whose it is: the seller who saved it, in the branch of the till they saved it at (they must
 // still sell there to resume it). Nobody else sees or resumes it, in this company or another.
 //
+// Where it is sold (second review, P2-R3-03): at the till it was saved at, on that till's open
+// shift, in its own branch. This is checked here, in the service, before the sale is attempted:
+// the same seller with a shift open in another branch, or at another till of the same branch,
+// is refused (draft_other_branch, draft_other_till) and nothing is sold, moved or posted. The
+// stock the sale takes is therefore the stock of the draft's own till.
+//
 // Two windows on the same draft: each save carries the revision it started from; a save from an
 // older revision is refused (draft_changed) instead of silently overwriting the newer one. A
 // draft is sold once: a second confirmation of the same draft is refused (draft_done).
@@ -18,12 +24,23 @@
 // How long: DRAFT_HOURS from the last save (PROPOSED default, open question). After that it is
 // no longer offered or sellable. Rows are kept; nothing is purged. A seller holds at most
 // MAX_DRAFTS open drafts (PROPOSED), so the table cannot be filled by accident.
+//
+// The cap under concurrency (second review, P2-R3-04). What counts: this seller's drafts in this
+// company that are open and not past their time (a sold, discarded or expired draft does not).
+// Saving an existing draft again is not a new draft and is never refused by the cap. A NEW draft
+// counts and inserts under a lock of its own for this company and this seller (an advisory lock
+// held to the end of the transaction), so two saves at the same moment are counted one after the
+// other: the second waits, then sees the first one's row. The lock is per company and seller:
+// other sellers and other companies never wait on it. A save that fails rolls back whole and
+// leaves no row and no lock; saves carry no idempotency key, so a retried save is another draft
+// and is counted like one.
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { can } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, forbidden, notFound } from "@/server/kernel/errors";
+import { lockKey } from "@/server/kernel/idempotency";
 import { quoteSale, saleSchema, sell, type SaleResult } from "./service";
 
 export const DRAFT_HOURS = 24;
@@ -46,6 +63,26 @@ async function lockHeld(tx: Tx, ctx: Ctx, draftId: string): Promise<Row> {
   return d;
 }
 
+async function tillOfShift(tx: Tx, sessionId: unknown): Promise<{ registerId: string; branchId: string } | null> {
+  if (!z.uuid().safeParse(sessionId).success) return null;
+  const r = await tx.query<{ register_id: string; branch_id: string }>(
+    "SELECT g.id AS register_id, g.branch_id FROM pos_sessions s JOIN pos_registers g ON g.id = s.register_id WHERE s.id = $1", [sessionId],
+  );
+  return r.rows[0] ? { registerId: r.rows[0].register_id, branchId: r.rows[0].branch_id } : null;
+}
+
+/**
+ * The shift a draft is about to be saved on or sold at must be a shift of the till the draft was
+ * saved at, which is in the draft's branch. Another company's shift is not found at all.
+ */
+async function assertOwnTill(tx: Tx, d: Row, sessionId: unknown): Promise<void> {
+  const now = await tillOfShift(tx, sessionId);
+  if (!now) throw notFound("session");
+  if (now.branchId !== d.branch_id) throw new AppError(409, "draft_other_branch", "a draft is sold in the branch it was saved in");
+  const saved = await tillOfShift(tx, d.payload.sessionId);
+  if (!saved || saved.registerId !== now.registerId) throw new AppError(409, "draft_other_till", "a draft is sold at the till it was saved at");
+}
+
 /**
  * Saves the sale as it stands in the form: a new draft, or (with draftId and the revision the
  * form started from) the next revision of one. Nothing is sold.
@@ -66,7 +103,7 @@ export async function saveSaleDraft(tx: Tx, ctx: Ctx, input: SaleInput, at: { dr
     const d = await lockHeld(tx, ctx, at.draftId);
     if (d.status !== "open") throw new AppError(409, "draft_done", "this draft was already sold or discarded");
     if (d.expired) throw new AppError(409, "draft_expired", "this draft ran out of time");
-    if (d.branch_id !== q.branchId) throw new AppError(409, "draft_other_branch", "a draft stays in the branch it was saved in");
+    await assertOwnTill(tx, d, payload.sessionId);
     if (at.revision !== d.revision) throw new AppError(409, "draft_changed", "this draft was saved again from another window");
     await tx.query(
       "UPDATE operation_drafts SET payload = $2, summary = $3, revision = revision + 1, updated_at = now(), expires_at = now() + make_interval(hours => $4) WHERE id = $1",
@@ -75,6 +112,9 @@ export async function saveSaleDraft(tx: Tx, ctx: Ctx, input: SaleInput, at: { dr
     await audit(tx, ctx, "draft.save", "operation_draft", d.id, { revision: d.revision + 1, total: q.total, customer: customerName });
     return { id: d.id, revision: d.revision + 1, total: q.total };
   }
+  // One new draft at a time for this seller in this company: the count below sees every draft
+  // of theirs that was saved before this one, including one saved a moment ago.
+  await lockKey(tx, "sale_draft_cap", ctx.userId);
   const n = await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM operation_drafts WHERE purpose = 'hold' AND status = 'open' AND created_by = $1 AND expires_at > now()", [ctx.userId]);
   if (n.rows[0]!.n >= MAX_DRAFTS) throw new AppError(409, "draft_too_many", `a seller keeps at most ${MAX_DRAFTS} saved drafts`);
   const id = randomUUID();
@@ -145,6 +185,8 @@ export async function sellFromDraft(tx: Tx, ctx: Ctx, input: SaleInput, draftId:
   }
   if (d.status !== "open") throw new AppError(409, "draft_done", "this draft was discarded");
   if (d.expired) throw new AppError(409, "draft_expired", "this draft ran out of time");
+  // Before anything is sold: the shift named in the form is a shift of the draft's own till.
+  await assertOwnTill(tx, d, input.sessionId);
   const sale = await sell(tx, ctx, input);
   await tx.query("UPDATE operation_drafts SET status = 'executed', result_id = $2, updated_at = now() WHERE id = $1", [d.id, sale.id]);
   await audit(tx, ctx, "draft.sold", "operation_draft", d.id, { saleId: sale.id, number: sale.number, total: sale.total });
