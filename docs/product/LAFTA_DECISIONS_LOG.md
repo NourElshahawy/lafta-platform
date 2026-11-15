@@ -1546,3 +1546,30 @@ Nothing is changed except the new comparison column. A row whose key repeats an 
 ### Still not complete (production gates, unchanged)
 
 Matching recorded transfers against the bank statement (Q-P2-BANK-RECON-01); one transfer for several documents (Q-P2-TRANSFER-ALLOC-01); card refunds through a provider; cash refunds outside a till's drawer; offline operation and branch sync; electronic tax integration; accounting, tax and legal sign-off.
+
+## ERP phase 2 — fix round 7 (quality round), after the review of `e43cdb3` (2026-11-15)
+
+The founder asked for the class of each defect to be closed, not the single case: a root cause, an audit of every path that decides by time, the neighbouring paths, and a coverage matrix. Migration 0044. Each finding was reproduced on `e43cdb3` first, by tests run against an untouched copy of that commit: 7 fail there and pass now; 4 guard tests pass on both.
+
+| Id | Finding at `e43cdb3` (reproduced) | What the code does now |
+|---|---|---|
+| R6-01 | High. A return's posting began before a receipt and committed after it, then its 300 was refunded from that receipt's cash. The receipt was then reversed: cash 1000 → 0, and the customer owed 1000 again. | The reversal decides by relationships, never by time: refused when any part of a refund or correction drew on the receipt's payment rows, or when any return or correction on the invoice owes money back (total > settled), for returns of cashier sales AND of invoiced orders (the latter were never looked at before). The invoice, then the receipt's payment rows, are locked; a refund or correction locks the invoice before reading what was collected, and each part locks the payment it draws on. The database refuses the same when a payment row is marked reversed (`app_payment_reversal_guard`). |
+| R6-02 | Medium. A mixed refund of 200 (100 transfer + 100 cash) got one more cash part of 100 written straight by the app role: refund 200, parts 300, committed. | At COMMIT (deferred constraint triggers, migration 0044), for every refund, return, correction, invoice and receipt reversal a transaction touches: a customer refund equals its parts, and its entry is exactly Dr 2103 / Cr 1101 cash parts / Cr 1102 transfer parts / Cr 2104 credit parts; a return's refunded and credited figures equal its parts and its purchase credit moves, and never exceed what it is worth; a correction's money back equals its parts, and its entry and credit move match them; an invoice's paid equals its live payment rows; a reversal undoes its whole receipt. |
+| R6-03 | Low. The form accepted `A-1`, `---`, `ab `, which the database refuses (fewer than 3 letters or digits). | The browser pattern carries the same minimum (a lookahead). Nothing is trimmed anywhere: the form, the service and the database judge the exact same text. A test compares the pattern with `app_transfer_ref_problem` on fixed samples and 3,000 random strings. |
+
+### Root cause, said plainly
+
+1. **Time stood in for a relationship.** `posted_at` and `received_at` are `now()`, the moment a TRANSACTION STARTED. Who started first is not who committed first, nor who used whose money. The tests ran operations one after another, where start order and commit order agree, so they could not see it. No test held one transaction open across another on this path, although the drafts tests already did that.
+2. **Each finding was fixed at the size it was reported.** Round 5 checked transfer parts against the transfer only, while the invariant is the refund document: its parts, its entry and its return's figures. The direct-write tests attacked only the tables just added. The older grants (the app role could UPDATE and DELETE payment rows, and set `invoices.paid` freely) were never audited.
+3. **The form's rule was treated as a hint.** The pattern test compared only the character class and excluded the minimum length on purpose. That contradicts "one rule".
+4. **A gap in the neighbours.** The reversal looked for returns by `pos_sale_id` only, so returns of invoiced orders never blocked it. Nothing was looking for that case.
+
+### Every place that decides a money operation by time (audited)
+
+The receipt reversal was the ONE place that decided whether money may be undone by comparing times, and it is fixed. The others are policy windows by design: the 24-hour life of a draft, a one-off approval's expiry, the return window, and session and token expiry. «Newest first» when giving money back orders the collections by `received_at`. That is a preference: correctness does not depend on it, because each part is capped by its own collection and goes back its own way, under the collection's lock.
+
+### Not built, and said
+
+- A view `money_back_inconsistencies` lists rows written before 0044 that would fail today. Nothing changes them, and no screen shows them yet.
+- None of this binds a superuser, or the table owner switching triggers off.
+- The receipt-reversal rule is deliberately broad: ANY money owed back on the invoice blocks the reversal and sends it to the accountant.
