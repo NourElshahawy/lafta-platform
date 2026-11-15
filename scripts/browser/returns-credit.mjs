@@ -106,6 +106,8 @@ try {
   await submit(`window.__t('button', 'تأكيد التحصيل').click()`);
   const r2 = await returnOf(receipt, 2);
   const owed = await p.eval(`({ refund: !!window.__t('button', 'سجّل الرد'), credit: !!document.querySelector('form.return-credit'), agreed: document.querySelector('form.return-credit')?.elements.customerAgreed.checked, amount: document.querySelector('form.return-credit')?.elements.amount.value })`);
+  const way = await p.eval(`({ form: !!document.querySelector('form.return-refund'), picker: !!document.querySelector('form.return-refund [name=method]'), ways: [...document.querySelectorAll('form.return-refund .back-sources li')].map((e) => e.dataset.way), text: document.querySelector('form.return-refund .back-sources')?.innerText || '' })`);
+  await check('the refund form offers no choice of cash, card or transfer: it says the 100 goes back in cash to the drawer it was put in', way.form && !way.picker && way.ways.join() === 'cash' && /بيرجع كاش من نفس الدرج/.test(way.text), JSON.stringify(way));
   await check('the second return of 200 settles the last 100 owed and owes the customer 100: a refund is offered, and purchase credit only with the customer\'s agreement, which is not ticked for them', /اتخصم من اللي على العميل في الفاتورة: 100 جنيه/.test(r2.posted) && /لسه مستحق للعميل: 100 جنيه/.test(r2.posted) && owed.refund && owed.credit && owed.agreed === false && owed.amount === '100', JSON.stringify(owed));
   // purchase credit without the tick is refused by the form itself
   await p.eval(`window.__href = location.href; window.__t('button', 'سجّله رصيد مشتريات').click()`); await sleep(1300);
@@ -120,6 +122,28 @@ try {
   await go('/app/erp/invoices/' + (await (async () => { await go(receipt); return p.eval(`document.querySelector('.card.debt a[href^="/app/erp/invoices/"]').getAttribute('href').split('/').pop()`); })()));
   const inv = await main();
   await check('the invoice still says 1000 and says what was money and what was not: 700 received, 300 settled by the two credit notes, nothing owed; it is never called «paid 1000»', /الإجمالي 1000 جنيه/.test(inv) && (inv.match(/مرتجع \(إشعار دائن، من غير فلوس\)/g) || []).length === 2 && /فلوس اتقبضت \(كاش، كارت، تحويل\) 700 جنيه/.test(inv) && /اتسوّى بإشعارات دائنة[^0-9]*300 جنيه/.test(inv) && /الفاتورة اتسوّت بالكامل/.test(inv) && !/اتدفعت بالكامل|المدفوع لحد دلوقتي/.test(inv), inv.slice(-420));
+
+  // ---- a sale paid by card: its return is not paid back in cash out of the drawer
+  await go('/app/erp/pos');
+  const drawer = () => p.eval(`[...document.querySelectorAll('main p')].find((e) => e.innerText.includes('المفروض في الدرج'))?.innerText || ''`).then((t) => n(t).match(/المفروض في الدرج: ([0-9.]+)/)?.[1]);
+  const drawerBefore = await drawer();
+  await pick(SALE, 'item_0', 'كرسي');
+  await pick(SALE, 'method', 'كارت'); await sleep(300);
+  await submit(`window.__t('button', 'تأكيد البيع').click()`);
+  const cardReceipt = await p.eval(`location.pathname`);
+  const r3 = await returnOf(cardReceipt, 1);
+  const cardWay = await p.eval(`({ picker: !!document.querySelector('form.return-refund [name=method]'), ways: [...document.querySelectorAll('form.return-refund .back-sources li')].map((e) => e.dataset.way), text: document.querySelector('form.return-refund .back-sources')?.innerText || '' })`);
+  await submit(`window.__t('button', 'سجّل الرد').click()`);
+  const refused = await flash();
+  const still = await main();
+  await go('/app/erp/pos');
+  const drawerAfter = await drawer();
+  await go('/app/erp/reports');
+  const b3 = await rep();
+  await check('a chair sold by card and returned: the page says the card money cannot go back from here and offers no cash; pressing refund is refused whole in Arabic, 100 is still owed to the customer, nothing was paid, the drawer is untouched and the books balance',
+    !cardWay.picker && cardWay.ways.join() === 'provider' && /مزوّد الدفع/.test(cardWay.text) && /مزوّد الدفع/.test(refused.error || '') && !refused.ok && /اترد 0 جنيه · المتبقي 100 جنيه/.test(still)
+      && Number(drawerBefore) > 0 && drawerAfter === drawerBefore && has(b3.bs, 'الصندوق', /= 600 /) && b3.balanced,
+    JSON.stringify({ cardWay: cardWay.ways, error: (refused.error || '').slice(0, 80), still: still.match(/اترد[^·]*· المتبقي [^ ]+ جنيه/)?.[0], drawerBefore, drawerAfter, r3: r3.path.slice(0, 20) }));
 
   // ---- a cashier may start a return, not approve or post it
   await signIn(acc.cashier);

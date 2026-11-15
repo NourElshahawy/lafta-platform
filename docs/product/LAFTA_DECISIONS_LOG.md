@@ -1462,3 +1462,37 @@ The second review blocked the branch on four defects. Each was reproduced on `74
 - The refund of a RETURN (`returns/service.ts refundReturn`) still lets the person choose cash or transfer whatever way the sale was paid; a cash refund is checked against the till's own drawer (round 2). The same rule as P2-R3-01 for returns is not built: it is the open provider gate Q-P2-REFUND-TENDER-01.
 - A correction made before migration 0040 that gave money back has no parts; a further correction that gives money back on that invoice is refused (`adjust_needs_review`). Such rows exist only in the local checks databases.
 - Card refunds through a provider, a cash safe outside the tills, offline approval, branch sync, ETA and tax certification remain separate production gates.
+
+## ERP phase 2 — fix round 4: a return's refund follows the same rule (founder direction of 2026-11-15, after the round 3 report)
+
+The round 3 report said that the refund of a RETURN still let the person pick cash or transfer whatever way the sale had been paid. The founder ruled that phase 2 is not accepted with it and asked for one rule for corrections and returns. Reproduced on `c9058f5` by a failing test before any change: a sale collected by card was refunded in cash out of a drawer filled by another sale (`ok`), a card collection on a credit sale likewise (`ok`), and a cash sale was «refunded by transfer» with nobody confirming a transfer (`ok`).
+
+### Confirmed by the founder on 2026-11-15 (CONFIRMED, no longer open)
+
+- D-P2-BACK-ORDER-001: collections are given back newest first, each by its own original way of paying.
+- D-P2-DRAFT-TILL-001: a saved sale draft is continued only at the till and branch it was saved at.
+- D-P2-DRAFT-CAP-001: at most 20 open drafts per seller; a draft lasts 24 hours from its last save.
+- D-P2-CREDIT-CONSENT-001: money owed back becomes purchase credit only with the customer's agreement; it is never imposed in place of a refund that is due.
+
+### What the code does now
+
+| Id | What |
+|---|---|
+| P2-R4-01 | One rule and one piece of code for money going back: `src/modules/billing/money-back.ts` (`moneySources`, `planMoneyBack`, `hasUntracedBack`). `adjustInvoice` and `refundReturn` both call it; neither has a rule of its own. What was collected for a sale is the payment rows of its invoice (a sale on credit, an invoiced order) or, for a cashier sale paid in full, the sale itself (its cash or card, and purchase credit used on it). The amount is broken down newest first and each part goes back its own way. |
+| P2-R4-02 | Cash goes back only from the drawer of the till it was put in: that till's open shift, locked, holding the amount (`drawer_closed`, `drawer_short`). Not the till of the sale when the cash was collected at another till, and not the company's cash. A part collected by card is REFUSED whole (`refund_back_provider`): no provider is called and no bank entry stands in for a refund. Cash collected outside a till is REFUSED (`refund_back_no_till`). Naming a way is accepted only when it is exactly how every part came in (`refund_back_original_only`). Every refusal is thrown before anything is written: no refund row, no entry, no drawer, no audit line of a refund that did not happen. |
+| P2-R4-03 | A transfer back is recorded only when the person confirms they made it at the bank AND writes the bank's reference (`transferSent` + `transferRef`; `refund_transfer_unconfirmed`, `adjust_transfer_unconfirmed`). Both are kept (`refunds.transfer_ref`, `invoice_adjustments.transfer_ref`, the audit log with who confirmed). The platform moves and verifies no money: recording it is not making it, and the screens say so. |
+| P2-R4-04 | Purchase credit: what was paid from the customer's credit goes back as credit (theirs; no new agreement). Money owed back is kept as credit only by `creditReturnToCustomer` / `backAs: customer_credit` with the customer's agreement recorded; the refund stays available. The credit is taken from the same breakdown (newest first), so the same money is never also paid back later. |
+| P2-R4-05 | Migration 0041 (additive, plus one UNIQUE dropped on `customer_credit_moves (org_id, return_id)`): `return_refund_parts` (insert and read only, RLS forced) records each part against the collection it came from; its trigger refuses a part that turns one way of paying into another, gives back more than the collection brought in (counting corrections too), belongs to another sale, or takes cash from a till other than the one it entered. `refunds.method` gains `original`. A supplier's return (money received) keeps a single method. |
+| P2-R4-06 | The return page offers no choice of cash, card or transfer for a customer: it lists how what is owed would go back, asks for the transfer confirmation and reference when a part is a transfer, and says a card part cannot go back from here. |
+
+### Changed on purpose from earlier rounds, and said
+
+- Round 2 (P2-R-02) paid a cashier sale's cash refund from the drawer of the till of the SALE, even when the money had been collected elsewhere (at the office, or by card). That is the same defect: a drawer paying what it never received. The drawer is now the one the cash was put in. Three tests that collected «at the office» and refunded from the till were corrected to collect at the till; the office case is tested as refused.
+- «Otherwise refund by transfer» is gone: cash never becomes a transfer.
+- A correction's transfer back now needs the bank's reference as well as the confirmation.
+
+### Left as it is, and said (NOT COMPLETE)
+
+- Because the order is strictly newest first and a refusal is whole, an older cash collection cannot be refunded while a newer card collection of the same sale is still to be given back. The card part is settled first (purchase credit by the customer's choice, or the accountant), then the cash goes back to its drawer. Refunding «around» the card part would break the confirmed order.
+- A refund or a purchase credit of a return made before migration 0041 has no parts; a further refund on that sale is refused (`refund_needs_review`). Posting returns is off for every company until its policy is approved, so such rows exist only in the local checks databases.
+- Card refunds through a provider (Q-P2-BACK-CARD-01), a cash safe outside the tills (Q-P2-REFUND-SAFE-01), offline approval, branch sync, ETA and tax certification remain separate production gates.
