@@ -29,6 +29,15 @@
 // is reported here, and one taken out of order throws, naming both locks. The test suite runs every
 // money path, so a path that breaks the order fails its tests. In production nothing is checked
 // (no cost and no new failure mode); the order itself is the same code.
+//
+// AUTHORIZATION COMES FIRST (final acceptance review of 16dca54: countStock locked the stock rows
+// before it checked inventory.manage, so a cashier without the right waited behind another
+// transaction's lock instead of being refused). In a member's transaction (withOrg), a lock of the
+// invoice level or above, rows other work shares, is taken only after a permission check has
+// passed in that transaction: checked here the same way, so a path that locks first fails its
+// tests. A document row (level document) may be locked first to read its branch; the request and
+// document levels are not checked.
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Tx } from "./db";
 
 export type LockLevel = "request" | "document" | "invoice" | "payment" | "transfer" | "shift" | "credit" | "funds" | "stock" | "number";
@@ -80,6 +89,20 @@ export function createdHere(tx: Tx, level: LockLevel, key: string): void {
   if (lockOrderChecked()) of(tx).created.add(`${level}:${key}`);
 }
 
+interface Authz { passed: boolean }
+const authz = new AsyncLocalStorage<Authz>();
+
+/** Runs a member's work (withOrg): from here, shared locks wait for a passed permission check. */
+export function asMember<T>(fn: () => Promise<T>): Promise<T> {
+  return lockOrderChecked() ? authz.run({ passed: false }, fn) : fn();
+}
+
+/** A permission check passed in this transaction (called by kernel/access.ts). */
+export function permissionPassed(): void {
+  const a = authz.getStore();
+  if (a) a.passed = true;
+}
+
 /**
  * Reports locks about to be taken (several keys of one level are taken in ascending order).
  * Throws LockOrderError when one would be taken after a lock of a higher level, or after a higher
@@ -94,6 +117,10 @@ export function lockOrder(tx: Tx, level: LockLevel, keys: string | string[]): vo
     const at = h.keys.get(level) ?? { max: "", held: new Set<string>() };
     if (at.held.has(key) || h.created.has(`${level}:${key}`)) continue; // held already, or this transaction's own row
     const what = `${level} ${key}`;
+    const a = authz.getStore();
+    if (a && !a.passed && rank >= RANK.invoice) {
+      throw new LockOrderError(`lock order: ${what} taken before any permission check passed; check who may do it first (src/server/kernel/lock-order.ts)`);
+    }
     if (level !== "request" && rank < h.maxRank) {
       throw new LockOrderError(`lock order: ${what} taken after ${h.maxWhat}; ${level} comes first (src/server/kernel/lock-order.ts)`);
     }

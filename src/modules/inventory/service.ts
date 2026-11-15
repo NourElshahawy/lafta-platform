@@ -375,9 +375,11 @@ export const countSchema = z.object({
  */
 export async function countStock(tx: Tx, ctx: Ctx, input: z.input<typeof countSchema>): Promise<{ countId: string; gain: number; loss: number }> {
   const d = countSchema.parse(input);
-  await lockStockLevels(tx, ctx.orgId, d.lines.map((l) => ({ itemId: l.itemId, warehouseId: d.warehouseId })));
+  // Who may count, BEFORE any stock row is locked: a member without the right is refused at once,
+  // and never waits behind (or holds up) other work on the same stock.
   const branchId = await warehouseBranch(tx, d.warehouseId);
   requirePermission(ctx.access, "inventory.manage", branchId);
+  await lockStockLevels(tx, ctx.orgId, d.lines.map((l) => ({ itemId: l.itemId, warehouseId: d.warehouseId })));
   const countId = randomUUID();
   const ref = { kind: "adjustment" as const, refType: "stock_count", refId: countId, note: d.reason };
   let gain = 0;

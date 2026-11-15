@@ -4,7 +4,7 @@
 // security in Postgres uses those two values to hide every other
 // organization's rows.
 import { Pool, types, type PoolClient } from "pg";
-import { resetLockOrder } from "./lock-order";
+import { asMember, resetLockOrder } from "./lock-order";
 import { loadAccess, type Access } from "./access";
 import { AppError, fromPgError, unauthorized } from "./errors";
 
@@ -76,7 +76,7 @@ export function withOrg<T>(userId: string, orgId: string, fn: (tx: Tx, ctx: Ctx)
   return inTx({ orgId, userId }, async (tx) => {
     const access = await loadAccess(tx, userId);
     if (!access) throw new AppError(403, "not_member", "you are not an active member of this organization");
-    return fn(tx, { orgId, userId, access });
+    return asMember(() => fn(tx, { orgId, userId, access }));
   });
 }
 

@@ -498,14 +498,17 @@ export async function recordPayment(
     }
   }
 
+  // Who may collect, BEFORE the invoice is locked (an invoice's branch never changes): a member
+  // without the right is refused at once and never waits behind other work on the invoice.
+  const head = await tx.query<{ branch_id: string }>("SELECT branch_id FROM invoices WHERE id = $1", [d.invoiceId]);
+  if (!head.rows[0]) throw notFound("invoice");
+  if (!canOrApproved(ctx.access, "payment.collect", head.rows[0].branch_id, at.grant)) throw forbidden("payment.collect");
   lockOrder(tx, "invoice", d.invoiceId);
   const r = await tx.query<{ branch_id: string; total: string; paid: string; number: string }>(
     "SELECT branch_id, total, paid, number FROM invoices WHERE id = $1 FOR UPDATE",
     [d.invoiceId],
   );
-  const inv = r.rows[0];
-  if (!inv) throw notFound("invoice");
-  if (!canOrApproved(ctx.access, "payment.collect", inv.branch_id, at.grant)) throw forbidden("payment.collect");
+  const inv = r.rows[0]!;
   const due = toMinor(inv.total) - toMinor(inv.paid);
   if (due <= 0) throw new AppError(409, "already_paid", "this invoice is fully paid");
   if (d.amount > due) throw invalid(`amount is more than what is due (${due})`);

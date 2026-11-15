@@ -6,8 +6,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createdHere, lockOrder, LockOrderError, resetLockOrder, setupTransaction } from "@/server/kernel/lock-order";
 import { lockKey } from "@/server/kernel/idempotency";
-import { withOrg, type Tx } from "@/server/kernel/db";
-import { as, newOrg } from "./helpers";
+import { withOrg, withUser, type Tx } from "@/server/kernel/db";
+import { requirePermission } from "@/server/kernel/access";
+import { addTeamMember, as, newOrg } from "./helpers";
 
 const tx = () => ({}) as Tx; // the checker only keys on the transaction object
 const thrown = (fn: () => void) => { try { fn(); return "ok"; } catch (e) { return e instanceof LockOrderError ? "lock_order" : String(e); } };
@@ -45,11 +46,29 @@ describe("the lock-order contract", () => {
 
   it("is checked for real transactions: lockKey reports its level, and a pooled connection starts each transaction holding nothing", async () => {
     const org = await newOrg("محل عقد الأقفال");
-    expect(await as(org.owner, org.orgId, async (t) => { await lockKey(t, "funds", "1102"); return thrown(() => lockOrder(t, "credit", "x")); })).toBe("lock_order");
+    expect(await as(org.owner, org.orgId, async (t, ctx) => { requirePermission(ctx.access, "payment.collect"); await lockKey(t, "funds", "1102"); return thrown(() => lockOrder(t, "credit", "x")); })).toBe("lock_order");
     // the same pooled connection, the next transaction: nothing is held
     for (let i = 0; i < 6; i++) {
-      expect(await withOrg(org.owner.id, org.orgId, async (t) => { await lockKey(t, "customer_credit", "x"); await lockKey(t, "funds", "1102"); return "ok"; })).toBe("ok");
+      expect(await withOrg(org.owner.id, org.orgId, async (t, ctx) => { requirePermission(ctx.access, "payment.collect"); await lockKey(t, "customer_credit", "x"); await lockKey(t, "funds", "1102"); return "ok"; })).toBe("ok");
     }
+  });
+
+  it("in a member's transaction, a shared lock (invoice level and above) comes only after a permission check has passed", async () => {
+    const org = await newOrg("محل الصلاحية قبل القفل");
+    const provider = await addTeamMember(org, "provider", org.branchId); // no payment.collect
+    // before any check: refused, naming the lock
+    expect(await as(org.owner, org.orgId, async (t) => thrown(() => lockOrder(t, "invoice", "a")))).toBe("lock_order");
+    expect(await as(org.owner, org.orgId, async (t) => thrown(() => lockOrder(t, "stock", "i:w")))).toBe("lock_order");
+    // the document and request levels may come first (a document row is read to learn its branch)
+    expect(await as(org.owner, org.orgId, async (t) => thrown(() => { lockOrder(t, "request", "k"); lockOrder(t, "document", "d"); }))).toBe("ok");
+    // after a check that passed: allowed
+    expect(await as(org.owner, org.orgId, async (t, ctx) => thrown(() => { requirePermission(ctx.access, "inventory.manage"); lockOrder(t, "stock", "i:w"); }))).toBe("ok");
+    // a check that FAILED does not count: the member is refused by the check itself, and the lock is never reached
+    expect(await as(provider, org.orgId, async (t, ctx) => thrown(() => { try { requirePermission(ctx.access, "payment.collect"); } catch { /* refused */ } lockOrder(t, "invoice", "a"); }))).toBe("lock_order");
+    // each transaction starts unchecked again
+    expect(await as(org.owner, org.orgId, async (t) => thrown(() => lockOrder(t, "funds", "1101")))).toBe("lock_order");
+    // work that is not a member's (sign in, the online store's visitor) is outside this rule
+    expect(await withUser(null, async (t) => thrown(() => lockOrder(t, "stock", "i:w")))).toBe("ok");
   });
 
   it("the opt-out for setup transactions is used by tests and the demo seeder only, never by application code", () => {

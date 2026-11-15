@@ -144,20 +144,27 @@ export async function recordReceipt(
   // Credit is kept only on the customer's word (PH2-COL-CREDIT-NO-CASHOUT-07). No word, no credit.
   if (d.keepExcess > 0 && !d.customerAgreed) throw new AppError(400, "credit_needs_consent", "an excess is kept as credit only when the customer agrees");
 
-  // Lock the invoices in id order: two receipts over the same invoices wait for each other and
-  // the second one sees what the first one paid.
+  // Whose invoices, which branch and who may collect there, BEFORE any invoice is locked (an
+  // invoice's customer and branch never change): a member without the right is refused at once
+  // and never waits behind other work on these invoices.
+  const head = await tx.query<{ id: string; number: string; branch_id: string; customer_id: string }>(
+    "SELECT id, number, branch_id, customer_id FROM invoices WHERE id = ANY ($1) ORDER BY id", [split.map((a) => a.invoiceId)],
+  );
+  if (head.rows.length !== split.length) throw notFound("invoice"); // another company's, or none: row-level security shows neither
+  const branchId = head.rows[0]!.branch_id;
+  for (const inv of head.rows) {
+    if (inv.customer_id !== d.customerId) throw new AppError(400, "invoice_other_customer", `invoice ${inv.number} is another customer's`);
+    if (inv.branch_id !== branchId) throw new AppError(400, "receipt_one_branch", "a receipt covers the invoices of one branch");
+  }
+  if (!canOrApproved(ctx.access, "payment.collect", branchId, grant)) throw new AppError(403, "forbidden", "missing permission payment.collect");
+
+  // Then lock the invoices in id order: two receipts over the same invoices wait for each other
+  // and the second one sees what the first one paid.
   lockOrder(tx, "invoice", ascending(split.map((a) => a.invoiceId)));
   const r = await tx.query<{ id: string; number: string; branch_id: string; customer_id: string; total: string; paid: string }>(
     "SELECT id, number, branch_id, customer_id, total, paid FROM invoices WHERE id = ANY ($1) ORDER BY id FOR UPDATE",
     [split.map((a) => a.invoiceId)],
   );
-  if (r.rows.length !== split.length) throw notFound("invoice"); // another company's, or none: row-level security shows neither
-  const branchId = r.rows[0]!.branch_id;
-  for (const inv of r.rows) {
-    if (inv.customer_id !== d.customerId) throw new AppError(400, "invoice_other_customer", `invoice ${inv.number} is another customer's`);
-    if (inv.branch_id !== branchId) throw new AppError(400, "receipt_one_branch", "a receipt covers the invoices of one branch");
-  }
-  if (!canOrApproved(ctx.access, "payment.collect", branchId, grant)) throw new AppError(403, "forbidden", "missing permission payment.collect");
   const byId = new Map(r.rows.map((x) => [x.id, x]));
   for (const a of split) {
     const inv = byId.get(a.invoiceId)!;

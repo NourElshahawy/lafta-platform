@@ -56,14 +56,16 @@ const review = (why: string) => new AppError(409, "reversal_needs_review", why);
 
 export async function reverseReceipt(tx: Tx, ctx: Ctx, input: z.input<typeof reversalSchema>): Promise<ReversalResult> {
   const d = reversalSchema.parse(input);
-  // One reversal at a time per receipt: a second request waits here and then finds the first.
-  await lockKey(tx, "receipt_reversal", d.receiptId);
+  // The receipt and who may reverse it, BEFORE any lock (a receipt never changes): a member
+  // without the right is refused at once and never waits behind a reversal in progress.
   const r = await tx.query<{ id: string; number: string; branch_id: string; customer_id: string; amount: string; method: string; pos_session_id: string | null; credit_kept: string }>(
     "SELECT id, number, branch_id, customer_id, amount, method, pos_session_id, credit_kept FROM receipts WHERE id = $1", [d.receiptId],
   );
   const rec = r.rows[0];
   if (!rec) throw notFound("receipt"); // another company's too: row-level security
   requirePermission(ctx.access, "receipt.reverse", rec.branch_id);
+  // One reversal at a time per receipt: a second request waits here and then finds the first.
+  await lockKey(tx, "receipt_reversal", d.receiptId);
   const rows = await tx.query<{ invoice_id: string; amount: string }>("SELECT invoice_id, amount FROM payments WHERE receipt_id = $1 ORDER BY invoice_id", [rec.id]);
   const split = rows.rows.map((x) => ({ invoiceId: x.invoice_id, amount: toMinor(x.amount) }));
   const amount = toMinor(rec.amount), kept = toMinor(rec.credit_kept);
