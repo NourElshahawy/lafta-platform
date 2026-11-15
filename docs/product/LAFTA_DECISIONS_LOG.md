@@ -1597,3 +1597,26 @@ Three gaps of the same family, reproduced on an untouched copy of `8b4d83d` by `
 - Test fixtures and the demo seeder do several steps in one transaction on a database nobody else uses; they are marked `setupTransaction`, which a test forbids in `src/`.
 - Two document-number counters are taken in one transaction only by a cashier sale on credit (POS, then INV); the contract does not order counters among themselves.
 - PostgreSQL detects and ends a deadlock in a moment; this round removes the known ones rather than adding retries. A request that still fails gets an error, and nothing of it stays.
+
+## ERP phase 2 — final acceptance closure, after the review of `16dca54` (CONDITIONAL, 2026-11-15)
+
+The three findings of round 8 passed. Three acceptance points were left; each was reproduced first by `tests/acceptance-closure.test.ts`, written to run unchanged on `16dca54`: 7 tests fail there and pass now; 4 guard tests pass on both. Migration 0046, and one more rule in the lock-order contract.
+
+| Id | Finding at `16dca54` (reproduced) | What the code does now |
+|---|---|---|
+| A1 | Medium. `countStock` locked the stock rows before checking `inventory.manage` (a regression of round 8's ordered stock locks): a cashier without the right waited behind another transaction's stock lock (`55P03` after 2 s) instead of being refused. Same class, found by the audit: a payment and a receipt locked the invoices before checking `payment.collect`; a receipt's reversal took its lock before checking `receipt.reverse`. | Each checks who may do it first, from rows that never change (the warehouse's, the invoice's or the receipt's branch), then locks. And the contract now checks it: in a member's transaction (`withOrg`), a lock of the invoice level or above is refused at run time, outside production, until a permission check has passed in that transaction (`src/server/kernel/lock-order.ts`). The whole suite runs under it and found no other path. A document row may still be locked first to read its branch. |
+| A2 | Gap confirmed. The service refuses a receipt over invoices of two branches, but the commit check did not compare branches: a receipt of branch A written by the app role, paying an invoice of branch B or posting its entry in B, committed. | At COMMIT: a receipt's payment rows and the invoices they pay are of its branch, its till is a till of that branch, its entry is posted there; any payment row is of its invoice's branch; a payment with no receipt and a reversal post their entry in their own branch. Tested by hand-written rows, another company's attempt, and a hand-written receipt racing an honest one on the same invoice. |
+| A3 | Medium. The report of old rows compared TOTALS only: an old refund recorded as 100 cash whose one part of 100 went back as purchase credit, or a return saying 100 refunded whose part was 100 of credit, was not listed. | Refunds, returns and corrections now have ONE definition of «consistent» each (`app_refund_problem`, `app_return_problem`, `app_adjustment_problem`), per way of paying back, as receipts, payments and reversals got in 0045. The commit checks and the report call the same functions. The report lists the two cases above as `refund_method_not_its_parts` and `return_not_its_parts`; nothing is corrected. |
+
+### Root cause, said plainly
+
+1. **Round 8 added locks without asking who may take them.** The lock-order contract said in which order locks come, not that a permission check comes before all of them. Locking all of a step's stock rows up front moved the stock lock in `countStock` above its permission check. Now the contract says both, and checks both.
+2. **The neighbours had the same shape from the start.** A payment and a receipt read the invoice's branch under `FOR UPDATE` and checked the permission after; no test had a member without the right meet a lock held by someone else.
+3. **The commit checks were written per amount and per method, not per branch.** The branch rule lived in the service only. «Which rules does the service enforce that the database does not?» had not been asked for branches.
+4. **The report kept its own comparison for refunds, returns and corrections.** Round 8 made receipts, payments and reversals share one function between the commit check and the report, but left the older three on a total-only comparison in the view. Now all six documents share their function.
+
+### What this does not cover, and said
+
+- The authorization-first rule, like the lock order, is checked outside production by the test suite; in production the order is the same code. A permission check that passed for one thing counts for the transaction: the rule catches «no check before the lock», not «a check of the wrong permission».
+- A document row (a return, an order, a till shift) is still locked first in some paths to read its branch; a member without the right can wait behind another person working on that SAME document, then is refused, with nothing written.
+- Branch checks apply when a row is written; old rows of another branch are listed by the report, not changed.
