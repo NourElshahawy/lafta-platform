@@ -1438,3 +1438,27 @@ The independent review (Codex) returned BLOCK with five findings and two missing
 - A correction debits «مبيعات» directly, not «مردودات المبيعات»: nothing was returned; the sale or part of its value was an error.
 - The tax of a `value` correction is the invoice's own tax in proportion to the amount (the last correction takes exactly what is left). An invoice whose lines carry different rates needs the accountant. No rate is assumed anywhere.
 - A receipt reversal is dated the day it is made, not the receipt's day.
+
+## ERP phase 2 — fix round 3, after the second independent review of `74556f9` (2026-11-15)
+
+The second review blocked the branch on four defects. Each was reproduced on `74556f9` by a failing test before any change (the four runs are quoted in the hand-over report), then fixed at its cause. Nothing else in phase 2 was widened. Migration 0040 is additive.
+
+| Id | Finding at `74556f9` (reproduced) | What the code does now |
+|---|---|---|
+| P2-R3-01 | High. Invoice 1000, 300 collected by card, another sale puts 300 cash in the drawer; cancelling with «cash» succeeded: the drawer paid 300 it never received and the card money stayed in the bank. | Money a correction gives back leaves the place it came into (`billing/adjustments.ts`, migration 0040). The amount is broken down by the invoice's own payment rows, newest first, and each part goes back by the way of its row: cash put in a till from the drawer of that same till (open shift, enough cash); a transfer by transfer, which a person makes at the bank and confirms (`transferSent`), recorded in the audit log, the platform moves no money; purchase credit as purchase credit. A part collected by card is REFUSED (`adjust_back_provider`): a card refund goes through the provider, which the platform does not call, and a bank entry is not a refund. Cash collected outside a till is REFUSED (`adjust_back_no_till`). Any refused part stops the whole correction: no entry, no stock, no debt, no drawer movement. Nobody picks another way (`adjust_back_original_only`), in the form or the service. The table `invoice_adjustment_refunds` (insert and read only) records each part against its payment row; its trigger refuses a row that turns one way of paying into another, gives back more than its payment brought in, belongs to another invoice, or takes cash from a till other than the one it entered. |
+| P2-R3-02 | Medium. Invoice 1000, 300 collected, 200 by a credit note: the sales list said «مدفوع 500». | One wording for every list (`billing/settlement-words.ts`), from the figures the invoice and the receipt already show (`invoiceSettlements`): «اتقبض 300 · تسويات من غير فلوس 200 · باقي 500». The sum is never printed as «paid». «اتسدّدت» only when money alone settled the invoice; otherwise «اتسوّت بالكامل». Money a correction gave back, or left as purchase credit, is said too. The sales list (cashier sales and order invoices), the cashier's recent sales, the invoice and the receipt read the same function. |
+| P2-R3-03 | Medium. A draft saved in branch A was confirmed on a shift of branch B by the same seller: the sale was made in B from B's stock. | `pos/drafts.ts` checks, in the service and before `sell()`, that the shift named is a shift of the till the draft was saved at, in the draft's branch (`draft_other_branch`, `draft_other_till`). Saving it again from another till is refused the same way. Nothing is sold, moved or posted on refusal. |
+| P2-R3-04 | Medium. With 19 open drafts, saves arriving while another was still uncommitted each counted 19: 21 and more were kept. | A new draft counts and inserts under an advisory lock for this company and this seller, held to the end of the transaction: the second save waits and then sees the first one's row. Other sellers and other companies do not wait. What counts: the seller's open drafts not past their time; saving an existing draft again is not a new draft; a failed save leaves no row and no lock; saves carry no idempotency key. |
+
+### Choices made in this round (PROPOSED, recorded, not founder decisions)
+
+- The order in which payments are given back: newest first; on the same instant, purchase credit before money (Q-P2-BACK-ORDER-01).
+- Keeping the amount as the customer's purchase credit, with their agreement recorded, stays available whatever way the money came in, because no money leaves a drawer or the bank. It is the only form other than the original way (Q-P2-BACK-CREDIT-01).
+- A transfer back is recorded on the person's confirmation that they made it. The platform does not make or verify bank transfers (Q-P2-BACK-TRANSFER-01).
+- A draft is sold at its own till, not only in its own branch (Q-P2-DRAFT-TILL-01).
+
+### Left as it was, and said (not part of the four defects)
+
+- The refund of a RETURN (`returns/service.ts refundReturn`) still lets the person choose cash or transfer whatever way the sale was paid; a cash refund is checked against the till's own drawer (round 2). The same rule as P2-R3-01 for returns is not built: it is the open provider gate Q-P2-REFUND-TENDER-01.
+- A correction made before migration 0040 that gave money back has no parts; a further correction that gives money back on that invoice is refused (`adjust_needs_review`). Such rows exist only in the local checks databases.
+- Card refunds through a provider, a cash safe outside the tills, offline approval, branch sync, ETA and tax certification remain separate production gates.

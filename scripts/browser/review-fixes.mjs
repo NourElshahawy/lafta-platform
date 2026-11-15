@@ -157,6 +157,12 @@ try {
   const s2 = await settlement();
   await check('the invoice: 300 money received, 200 by a credit note (no money), 500 owed; it is not called paid', s2.received === 300 && s2.notes === 200 && s2.due === 500 && !/اتدفعت بالكامل|المدفوع لحد دلوقتي/.test(await main()), JSON.stringify(s2));
 
+  // ---- round 3 (P2-R3-02): the sales list says the same three figures, and never «paid 500»
+  await go('/app/erp/sales');
+  const listed = (await p.eval(`[...document.querySelectorAll('.ws-main > .table-wrap tbody tr')].map((r) => r.innerText.replace(/\\s+/g, ' '))`)).map(n);
+  const standing = await p.eval(`[...document.querySelectorAll('[data-standing]')].map((e) => ({ state: e.dataset.standing, received: Number(e.dataset.received) / 100, nonCash: Number(e.dataset.noncash) / 100, due: Number(e.dataset.due) / 100 }))`);
+  await check('«المبيعات»: the sale of 1000 reads «اتقبض 300 · تسويات من غير فلوس 200 · باقي 500»; no row calls the 500 «مدفوع»', listed.some((r) => /آجل · اتقبض 300 جنيه · تسويات من غير فلوس 200 جنيه · باقي 500 جنيه/.test(r)) && !listed.some((r) => /مدفوع [0-9]/.test(r)) && standing.some((x) => x.state === 'part' && x.received === 300 && x.nonCash === 200 && x.due === 500), listed.join(' || ').slice(0, 400));
+
   // ---- 1. issued by mistake, the goods never left: cancelled, and the goods are on the shelf again
   await go('/app/erp/pos');
   await pick('item_0', 'ترابيزة');
@@ -180,6 +186,28 @@ try {
   await go('/app/erp/reports');
   const b1 = await rep();
   await check('the books: cash 500 (200 + 300; the reversed 500 is out), the customer owes 500, stock 1080 (8 chairs at 60 and all 20 tables at 30), and it balances', has(b1.bs, 'الصندوق', /= 500 /) && has(b1.bs, 'العملاء', /= 500 /) && has(b1.bs, 'المخزون', /= 1080 /) && b1.balanced, [...b1.pl, ...b1.bs].join(' | ').slice(0, 460));
+
+  // ---- round 3 (P2-R3-01): 20 collected by card is not paid back out of the cash drawer
+  await go('/app/erp/pos');
+  const drawer = () => p.eval(`[...document.querySelectorAll('main p')].find((e) => e.innerText.includes('المفروض في الدرج'))?.innerText || ''`).then((t) => n(t).match(/المفروض في الدرج: ([0-9.]+)/)?.[1]);
+  const drawerBefore = await drawer();
+  await pick('item_0', 'ترابيزة');
+  await pick('customerId', 'عميل المراجعة');
+  await pick('method', 'آجل'); await sleep(300);
+  await p.eval(`(${SALE}).elements.paidNow.focus()`); await sleep(200); await typeKeys('20');
+  await pick('paidMethod', 'كارت');
+  await submit(`window.__t('button', 'تأكيد البيع').click()`);
+  const byCard = await p.eval(`document.querySelector('.card.debt a[href^="/app/erp/invoices/"]').getAttribute('href')`);
+  await go(byCard);
+  await p.eval(`document.querySelector('details.adjust-invoice').open = true`);
+  const choice = await p.eval(`(() => { const f = document.querySelector('form.adjust-cancel'); return { ways: [...f.querySelectorAll('input[name=backAs]')].map((e) => e.value), sources: [...f.querySelectorAll('.back-sources li')].map((e) => e.dataset.way), said: f.querySelector('.back-choice').innerText.replace(/\\s+/g, ' ') }; })()`);
+  await submit(`(() => { const f = document.querySelector('form.adjust-cancel'); window.__set(f.elements.reason, 'الفاتورة اتعملت بالغلط للعميل ده'); f.elements.goodsInShop.click(); f.querySelector('button').click(); })()`);
+  const refused = await flash();
+  const s4 = await settlement();
+  const inv4 = await main();
+  await go('/app/erp/pos');
+  const drawerAfter = await drawer();
+  await check('a sale of 50 with 20 by card: the correction form offers no cash and no transfer, says the card money cannot go back from here, and cancelling is refused whole in Arabic; the invoice still stands with 20 received and 30 owed, and the drawer is untouched', choice.ways.join() === 'original,customer_credit' && choice.sources.join() === 'provider' && /مزوّد الدفع/.test(choice.said) && /مزوّد الدفع/.test(refused.error || '') && /مفيش قيد ولا فلوس ولا بضاعة اتحركت/.test(refused.error || '') && s4.received === 20 && s4.due === 30 && !/الفاتورة دي اتلغت/.test(inv4) && Number(drawerBefore) > 0 && drawerAfter === drawerBefore, JSON.stringify({ choice: { ways: choice.ways, sources: choice.sources }, error: (refused.error || '').slice(0, 90), s4, drawerBefore, drawerAfter }));
 
   // ---- 5. the logo changes: old documents keep theirs, new ones carry the new one, and a credit note has one
   await setLogo(LOGO_B);

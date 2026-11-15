@@ -114,7 +114,7 @@ try {
   // ---- the books
   await go('/app/erp/sales');
   const rows = await p.eval(`[...document.querySelectorAll('.ws-main > .table-wrap tbody tr')].map((r) => r.innerText.replace(/\\s+/g, ' '))`);
-  await check('«المبيعات» lists the sale once, as credit: 300 paid, 700 left', rows.length === 1 && /آجل · مدفوع 300 جنيه · باقي 700 جنيه/.test(n(rows[0])), rows.join(' || '));
+  await check('«المبيعات» lists the sale once, as credit: 300 received, 700 left', rows.length === 1 && /آجل · اتقبض 300 جنيه · باقي 700 جنيه/.test(n(rows[0])), rows.join(' || '));
   await go('/app/erp/treasury');
   const cash = n(await p.eval(`[...document.querySelectorAll('.stat')].find((e) => e.innerText.includes('رصيد الخزنة'))?.querySelector('.value')?.innerText || ''`));
   await check('the treasury holds the 300 received, not the 1000 sold', /^300 /.test(cash), cash);

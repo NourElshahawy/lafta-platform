@@ -136,7 +136,7 @@ try {
   await check('the cash went into the open shift\'s drawer: it should hold 800', /المفروض في الدرج: 800 جنيه/.test(shift), shift.match(/المفروض في الدرج[^\n]*/)?.[0] || '');
   await go('/app/erp/sales');
   const rows = (await p.eval(`[...document.querySelectorAll('.ws-main > .table-wrap tbody tr')].map((r) => r.innerText.replace(/\\s+/g, ' '))`)).map(n);
-  await check('«المبيعات»: the 500 sale is settled, the 700 sale shows 300 paid and 400 left', rows.some((r) => /500 جنيه آجل · اتسدّدت/.test(r)) && rows.some((r) => /آجل · مدفوع 300 جنيه · باقي 400 جنيه/.test(r)), rows.join(' || '));
+  await check('«المبيعات»: the 500 sale is settled with money, the 700 sale shows 300 received and 400 left', rows.some((r) => /500 جنيه آجل · اتسدّدت/.test(r)) && rows.some((r) => /آجل · اتقبض 300 جنيه · باقي 400 جنيه/.test(r)), rows.join(' || '));
 
   // ---- the cashier collects the rest (the role collects; it does not sell on credit)
   await signIn(acc.cashier);
