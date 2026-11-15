@@ -2,7 +2,8 @@ import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
 import { randomUUID } from "node:crypto";
 import { getInvoiceDocument } from "@/modules/billing/service";
-import { invoiceAdjustments } from "@/modules/billing/adjustments";
+import { invoiceAdjustments, refundSources, type RefundSource } from "@/modules/billing/adjustments";
+import { backPartsText } from "../../back-parts";
 import { adjustInvoiceAction } from "../../collections/actions";
 import { errorMessage, money, requireSession } from "../../../lib";
 import { PrintButton } from "../../../print-button";
@@ -14,7 +15,6 @@ const METHOD: Record<string, string> = {
   cash: "كاش", card: "كارت", transfer: "تحويل", customer_credit: "من رصيد مشتريات العميل (من غير فلوس)",
   return: "مرتجع (إشعار دائن، من غير فلوس)", adjustment: "إلغاء أو تصحيح قيمة (إشعار دائن، من غير فلوس)",
 };
-const BACK: Record<string, string> = { cash: "كاش من درج الكاشير", transfer: "تحويل", customer_credit: "رصيد مشتريات بموافقته" };
 
 export default async function InvoicePage({ params, searchParams }: { params: Promise<{ invoiceId: string }>; searchParams: Promise<{ error?: string }> }) {
   const { invoiceId } = await params;
@@ -22,15 +22,16 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const { user, org } = await requireSession();
   let doc;
   try {
-    doc = await withOrg(user.id, org.id, async (tx, ctx) => ({ ...(await getInvoiceDocument(tx, ctx, invoiceId)), brand: await documentBrand(tx, "invoice", invoiceId), adj: await invoiceAdjustments(tx, ctx, invoiceId) }));
+    doc = await withOrg(user.id, org.id, async (tx, ctx) => ({ ...(await getInvoiceDocument(tx, ctx, invoiceId)), brand: await documentBrand(tx, "invoice", invoiceId), adj: await invoiceAdjustments(tx, ctx, invoiceId), sources: await refundSources(tx, ctx, invoiceId) }));
   } catch (e) {
     return <section className="card"><p>{errorMessage(e)}</p><Link href="/app/erp/sales">ارجع للمبيعات</Link></section>;
   }
   const due = doc.snapshot.total - doc.paid;
   const tz = doc.snapshot.timezone;
   const adj = doc.adj;
-  // Money already received that a correction of this size would have to give back.
-  const paidMoney = doc.settlement.received + doc.settlement.fromCredit;
+  // What the customer paid on this invoice that has not gone back: a correction above what is
+  // still owed gives it back, newest first, each part the way it came in.
+  const paidMoney = doc.sources.reduce((a, s) => a + s.left, 0);
   return (
     <>
       {error && <p className="flash error no-print" role="alert">{error}</p>}
@@ -51,7 +52,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               <p className="muted small full">بتتلغي الفاتورة كلها ({money(doc.snapshot.total)}) والبضاعة بترجع للمخزون بنفس تكلفتها.</p>
               <label className="row full"><input type="checkbox" name="goodsInShop" required /> أؤكد إن البضاعة موجودة في المحل وماتسلّمتش للعميل</label>
               <label className="full">سبب الإلغاء<input name="reason" required minLength={5} maxLength={500} placeholder="مثال: الفاتورة اتعملت مرتين لنفس الطلب" /></label>
-              {paidMoney > 0 && <BackChoice amount={paidMoney} />}
+              {paidMoney > 0 && <BackChoice amount={paidMoney} sources={doc.sources} />}
               <button className="secondary">الغي الفاتورة</button>
             </form>
           )}
@@ -63,7 +64,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             <p className="muted small full">الفاتورة بتقل بالمبلغ اللي تكتبه. المخزون وتكلفة المبيعات مابيتغيّروش: مفيش بضاعة رجعت. باقي من قيمة الفاتورة للتصحيح: {money(adj.remaining)}.</p>
             <label>المبلغ اللي هيتخصم من الفاتورة (جنيه، شامل الضريبة)<input name="amount" type="text" data-number="" inputMode="decimal" min={0.01} max={adj.remaining / 100} step="0.01" required /></label>
             <label className="full">سبب التصحيح<input name="reason" required minLength={5} maxLength={500} placeholder="مثال: السعر اتكتب أعلى من المتفق عليه" /></label>
-            {paidMoney > 0 && <BackChoice amount={null} />}
+            {paidMoney > 0 && <BackChoice amount={null} sources={doc.sources} />}
             <button className="secondary">صحّح قيمة الفاتورة</button>
           </form>
         </details>
@@ -92,7 +93,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                 {adj.list.map((a) => (
                   <li key={a.id}>
                     <Link href={`/app/erp/invoices/${doc.id}/adjustments/${a.id}`}><bdi dir="ltr">{a.number}</bdi></Link> · {a.kind === "not_delivered" ? "إلغاء: البضاعة ماخرجتش ورجعت للمخزون" : "تصحيح قيمة: المخزون ماتغيّرش"} · {money(a.total)}
-                    {a.back > 0 ? ` · منهم ${money(a.back)} رجعت للعميل (${BACK[a.backAs ?? ""] ?? a.backAs})` : ""} · {a.by} · {a.reason}
+                    {a.back > 0 ? ` · منهم ${money(a.back)} من اللي دفعه العميل: ${backPartsText(a.backParts)}` : ""} · {a.by} · {a.reason}
                   </li>
                 ))}
               </ul>
@@ -105,17 +106,31 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
 }
 
 /**
- * Money the customer already paid for what is being corrected goes back in the same step. The
- * server works out how much (what the correction is above what is still owed) and refuses a
- * correction that needs this and does not say how.
+ * Money the customer already paid for what is being corrected goes back in the same step, the
+ * way it came in (second review, P2-R3-01). The server breaks the amount down by the invoice's
+ * own payment rows, newest first, and refuses the whole correction when a part cannot go back
+ * that way. Nobody picks another way here; the one other form is the customer's own choice to
+ * keep the amount as purchase credit.
  */
-function BackChoice({ amount }: { amount: number | null }) {
+const SOURCE_AR: Record<RefundSource["way"], (s: RefundSource) => string> = {
+  cash: (s) => `كاش اتحط في درج «${s.till ?? "الكاشير"}»: بيرجع كاش من نفس الدرج (لازم ورديته مفتوحة وفيه المبلغ)`,
+  transfer: () => "تحويل بنكي: بيرجع بتحويل. النظام مابيحوّلش فلوس: حوّل للعميل من البنك الأول، وبعدين أكّد تحت",
+  customer_credit: () => "من رصيد مشتريات العميل: بيرجع رصيد مشتريات",
+  provider: () => "كارت: رد الكارت بيتم من مزوّد الدفع، وده مش متاح من هنا. أي تصحيح يرجّع من المبلغ ده هيترفض كله، إلا لو العميل اختار إنه يفضل رصيد مشتريات",
+  no_till: () => "كاش اتقبض برّه درج الكاشير: مالوش درج يرجع منه. أي تصحيح يرجّع من المبلغ ده هيترفض كله، إلا لو العميل اختار إنه يفضل رصيد مشتريات",
+};
+
+function BackChoice({ amount, sources }: { amount: number | null; sources: RefundSource[] }) {
+  const anyTransfer = sources.some((s) => s.way === "transfer");
   return (
     <fieldset className="full back-choice">
-      <legend>{amount !== null ? `العميل دفع ${money(amount)} على الفاتورة دي: هيرجعوله إزاي؟` : "لو التصحيح أكبر من الباقي على العميل، الزيادة اللي دفعها هترجعله إزاي؟"}</legend>
-      <label className="row"><input type="radio" name="backAs" value="cash" required={amount !== null} /> كاش من درج الكاشير اللي اتباعت منه (لازم ورديته مفتوحة وفيه المبلغ)</label>
-      <label className="row"><input type="radio" name="backAs" value="transfer" /> تحويل من البنك</label>
-      <label className="row"><input type="radio" name="backAs" value="customer_credit" /> يفضل رصيد مشتريات للعميل</label>
+      <legend>{amount !== null ? `العميل دفع ${money(amount)} على الفاتورة دي: هيرجعوله بنفس الطريقة اللي دفع بيها` : "لو التصحيح أكبر من الباقي على العميل، الزيادة اللي دفعها بترجعله بنفس الطريقة اللي دفع بيها (الأحدث أولًا)"}</legend>
+      <ul className="small back-sources">
+        {sources.map((s, i) => <li key={i} data-way={s.way}>{money(s.left)} · {SOURCE_AR[s.way](s)}</li>)}
+      </ul>
+      <label className="row"><input type="radio" name="backAs" value="original" defaultChecked /> يرجع بنفس الطريقة اللي اتدفع بيها</label>
+      {anyTransfer && <label className="row"><input type="checkbox" name="transferSent" /> أؤكد إني حوّلت للعميل من البنك المبلغ اللي كان دافعه بتحويل (لو التصحيح هيرجّع منه)</label>}
+      <label className="row"><input type="radio" name="backAs" value="customer_credit" /> العميل اختار إن المبلغ يفضل رصيد مشتريات عنده (مفيش فلوس بتخرج)</label>
       <label className="row"><input type="checkbox" name="customerAgreed" /> العميل موافق إنه يفضل رصيد مشتريات، وده اختياره (حقه يستلم المبلغ)</label>
     </fieldset>
   );

@@ -19,6 +19,7 @@ import { Flash } from "../../flash";
 import { clock, count, money, requireSession } from "../../lib";
 import { addRegisterAction, closeSessionAction, openSessionAction, posCustomerAction, sellAction, setupPosAction, executeApprovalAction, reopenDraftAction, saveDraftAction, resumeDraftAction, discardDraftAction } from "../advanced-actions";
 import { myDrafts } from "@/modules/pos/drafts";
+import { settlementWords } from "@/modules/billing/settlement-words";
 import { BASKET_ROWS, basketFrom } from "./basket";
 import { SaleLines } from "./sale-lines";
 import { VatQuestion } from "../../shell/vat-question";
@@ -253,7 +254,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
                   <tr key={s.id}>
                     <td><bdi dir="ltr">{s.number}</bdi></td><td>{s.registerName}</td>
                     <td>{new Date(s.createdAt).toLocaleDateString("ar-EG", { timeZone: d.tz })} {clock(s.createdAt, d.tz)}</td>
-                    <td>{s.customerName ?? "-"}</td><td>{s.method === "credit" ? `آجل${(s.paid ?? 0) < s.total ? ` · باقي ${money(s.total - (s.paid ?? 0))}` : " · اتسدّدت"}` : s.method === "card" ? "كارت" : "كاش"}</td><td>{money(s.total)}</td>
+                    <td>{s.customerName ?? "-"}</td><td>{s.settlement ? `آجل · ${settlementWords(s.total, s.settlement, money).text}` : s.method === "card" ? "كارت" : "كاش"}</td><td>{money(s.total)}</td>
                     <td><Link href={`/app/erp/pos/receipts/${s.id}`}>الإيصال</Link></td>
                   </tr>
                 ))}

@@ -226,20 +226,20 @@ describe("an invoice issued by mistake whose goods never left the shop is cancel
     expect(await code(q(s.org.owner, s.org.orgId, "DELETE FROM invoices WHERE id = $1", [s.invoiceId]))).not.toBe("ok");
   });
 
-  it("300 was collected with it: the 300 goes back from the till's drawer, by transfer, or as purchase credit only with the customer's word; never silently", async () => {
+  it("300 was collected with it in cash at the till: the 300 goes back from that till's drawer, or stays as purchase credit only with the customer's word; never by another way, never silently", async () => {
     const s = await sold("محل إلغاء فيه تحصيل", 30000); // drawer 300, owes 700
     const before = await books(s.org);
     expect(await code(adjust(s, { kind: "not_delivered" }))).toBe("adjust_back_needed");
     expect(await code(adjust(s, { kind: "not_delivered", backAs: "customer_credit" }))).toBe("credit_needs_consent");
-    expect(await code(adjust(s, { kind: "not_delivered", backAs: "transfer" }))).toBe("insufficient_funds"); // nothing in the bank
+    expect(await code(adjust(s, { kind: "not_delivered", backAs: "transfer" }))).toBe("adjust_back_original_only"); // it came in as cash
     expect(await books(s.org)).toEqual(before);
     expect(await onHand(s)).toBe(10);
     const a = await adjust(s, { kind: "not_delivered", backAs: "cash" });
-    expect(a).toMatchObject({ total: 100000, settled: 70000, back: 30000, backAs: "cash" });
+    expect(a).toMatchObject({ total: 100000, settled: 70000, back: 30000, backAs: "original", backParts: [{ method: "cash", backAs: "cash", amount: 30000 }] });
     expect(await books(s.org)).toEqual({ ...before, cash: 0, receivable: 0, revenue: 0, cogs: 0, stock: 120000 });
     expect((await register(s)).openSession).toMatchObject({ cashCollected: 30000, cashRefunds: 30000 });
     expect(await as(s.org.owner, s.org.orgId, (tx, ctx) => closeSession(tx, ctx, s.sessionId, 0))).toMatchObject({ expected: 0, difference: 0 });
-    expect((await debt(s)).settlement).toEqual({ received: 30000, fromCredit: 0, creditNotes: 70000 });
+    expect((await debt(s)).settlement).toEqual({ received: 30000, fromCredit: 0, creditNotes: 70000, givenBack: 30000, keptAsCredit: 0 });
 
     // The same with the shift already closed: there is no drawer to pay from; with the customer's word it becomes their credit.
     const t = await sold("محل إلغاء برصيد", 30000);
@@ -303,10 +303,11 @@ describe("an invoice whose amount was wrong while the goods stay with the custom
     const second = await as(s.org.owner, s.org.orgId, (tx, ctx) => sell(tx, ctx, { sessionId: s.sessionId, method: "credit", customerId: s.customerId, useCredit: 20000, lines: [{ itemId: s.itemId, qty: 5 }] }));
     const t = { ...s, sale: second, invoiceId: second.credit!.invoiceId };
     expect(await debt(t)).toMatchObject({ total: 50000, paid: 20000, due: 30000, settlement: { received: 0, fromCredit: 20000 } });
-    expect(await code(adjust(t, { kind: "not_delivered", backAs: "cash" }))).toBe("adjust_back_credit");
-    expect(await code(adjust(t, { kind: "not_delivered", backAs: "transfer" }))).toBe("adjust_back_credit");
-    const a = await adjust(t, { kind: "not_delivered", backAs: "customer_credit", customerAgreed: true });
-    expect(a).toMatchObject({ settled: 30000, back: 20000 });
+    expect(await code(adjust(t, { kind: "not_delivered", backAs: "cash" }))).toBe("adjust_back_original_only");
+    expect(await code(adjust(t, { kind: "not_delivered", backAs: "transfer" }))).toBe("adjust_back_original_only");
+    // The way it came: it was the customer's credit, so it is their credit again, with no new agreement to ask for.
+    const a = await adjust(t, { kind: "not_delivered", backAs: "original" });
+    expect(a).toMatchObject({ settled: 30000, back: 20000, backAs: "original", backParts: [{ method: "customer_credit", backAs: "customer_credit", amount: 20000 }] });
     expect(await as(s.org.owner, s.org.orgId, (tx) => creditBalance(tx, s.customerId))).toBe(20000); // the credit is the customer's again
     expect(await books(s.org)).toMatchObject({ cash: 120000, credit: 20000, receivable: 0, revenue: 100000 });
   });

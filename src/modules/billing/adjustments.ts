@@ -15,10 +15,20 @@
 //
 // Both: Dr مبيعات (the revenue that should not have been recognized) and Dr ضريبة القيمة المضافة
 // (its tax) / Cr العملاء for what is still owed on the invoice; anything above that is money the
-// customer already paid for it, and goes back to them in the same step:
-//   cash             from the drawer of the till the sale was made at (open shift, enough cash);
-//   transfer         from the bank;
-//   customer_credit  kept as their purchase credit, only when they agree (recorded).
+// customer already paid for it, and goes back to them in the same step, THE WAY IT CAME IN
+// (second review, P2-R3-01). The amount is broken down by the invoice's own payment rows, newest
+// first (PROPOSED order), and each part goes back by the way of its row:
+//   cash put in a till   from the drawer of that same till (its open shift, enough cash in it);
+//   transfer             by transfer. The platform moves no money: the person makes the transfer
+//                        at the bank and confirms it here (transferSent), and that is recorded;
+//   purchase credit      as purchase credit again;
+//   card                 not from here. A card refund goes through the card provider, which the
+//                        platform does not do; a bank entry would not be a refund. REFUSED;
+//   cash taken outside a till   not from any drawer (a safe outside tills is not built). REFUSED.
+// A part that cannot go back stops the whole correction: nothing is posted, moved or settled.
+// Nobody chooses another way: a card or transfer collection is never paid out of a drawer.
+// The one other form is the customer's own choice to keep the amount as purchase credit, with
+// their agreement recorded (customer_credit): no money leaves anywhere.
 // One balanced entry. Revenue is debited directly (not «مردودات المبيعات») because nothing was
 // returned: the sale, or part of its value, was an error. PROPOSED, for the accountant.
 //
@@ -46,7 +56,7 @@ import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { docParties, type DocLine, type DocSnapshot } from "@/server/kernel/document";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
 import { isStockItem, stockIn } from "@/modules/inventory/service";
-import { takeFromSaleDrawer } from "@/modules/pos/drawer";
+import { openShiftOfTill, takeFromDrawer } from "@/modules/pos/drawer";
 import { bookBalance } from "@/modules/treasury/service";
 import { lockCredit } from "@/modules/collections/credit";
 import { INVOICE_READ_PERMISSIONS } from "./service";
@@ -60,20 +70,89 @@ export const adjustmentSchema = z.object({
   reason: z.string().trim().min(5).max(500),
   /** `value` only: how much the invoice is reduced by, tax included, in piasters. */
   amount: z.number().int().positive().optional(),
-  /** How money the customer already paid for the corrected part goes back. Needed only when there is such money. */
-  backAs: z.enum(["cash", "transfer", "customer_credit"]).optional(),
+  /**
+   * How money the customer already paid for the corrected part goes back. Needed only when there
+   * is such money. `original`: each part the way it came in. `customer_credit`: the customer
+   * chose to keep it as purchase credit. `cash` and `transfer` are accepted only when that is
+   * exactly how every part came in; they never turn one way of paying into another.
+   */
+  backAs: z.enum(["original", "cash", "transfer", "customer_credit"]).optional(),
   /** With customer_credit: the customer said yes, now. */
   customerAgreed: z.boolean().default(false),
+  /** With a part that goes back by transfer: the person made the transfer at the bank, and says so. */
+  transferSent: z.boolean().default(false),
   idempotencyKey: z.string().min(8).max(100).optional(),
 });
 
-export interface AdjustmentResult { id: string; number: string; kind: "not_delivered" | "value"; total: number; settled: number; back: number; backAs: string | null; costRestored: number }
+export type PaidBy = "cash" | "card" | "transfer" | "customer_credit";
+export type BackWay = "cash" | "transfer" | "customer_credit";
+/** One part of what went back: from which kind of payment, and how. */
+export interface BackPart { method: PaidBy; backAs: BackWay; amount: number }
+export interface AdjustmentResult {
+  id: string; number: string; kind: "not_delivered" | "value"; total: number; settled: number; back: number;
+  /** `original`: the way it came (see backParts). Corrections made before the second review carry the single way chosen then. */
+  backAs: string | null; backParts: BackPart[]; costRestored: number;
+}
 
 const blocked = (code: string, why: string) => new AppError(409, code, why);
 
+interface Source { id: string; method: PaidBy; amount: number; left: number; sessionId: string | null; till: string | null }
+
+/**
+ * The money and purchase credit that settled this invoice and has not gone back yet, newest
+ * first: what a correction gives back from, in this order. Rows of a reversed receipt, returns'
+ * and corrections' credit notes are not money and are not here. Callers hold the invoice's lock.
+ */
+async function moneySources(tx: Tx, invoiceId: string): Promise<Source[]> {
+  const r = await tx.query<{ id: string; method: PaidBy; amount: string; back: string; pos_session_id: string | null; till: string | null }>(
+    `SELECT y.id, y.method, y.amount, y.pos_session_id, g.name AS till,
+            COALESCE((SELECT sum(f.amount) FROM invoice_adjustment_refunds f WHERE f.payment_id = y.id), 0) AS back
+       FROM payments y LEFT JOIN pos_sessions s ON s.id = y.pos_session_id LEFT JOIN pos_registers g ON g.id = s.register_id
+      WHERE y.invoice_id = $1 AND y.reversal_id IS NULL AND y.method IN ('cash', 'card', 'transfer', 'customer_credit')
+      ORDER BY y.received_at DESC, (y.method = 'customer_credit') DESC, y.id DESC`,
+    [invoiceId],
+  );
+  return r.rows.map((x) => ({ id: x.id, method: x.method, amount: toMinor(x.amount), left: toMinor(x.amount) - toMinor(x.back), sessionId: x.pos_session_id, till: x.till }))
+    .filter((x) => x.left > 0);
+}
+
+/** A correction made before parts were kept gave money back with no record of which payment it came from. */
+async function hasUntracedBack(tx: Tx, invoiceId: string): Promise<boolean> {
+  const r = await tx.query(
+    "SELECT 1 FROM invoice_adjustments j WHERE j.invoice_id = $1 AND j.total > j.settled AND NOT EXISTS (SELECT 1 FROM invoice_adjustment_refunds f WHERE f.adjustment_id = j.id) LIMIT 1", [invoiceId],
+  );
+  return Boolean(r.rowCount);
+}
+
+/** How a payment row's money can go back: its own way, or not from here. */
+const wayOf = (s: Pick<Source, "method" | "sessionId">): BackWay | "provider" | "no_till" =>
+  s.method === "card" ? "provider" : s.method === "cash" ? (s.sessionId ? "cash" : "no_till") : s.method;
+
+export interface RefundSource { method: PaidBy; amount: number; left: number; way: BackWay | "provider" | "no_till"; till: string | null }
+
+/**
+ * What was collected on this invoice and can still be given back, newest first, with the way each
+ * would go back: for the correction form, so the person sees it before they press. Whoever may
+ * read the invoice.
+ */
+export async function refundSources(tx: Tx, ctx: Ctx, invoiceId: string): Promise<RefundSource[]> {
+  if (!z.uuid().safeParse(invoiceId).success) throw notFound("invoice");
+  const i = await tx.query<{ branch_id: string }>("SELECT branch_id FROM invoices WHERE id = $1", [invoiceId]);
+  if (!i.rows[0]) throw notFound("invoice");
+  if (!canRead(ctx, i.rows[0].branch_id)) throw forbidden("invoice.issue");
+  return (await moneySources(tx, invoiceId)).map((s) => ({ method: s.method, amount: s.amount, left: s.left, way: wayOf(s), till: s.till }));
+}
+
+async function partsOf(tx: Tx, adjustmentId: string): Promise<BackPart[]> {
+  const r = await tx.query<{ method: PaidBy; back_as: BackWay; amount: string }>(
+    "SELECT method, back_as, amount FROM invoice_adjustment_refunds WHERE adjustment_id = $1 ORDER BY created_at, id", [adjustmentId],
+  );
+  return r.rows.map((x) => ({ method: x.method, backAs: x.back_as, amount: toMinor(x.amount) }));
+}
+
 export async function adjustInvoice(tx: Tx, ctx: Ctx, input: z.input<typeof adjustmentSchema>): Promise<AdjustmentResult> {
   const d = adjustmentSchema.parse(input);
-  const hash = requestHash({ invoiceId: d.invoiceId, kind: d.kind, reason: d.reason, amount: d.amount ?? null, backAs: d.backAs ?? null, customerAgreed: d.customerAgreed });
+  const hash = requestHash({ invoiceId: d.invoiceId, kind: d.kind, reason: d.reason, amount: d.amount ?? null, backAs: d.backAs ?? null, customerAgreed: d.customerAgreed, transferSent: d.transferSent });
   if (d.idempotencyKey) {
     await lockKey(tx, "invoice_adjustment", d.idempotencyKey);
     const prior = await tx.query<{ id: string; number: string; kind: "not_delivered" | "value"; total: string; settled: string; back_as: string | null; cost_restored: string; request_hash: string | null }>(
@@ -82,7 +161,7 @@ export async function adjustInvoice(tx: Tx, ctx: Ctx, input: z.input<typeof adju
     const p = prior.rows[0];
     if (p) {
       assertSameRequest(p.request_hash, hash);
-      return { id: p.id, number: p.number, kind: p.kind, total: toMinor(p.total), settled: toMinor(p.settled), back: toMinor(p.total) - toMinor(p.settled), backAs: p.back_as, costRestored: toMinor(p.cost_restored) };
+      return { id: p.id, number: p.number, kind: p.kind, total: toMinor(p.total), settled: toMinor(p.settled), back: toMinor(p.total) - toMinor(p.settled), backAs: p.back_as, backParts: await partsOf(tx, p.id), costRestored: toMinor(p.cost_restored) };
     }
   }
   const head = await tx.query<{ branch_id: string; pos_sale_id: string | null }>("SELECT branch_id, pos_sale_id FROM invoices WHERE id = $1", [d.invoiceId]);
@@ -147,33 +226,63 @@ export async function adjustInvoice(tx: Tx, ctx: Ctx, input: z.input<typeof adju
   const settled = Math.min(amount, Math.max(0, due));
   const back = amount - settled;
 
-  // Money the customer already paid for the corrected part goes back now, from a named place.
-  let backAs: "cash" | "transfer" | "customer_credit" | null = null;
-  let sessionId: string | null = null;
+  // Money the customer already paid for the corrected part goes back now: broken down by the
+  // invoice's own payment rows, newest first, each part the way its row came in. Any refusal
+  // below throws, and the transaction rolls back whole: the invoice, the books, the drawers and
+  // the shelf (goods a cancellation had just put back above) stay exactly as they were.
+  let backAs: "original" | "customer_credit" | null = null;
   let consent: Record<string, unknown> | null = null;
+  const plan: { source: Source; amount: number; backAs: BackWay; sessionId: string | null }[] = [];
   if (back > 0) {
-    if (!d.backAs) throw new AppError(400, "adjust_back_needed", `the customer already paid ${back} of this; say how it goes back`);
-    backAs = d.backAs;
-    // Part of what the customer «paid» on this invoice may have been their purchase credit, not
-    // money. That part is never handed back as cash or a transfer: it goes back as credit.
-    const fromCredit = toMinor((await tx.query<{ c: string }>("SELECT COALESCE(sum(amount), 0) AS c FROM payments WHERE invoice_id = $1 AND method = 'customer_credit'", [inv.id])).rows[0]!.c);
-    if (fromCredit > 0 && backAs !== "customer_credit") {
-      throw blocked("adjust_back_credit", "part of this invoice was settled from the customer's purchase credit; what goes back goes back as purchase credit");
+    if (!d.backAs) throw new AppError(400, "adjust_back_needed", `the customer already paid ${back} of this; it goes back the way it came, or stays as their purchase credit if they choose`);
+    if (await hasUntracedBack(tx, inv.id)) throw blocked("adjust_needs_review", "an earlier correction of this invoice gave money back before payments were traced; the accountant must handle this one");
+    let need = back;
+    for (const source of await moneySources(tx, inv.id)) {
+      if (need === 0) break;
+      const take = Math.min(source.left, need);
+      plan.push({ source, amount: take, backAs: "customer_credit", sessionId: null });
+      need -= take;
     }
-    if (backAs === "cash") {
-      sessionId = await takeFromSaleDrawer(tx, saleId, back);
-    } else if (backAs === "transfer") {
-      await lockKey(tx, "funds", ACCOUNT.bank);
-      const bank = await bookBalance(tx, ACCOUNT.bank);
-      if (bank < back) throw new AppError(409, "insufficient_funds", `the bank book balance is ${bank}; ${back} cannot be transferred back`);
-    } else {
+    if (need > 0) throw blocked("adjust_needs_review", "the money received on this invoice does not cover what would go back");
+    if (d.backAs === "customer_credit") {
+      // The customer keeps it as purchase credit: nothing leaves a drawer or the bank.
       if (d.customerAgreed !== true) throw new AppError(400, "credit_needs_consent", "purchase credit needs the customer's agreement");
-      await lockCredit(tx, inv.customer_id);
+      backAs = "customer_credit";
       consent = { agreed: true, statement: ADJUST_CREDIT_CONSENT_AR, recordedBy: ctx.userId, recordedAt: new Date().toISOString(), amount: back };
+    } else {
+      backAs = "original";
+      // A named way is accepted only when it is exactly how every part came in.
+      if (d.backAs !== "original" && plan.some((p) => p.source.method !== d.backAs)) {
+        throw blocked("adjust_back_original_only", `money goes back the way it was collected (${[...new Set(plan.map((p) => p.source.method))].join(", ")}), not as ${d.backAs}`);
+      }
+      const ways = plan.map((p) => wayOf(p.source));
+      if (ways.includes("provider")) throw blocked("adjust_back_provider", "part of this was collected by card; a card refund goes through the card provider, which is not done from here. Nothing was changed");
+      if (ways.includes("no_till")) throw blocked("adjust_back_no_till", "part of this was collected in cash outside a till; it cannot be paid back from a drawer. Nothing was changed");
+      plan.forEach((p, i) => { p.backAs = ways[i] as BackWay; });
+      const byTransfer = plan.filter((p) => p.backAs === "transfer").reduce((a, p) => a + p.amount, 0);
+      if (byTransfer > 0) {
+        if (d.transferSent !== true) throw new AppError(400, "adjust_transfer_unconfirmed", `${byTransfer} was collected by transfer and goes back by transfer; make the transfer at the bank and confirm it`);
+        await lockKey(tx, "funds", ACCOUNT.bank);
+        const bank = await bookBalance(tx, ACCOUNT.bank);
+        if (bank < byTransfer) throw new AppError(409, "insufficient_funds", `the bank book balance is ${bank}; ${byTransfer} cannot be transferred back`);
+      }
+      // Cash: each part from the open shift of the till it was put in. The shifts are locked in
+      // one order (no two corrections can wait on each other), and each drawer must hold all of
+      // what leaves it in this correction.
+      const perShift = new Map<string, number>();
+      for (const p of plan.filter((x) => x.backAs === "cash")) {
+        p.sessionId = await openShiftOfTill(tx, p.source.sessionId!);
+        perShift.set(p.sessionId, (perShift.get(p.sessionId) ?? 0) + p.amount);
+      }
+      for (const shift of [...perShift.keys()].sort()) await takeFromDrawer(tx, shift, perShift.get(shift)!);
     }
-  } else if (d.backAs) {
+    if (plan.some((p) => p.backAs === "customer_credit")) await lockCredit(tx, inv.customer_id);
+  } else if (d.backAs && d.backAs !== "original") {
+    // `original` is the rule, not a choice: sent with a correction that gives nothing back, it asks for nothing.
     throw new AppError(400, "invalid", "nothing goes back to the customer on this correction");
   }
+  const backBy = (way: BackWay) => plan.filter((p) => p.backAs === way).reduce((a, p) => a + p.amount, 0);
+  const backParts: BackPart[] = plan.map((p) => ({ method: p.source.method, backAs: p.backAs, amount: p.amount }));
 
   const today = await orgToday(tx);
   const number = await nextNumber(tx, ctx.orgId, "ICN", today);
@@ -181,7 +290,9 @@ export async function adjustInvoice(tx: Tx, ctx: Ctx, input: z.input<typeof adju
   if (net > 0) entry.push({ accountCode: ACCOUNT.salesRevenue, debit: net });
   if (tax > 0) entry.push({ accountCode: ACCOUNT.vatPayable, debit: tax });
   if (settled > 0) entry.push({ accountCode: ACCOUNT.receivable, credit: settled });
-  if (back > 0) entry.push({ accountCode: backAs === "cash" ? ACCOUNT.cash : backAs === "transfer" ? ACCOUNT.bank : ACCOUNT.customerCredit, credit: back });
+  if (backBy("cash") > 0) entry.push({ accountCode: ACCOUNT.cash, credit: backBy("cash") });
+  if (backBy("transfer") > 0) entry.push({ accountCode: ACCOUNT.bank, credit: backBy("transfer") });
+  if (backBy("customer_credit") > 0) entry.push({ accountCode: ACCOUNT.customerCredit, credit: backBy("customer_credit") });
   if (costRestored > 0) entry.push({ accountCode: ACCOUNT.inventory, debit: costRestored }, { accountCode: ACCOUNT.costOfSales, credit: costRestored });
   const entryId = await postSystemEntry(tx, ctx, {
     date: today, branchId: inv.branch_id, sourceType: "invoice_adjustment", sourceId: id, lines: entry,
@@ -197,9 +308,16 @@ export async function adjustInvoice(tx: Tx, ctx: Ctx, input: z.input<typeof adju
   await tx.query(
     `INSERT INTO invoice_adjustments (id, org_id, branch_id, invoice_id, number, kind, reason, subtotal, tax, total, cost_restored, settled, back_as, consent, pos_session_id, journal_entry_id, snapshot, idempotency_key, request_hash, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
-    [id, ctx.orgId, inv.branch_id, inv.id, number, d.kind, d.reason, net, tax, amount, costRestored, settled, backAs, consent ? JSON.stringify(consent) : null, sessionId, entryId,
+    [id, ctx.orgId, inv.branch_id, inv.id, number, d.kind, d.reason, net, tax, amount, costRestored, settled, backAs, consent ? JSON.stringify(consent) : null, null, entryId,
       JSON.stringify(snapshot), d.idempotencyKey ?? null, d.idempotencyKey ? hash : null, ctx.userId],
   );
+  // What went back, per payment row it came from (the table refuses a part that is not the way its payment came in).
+  for (const p of plan) {
+    await tx.query(
+      "INSERT INTO invoice_adjustment_refunds (org_id, branch_id, adjustment_id, payment_id, method, back_as, amount, pos_session_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+      [ctx.orgId, inv.branch_id, id, p.source.id, p.source.method, p.backAs, p.amount, p.sessionId],
+    );
+  }
   if (settled > 0) {
     // The correction on the invoice: a settlement row of its own (no money), pointing at the correction's entry.
     await tx.query(
@@ -208,30 +326,49 @@ export async function adjustInvoice(tx: Tx, ctx: Ctx, input: z.input<typeof adju
     );
     await tx.query("UPDATE invoices SET paid = paid + $2, status = CASE WHEN paid + $2 = total THEN 'paid' ELSE 'issued' END WHERE id = $1", [inv.id, settled]);
   }
-  if (backAs === "customer_credit") {
+  if (backBy("customer_credit") > 0) {
+    // Purchase credit that goes back as purchase credit carries no new agreement: it was the customer's.
     await tx.query(
       `INSERT INTO customer_credit_moves (org_id, branch_id, customer_id, amount, kind, adjustment_id, journal_entry_id, created_by, consent)
        VALUES ($1, $2, $3, $4, 'adjusted', $5, $6, $7, $8)`,
-      [ctx.orgId, inv.branch_id, inv.customer_id, back, id, entryId, ctx.userId, JSON.stringify(consent)],
+      [ctx.orgId, inv.branch_id, inv.customer_id, backBy("customer_credit"), id, entryId, ctx.userId, consent ? JSON.stringify(consent) : null],
     );
   }
   await audit(tx, ctx, "invoice.adjust", "invoice", inv.id, {
     adjustmentId: id, number, invoiceNumber: inv.number, kind: d.kind, reason: d.reason, total: amount, tax, settledOnInvoice: settled, back, backAs, costRestored,
-    ...(consent ? { consent } : {}), ...(sessionId ? { fromDrawer: sessionId } : {}),
+    ...(plan.length ? { backParts: plan.map((p) => ({ paymentId: p.source.id, method: p.source.method, backAs: p.backAs, amount: p.amount, ...(p.sessionId ? { fromDrawer: p.sessionId } : {}) })) } : {}),
+    // The platform did not move this money: the person says they made the transfer.
+    ...(backBy("transfer") > 0 ? { transferConfirmedBy: ctx.userId } : {}),
+    ...(consent ? { consent } : {}),
   });
-  return { id, number, kind: d.kind, total: amount, settled, back, backAs, costRestored };
+  return { id, number, kind: d.kind, total: amount, settled, back, backAs, backParts, costRestored };
 }
 
 export interface AdjustmentView {
   id: string; number: string; kind: "not_delivered" | "value"; reason: string; total: number; settled: number; back: number; backAs: string | null;
+  /** How what went back went back, part by part. A correction made before parts were kept has one part, of the single way chosen then. */
+  backParts: (Omit<BackPart, "method"> & { method: PaidBy | null; till: string | null })[];
   costRestored: number; by: string; at: string; snapshot: DocSnapshot; consentStatement: string | null; invoiceId: string; invoiceNumber: string;
 }
 
 type Row = { id: string; number: string; kind: "not_delivered" | "value"; reason: string; total: string; settled: string; back_as: string | null; cost_restored: string; name: string; created_at: Date; snapshot: DocSnapshot; consent: { statement?: string } | null; invoice_id: string; invoice_number: string; branch_id: string };
 const SELECT = `SELECT j.id, j.number, j.kind, j.reason, j.total, j.settled, j.back_as, j.cost_restored, u.name, j.created_at, j.snapshot, j.consent, j.invoice_id, i.number AS invoice_number, j.branch_id
                   FROM invoice_adjustments j JOIN users u ON u.id = j.created_by JOIN invoices i ON i.id = j.invoice_id`;
-const view = (x: Row): AdjustmentView => ({
+type PartRow = { adjustment_id: string; method: PaidBy; back_as: BackWay; amount: string; till: string | null };
+async function views(tx: Tx, rows: Row[]): Promise<AdjustmentView[]> {
+  const p = await tx.query<PartRow>(
+    `SELECT f.adjustment_id, f.method, f.back_as, f.amount, g.name AS till
+       FROM invoice_adjustment_refunds f LEFT JOIN pos_sessions s ON s.id = f.pos_session_id LEFT JOIN pos_registers g ON g.id = s.register_id
+      WHERE f.adjustment_id = ANY ($1) ORDER BY f.created_at, f.id`,
+    [rows.map((x) => x.id)],
+  );
+  return rows.map((x) => view(x, p.rows.filter((f) => f.adjustment_id === x.id)));
+}
+const view = (x: Row, parts: PartRow[]): AdjustmentView => ({
   id: x.id, number: x.number, kind: x.kind, reason: x.reason, total: toMinor(x.total), settled: toMinor(x.settled), back: toMinor(x.total) - toMinor(x.settled), backAs: x.back_as,
+  backParts: parts.length
+    ? parts.map((f) => ({ method: f.method, backAs: f.back_as, amount: toMinor(f.amount), till: f.till }))
+    : toMinor(x.total) > toMinor(x.settled) ? [{ method: null, backAs: x.back_as as BackWay, amount: toMinor(x.total) - toMinor(x.settled), till: null }] : [],
   costRestored: toMinor(x.cost_restored), by: x.name, at: x.created_at.toISOString(), snapshot: x.snapshot, consentStatement: x.consent?.statement ?? null, invoiceId: x.invoice_id, invoiceNumber: x.invoice_number,
 });
 const canRead = (ctx: Ctx, branchId: string) => can(ctx.access, "invoice.adjust", branchId) || INVOICE_READ_PERMISSIONS.some((p) => can(ctx.access, p, branchId));
@@ -244,7 +381,7 @@ export async function invoiceAdjustments(tx: Tx, ctx: Ctx, invoiceId: string): P
   if (!inv) throw notFound("invoice");
   if (!canRead(ctx, inv.branch_id)) throw forbidden("invoice.issue");
   const r = await tx.query<Row>(`${SELECT} WHERE j.invoice_id = $1 ORDER BY j.created_at`, [invoiceId]);
-  const list = r.rows.map(view);
+  const list = await views(tx, r.rows);
   const cancelled = list.some((a) => a.kind === "not_delivered");
   const remaining = toMinor(inv.total) - list.reduce((a, x) => a + x.total, 0);
   const hasReturn = inv.pos_sale_id
@@ -261,5 +398,5 @@ export async function getAdjustment(tx: Tx, ctx: Ctx, id: string): Promise<Adjus
   const x = r.rows[0];
   if (!x) throw notFound("adjustment");
   if (!canRead(ctx, x.branch_id)) throw forbidden("invoice.issue");
-  return view(x);
+  return (await views(tx, [x]))[0]!;
 }

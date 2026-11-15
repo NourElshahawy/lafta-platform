@@ -5,7 +5,9 @@ import { listItems, listWarehouses } from "@/modules/inventory/service";
 import { listSalesOrders } from "@/modules/sales/service";
 import { recentSales } from "@/modules/pos/service";
 import { getOrganization } from "@/modules/orgs/service";
+import type { InvoiceSettlement } from "@/modules/billing/service";
 import { listCustomers } from "@/modules/catalog/service";
+import { settlementWords } from "@/modules/billing/settlement-words";
 import { Flash } from "../../flash";
 import { count, money, requireSession } from "../../lib";
 import { collectSaleAction, createQuoteAction, soStepAction } from "../actions";
@@ -16,6 +18,19 @@ const NEXT: Record<string, { step: string; label: string } | undefined> = {
   confirmed: { step: "deliver", label: "سلّم البضاعة" },
   delivered: { step: "invoice", label: "اعمل الفاتورة" },
 };
+
+/**
+ * How a debt stands, in the list: money received, what was settled without money (credit notes
+ * of returns and corrections, purchase credit) and what is left, each named. The sum of the
+ * first two is never shown as «paid» (second review, P2-R3-02).
+ */
+function Standing({ prefix, total, settlement }: { prefix: string; total: number; settlement: InvoiceSettlement }) {
+  const w = settlementWords(total, settlement, money);
+  return (
+    <span className={`state ${w.state === "settled" ? "posted" : w.state === "part" ? "pending" : "disabled"}`}
+      data-standing={w.state} data-received={w.received} data-noncash={w.nonCash} data-due={w.due}>{prefix}{w.text}</span>
+  );
+}
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { user, org } = await requireSession();
@@ -44,7 +59,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       {d.posSales.length === 0 && invoiced.length === 0 ? <p className="empty">مفيش مبيعات لسه. أول بيعة من «بيع جديد» هتظهر هنا بإيصالها.</p> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>المستند</th><th>التاريخ</th><th>العميل</th><th>الإجمالي</th><th>الدفع</th><th></th></tr></thead>
+            <thead><tr><th>المستند</th><th>التاريخ</th><th>العميل</th><th>الإجمالي</th><th>اتقبض واتسوّى والباقي</th><th></th></tr></thead>
             <tbody>
               {d.posSales.map((p) => (
                 <tr key={p.id}>
@@ -52,21 +67,20 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   <td>{new Intl.DateTimeFormat("ar-EG", { dateStyle: "medium", timeStyle: "short", timeZone: d.tz }).format(new Date(p.createdAt))}</td>
                   <td>{p.customerName ?? <span className="muted">من غير عميل</span>}</td>
                   <td>{money(p.total)}</td>
-                  <td>{p.method === "credit"
-                    ? <span className={`state ${p.total === p.paid ? "posted" : (p.paid ?? 0) > 0 ? "pending" : "disabled"}`}>{p.total === p.paid ? "آجل · اتسدّدت" : (p.paid ?? 0) > 0 ? `آجل · مدفوع ${money(p.paid ?? 0)} · باقي ${money(p.total - (p.paid ?? 0))}` : `آجل · غير مدفوعة · ${money(p.total)}`}</span>
+                  <td>{p.settlement
+                    ? <Standing prefix="آجل · " total={p.total} settlement={p.settlement} />
                     : <span className="state posted">مدفوعة ({p.method === "card" ? "كارت" : "كاش"})</span>}</td>
                   <td><Link href={`/app/erp/pos/receipts/${p.id}`}>الإيصال</Link></td>
                 </tr>
               ))}
               {invoiced.map((so) => {
-                const due = so.invoice!.total - so.invoice!.paid;
                 return (
                   <tr key={so.id}>
                     <td><bdi dir="ltr">{so.invoice!.number}</bdi> <span className="muted small">فاتورة</span></td>
                     <td><span className="muted">—</span></td>
                     <td>{so.customerName}</td>
                     <td>{money(so.invoice!.total)}</td>
-                    <td><span className={`state ${due === 0 ? "posted" : so.invoice!.paid > 0 ? "pending" : "disabled"}`}>{due === 0 ? "مدفوعة" : so.invoice!.paid > 0 ? `مدفوعة جزئيًا · متبقي ${money(due)}` : `غير مدفوعة · ${money(due)}`}</span></td>
+                    <td><Standing prefix="" total={so.invoice!.total} settlement={so.invoice!.settlement} /></td>
                     <td><Link href={`/app/erp/invoices/${so.invoice!.id}`}>الفاتورة</Link></td>
                   </tr>
                 );
@@ -102,7 +116,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                     <form action={soStepAction}><input type="hidden" name="soId" value={so.id} /><input type="hidden" name="step" value="cancel" /><button className="secondary">إلغاء</button></form>
                   )}
                   {so.invoice && (
-                    <span className="small">فاتورة <Link href={`/app/erp/invoices/${so.invoice.id}`}><bdi dir="ltr">{so.invoice.number}</bdi></Link> · {due > 0 ? `متبقي ${money(due)}` : "اتدفعت"}</span>
+                    <span className="small">فاتورة <Link href={`/app/erp/invoices/${so.invoice.id}`}><bdi dir="ltr">{so.invoice.number}</bdi></Link> · {settlementWords(so.invoice.total, so.invoice.settlement, money).text}</span>
                   )}
                   {so.invoice && due > 0 && (
                     <form action={collectSaleAction} className="pay">

@@ -5,6 +5,7 @@ import { withOrg } from "@/server/kernel/db";
 import { recordReceipt } from "@/modules/collections/service";
 import { reverseReceipt } from "@/modules/collections/reversal";
 import { adjustInvoice } from "@/modules/billing/adjustments";
+import { backPartsText } from "../back-parts";
 import { errorMessage, latinNumber, money, poundsToPiasters, requireSession } from "../../lib";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -82,12 +83,14 @@ export async function adjustInvoiceAction(f: FormData) {
     const r = await withOrg(user.id, org.id, (tx, ctx) => adjustInvoice(tx, ctx, {
       invoiceId, kind, reason: text(f, "reason"),
       ...(kind === "value" ? { amount: poundsToPiasters(text(f, "amount")) } : {}),
-      ...(backAs === "cash" || backAs === "transfer" || backAs === "customer_credit" ? { backAs } : {}),
+      // The form offers the way it came in, or the customer's own choice of purchase credit. Nothing else is sent.
+      ...(backAs === "original" || backAs === "customer_credit" ? { backAs } : {}),
       customerAgreed: f.get("customerAgreed") === "on",
+      transferSent: f.get("transferSent") === "on",
       idempotencyKey: text(f, "formKey") || undefined,
     }));
     const done = r.kind === "not_delivered" ? `اتلغت الفاتورة بالإشعار ${r.number} والبضاعة رجعت للمخزون` : `اتصحّحت قيمة الفاتورة بالإشعار ${r.number} بـ ${money(r.total)} والمخزون ماتغيّرش`;
-    const back = r.back > 0 ? ` ${money(r.back)} رجعت للعميل ${r.backAs === "cash" ? "كاش من درج الكاشير" : r.backAs === "transfer" ? "بتحويل" : "رصيد مشتريات بموافقته"}.` : "";
+    const back = r.back > 0 ? ` من اللي دفعه العميل: ${backPartsText(r.backParts)}.` : "";
     target = `/app/erp/invoices/${invoiceId}/adjustments/${r.id}?ok=${encodeURIComponent(`${done}.${back}`)}`;
   } catch (e) {
     target = `/app/erp/invoices/${invoiceId}?error=${encodeURIComponent(errorMessage(e))}`;

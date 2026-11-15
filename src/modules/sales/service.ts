@@ -14,7 +14,7 @@ import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry } from "@/modules/ledger/service";
 import { checkItemQty, isStockItem, release, reserve, stockOut, warehouseBranch } from "@/modules/inventory/service";
 import { lineAmount } from "@/server/kernel/quantity";
-import { issueInvoiceForSalesOrder, type InvoiceView } from "@/modules/billing/service";
+import { invoiceSettlements, issueInvoiceForSalesOrder, type InvoiceSettlement, type InvoiceView } from "@/modules/billing/service";
 
 export type SoStatus = "quote" | "confirmed" | "delivered" | "invoiced" | "cancelled";
 
@@ -166,7 +166,8 @@ export interface SoView {
   total: number;
   cost: number;
   lines: { itemName: string; qty: number; unitPrice: number }[];
-  invoice: { id: string; number: string; total: number; paid: number } | null;
+  /** `paid` is everything that lowered the debt, money or not; `settlement` says how. */
+  invoice: { id: string; number: string; total: number; paid: number; settlement: InvoiceSettlement } | null;
 }
 
 export async function listSalesOrders(tx: Tx, ctx: Ctx): Promise<SoView[]> {
@@ -186,6 +187,7 @@ export async function listSalesOrders(tx: Tx, ctx: Ctx): Promise<SoView[]> {
       WHERE l.so_id = ANY($1) ORDER BY i.name`,
     [r.rows.map((s) => s.id)],
   );
+  const how = await invoiceSettlements(tx, r.rows.flatMap((s) => (s.inv_id ? [s.inv_id] : [])));
   return r.rows.map((s) => {
     const ls = lines.rows.filter((l) => l.so_id === s.id);
     const subtotal = ls.reduce((a, l) => a + lineAmount(l.qty, toMinor(l.unit_price)), 0);
@@ -194,7 +196,7 @@ export async function listSalesOrders(tx: Tx, ctx: Ctx): Promise<SoView[]> {
       id: s.id, number: s.number, status: s.status, customerId: s.customer_id, customerName: s.customer, warehouseName: s.warehouse,
       createdAt: s.created_at.toISOString(), subtotal, tax, total: subtotal + tax, cost: toMinor(s.cost),
       lines: ls.map((l) => ({ itemName: l.name, qty: l.qty, unitPrice: toMinor(l.unit_price) })),
-      invoice: s.inv_id ? { id: s.inv_id, number: s.inv_number!, total: toMinor(s.inv_total), paid: toMinor(s.inv_paid) } : null,
+      invoice: s.inv_id ? { id: s.inv_id, number: s.inv_number!, total: toMinor(s.inv_total), paid: toMinor(s.inv_paid), settlement: how.get(s.inv_id)! } : null,
     };
   });
 }

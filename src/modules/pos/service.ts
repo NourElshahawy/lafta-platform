@@ -20,7 +20,7 @@ import { checkItemQty, isStockItem, stockOut, warehouseBranch } from "@/modules/
 import { lineAmount } from "@/server/kernel/quantity";
 import { createBranch } from "@/modules/orgs/service";
 import { saleTaxRate } from "@/modules/tax/status";
-import { invoiceSettlement, openInvoiceForPosSale, recordPayment, settleInvoiceFromCredit, type SaleDebt } from "@/modules/billing/service";
+import { invoiceSettlement, invoiceSettlements, openInvoiceForPosSale, recordPayment, settleInvoiceFromCredit, type InvoiceSettlement, type SaleDebt } from "@/modules/billing/service";
 import { creditBalance, lockCredit, useCredit } from "@/modules/collections/credit";
 import { drawerCash } from "./drawer";
 
@@ -126,6 +126,7 @@ export async function listRegisters(tx: Tx, ctx: Ctx): Promise<RegisterView[]> {
             COALESCE((SELECT sum(amount) FROM payments y WHERE y.pos_session_id = s.id AND y.method IN ('card', 'transfer') AND y.receipt_id IS NULL), 0) AS got_card,
             COALESCE((SELECT sum(amount) FROM refunds f WHERE f.pos_session_id = s.id AND f.method = 'cash'), 0)
               + COALESCE((SELECT sum(amount) FROM receipt_reversals v WHERE v.pos_session_id = s.id), 0)
+              + COALESCE((SELECT sum(amount) FROM invoice_adjustment_refunds f WHERE f.pos_session_id = s.id AND f.back_as = 'cash'), 0)
               + COALESCE((SELECT sum(total - settled) FROM invoice_adjustments j WHERE j.pos_session_id = s.id AND j.back_as = 'cash'), 0) AS refunds,
             (SELECT count(*)::int FROM pos_sales p WHERE p.session_id = s.id) AS n
        FROM pos_registers g JOIN warehouses w ON w.id = g.warehouse_id
@@ -648,14 +649,20 @@ export async function getReceipt(tx: Tx, ctx: Ctx, saleId: string): Promise<Docu
   };
 }
 
-export interface RecentSaleView { id: string; number: string; registerName: string; createdAt: string; method: string; total: number; customerName: string | null; /** A sale on credit: received so far. */ paid: number | null }
+export interface RecentSaleView {
+  id: string; number: string; registerName: string; createdAt: string; method: string; total: number; customerName: string | null;
+  /** A sale on credit: everything that lowered its debt so far, money or not. Never shown as «paid» on its own. */
+  paid: number | null;
+  /** A sale on credit: how that was settled (money received, settled without money, given back). Null for a sale paid in full when made. */
+  settlement: InvoiceSettlement | null;
+}
 
 /** The latest cashier sales in the branches this person sells in or manages. */
 export async function recentSales(tx: Tx, ctx: Ctx, limit = 20): Promise<RecentSaleView[]> {
   const scope = branchesFor(ctx.access, "pos.sell");
   if (scope !== "*" && scope.length === 0) return [];
-  const r = await tx.query<{ id: string; number: string; register: string; created_at: Date; method: string; total: string; customer: string | null; paid: string | null }>(
-    `SELECT p.id, p.number, g.name AS register, p.created_at, p.method, p.total, c.name AS customer, i.paid
+  const r = await tx.query<{ id: string; number: string; register: string; created_at: Date; method: string; total: string; customer: string | null; paid: string | null; invoice_id: string | null }>(
+    `SELECT p.id, p.number, g.name AS register, p.created_at, p.method, p.total, c.name AS customer, i.paid, i.id AS invoice_id
        FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id JOIN pos_registers g ON g.id = s.register_id
        LEFT JOIN customers c ON c.id = p.customer_id
        LEFT JOIN invoices i ON i.pos_sale_id = p.id
@@ -663,8 +670,10 @@ export async function recentSales(tx: Tx, ctx: Ctx, limit = 20): Promise<RecentS
       ORDER BY p.created_at DESC, p.number DESC LIMIT $2`,
     [scope === "*" ? null : scope, limit],
   );
+  const how = await invoiceSettlements(tx, r.rows.flatMap((p) => (p.invoice_id ? [p.invoice_id] : [])));
   return r.rows.map((p) => ({
     id: p.id, number: p.number, registerName: p.register, createdAt: p.created_at.toISOString(), method: p.method,
     total: toMinor(p.total), customerName: p.customer, paid: p.paid === null ? null : toMinor(p.paid),
+    settlement: p.invoice_id ? how.get(p.invoice_id)! : null,
   }));
 }

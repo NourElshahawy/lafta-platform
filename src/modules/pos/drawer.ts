@@ -21,6 +21,8 @@ export async function drawerCash(tx: Tx, sessionId: string): Promise<number> {
               + COALESCE((SELECT sum(amount) FROM receipts WHERE pos_session_id = s.id AND method = 'cash'), 0) AS got,
             COALESCE((SELECT sum(amount) FROM refunds WHERE pos_session_id = s.id AND method = 'cash'), 0)
               + COALESCE((SELECT sum(amount) FROM receipt_reversals WHERE pos_session_id = s.id), 0)
+              + COALESCE((SELECT sum(amount) FROM invoice_adjustment_refunds WHERE pos_session_id = s.id AND back_as = 'cash'), 0)
+              -- corrections made before parts were kept (migration 0040) carry their shift themselves
               + COALESCE((SELECT sum(total - settled) FROM invoice_adjustments WHERE pos_session_id = s.id AND back_as = 'cash'), 0) AS out
        FROM pos_sessions s WHERE s.id = $1`,
     [sessionId],
@@ -46,6 +48,19 @@ export async function takeFromSaleDrawer(tx: Tx, posSaleId: string, amount: numb
   const sessionId = s.rows[0]?.id;
   if (!sessionId) throw new AppError(409, "drawer_closed", "the till this sale was made at has no open shift to pay cash from");
   return takeFromDrawer(tx, sessionId, amount);
+}
+
+/**
+ * The open shift of the till that shift `sessionId` belongs to: where cash that was put in that
+ * till goes back from (the same shift while it is open, the till's next shift after it closed).
+ * Not locked here; takeFromDrawer locks it and checks it again.
+ */
+export async function openShiftOfTill(tx: Tx, sessionId: string): Promise<string> {
+  const s = await tx.query<{ id: string }>(
+    "SELECT s2.id FROM pos_sessions s JOIN pos_sessions s2 ON s2.register_id = s.register_id AND s2.status = 'open' WHERE s.id = $1", [sessionId],
+  );
+  if (!s.rows[0]) throw new AppError(409, "drawer_closed", "the till this cash was put in has no open shift to pay it back from");
+  return s.rows[0].id;
 }
 
 /** The same check for a named shift: it must be open and hold the amount. */

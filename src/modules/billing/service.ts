@@ -267,19 +267,47 @@ export interface InvoiceSettlement {
   fromCredit: number;
   /** Settled by credit notes: returns and corrections (no money). */
   creditNotes: number;
+  /** Of what came in, money a correction of the invoice gave back to the customer (cash or transfer). */
+  givenBack: number;
+  /** Of what came in, what a correction left with the customer as purchase credit instead of giving it back. */
+  keptAsCredit: number;
 }
 
-/** Splits an invoice's settlement rows by what they are. Rows of a reversed receipt do not count. */
-export async function invoiceSettlement(tx: Tx, invoiceId: string): Promise<InvoiceSettlement> {
-  const r = await tx.query<{ received: string; from_credit: string; notes: string }>(
-    `SELECT COALESCE(sum(amount) FILTER (WHERE method IN ('cash', 'card', 'transfer')), 0) AS received,
-            COALESCE(sum(amount) FILTER (WHERE method = 'customer_credit'), 0) AS from_credit,
-            COALESCE(sum(amount) FILTER (WHERE method NOT IN ('cash', 'card', 'transfer', 'customer_credit')), 0) AS notes
-       FROM payments WHERE invoice_id = $1 AND reversal_id IS NULL`,
-    [invoiceId],
+/**
+ * Splits the settlement rows of each invoice by what they are, in one query (the sales list
+ * shows many). Rows of a reversed receipt do not count. `received` + `fromCredit` + `creditNotes`
+ * is `invoices.paid`; `givenBack` and `keptAsCredit` say what became of money a correction owed back.
+ */
+export async function invoiceSettlements(tx: Tx, invoiceIds: string[]): Promise<Map<string, InvoiceSettlement>> {
+  const out = new Map<string, InvoiceSettlement>();
+  if (invoiceIds.length === 0) return out;
+  const r = await tx.query<{ id: string; received: string; from_credit: string; notes: string; given: string; kept: string }>(
+    `SELECT i.id,
+            COALESCE(y.received, 0) AS received, COALESCE(y.from_credit, 0) AS from_credit, COALESCE(y.notes, 0) AS notes,
+            COALESCE(b.given, 0) + COALESCE(o.given, 0) AS given, COALESCE(b.kept, 0) + COALESCE(o.kept, 0) AS kept
+       FROM unnest($1::uuid[]) AS i(id)
+       LEFT JOIN LATERAL (
+         SELECT sum(amount) FILTER (WHERE method IN ('cash', 'card', 'transfer')) AS received,
+                sum(amount) FILTER (WHERE method = 'customer_credit') AS from_credit,
+                sum(amount) FILTER (WHERE method NOT IN ('cash', 'card', 'transfer', 'customer_credit')) AS notes
+           FROM payments WHERE invoice_id = i.id AND reversal_id IS NULL) y ON true
+       LEFT JOIN LATERAL (
+         SELECT sum(f.amount) FILTER (WHERE f.back_as <> 'customer_credit') AS given, sum(f.amount) FILTER (WHERE f.back_as = 'customer_credit') AS kept
+           FROM invoice_adjustment_refunds f JOIN invoice_adjustments j ON j.id = f.adjustment_id WHERE j.invoice_id = i.id) b ON true
+       LEFT JOIN LATERAL (
+         -- corrections made before parts were kept (migration 0040): the single way chosen then
+         SELECT sum(j.total - j.settled) FILTER (WHERE j.back_as <> 'customer_credit') AS given, sum(j.total - j.settled) FILTER (WHERE j.back_as = 'customer_credit') AS kept
+           FROM invoice_adjustments j WHERE j.invoice_id = i.id AND j.total > j.settled
+            AND NOT EXISTS (SELECT 1 FROM invoice_adjustment_refunds f WHERE f.adjustment_id = j.id)) o ON true`,
+    [invoiceIds],
   );
-  const x = r.rows[0]!;
-  return { received: toMinor(x.received), fromCredit: toMinor(x.from_credit), creditNotes: toMinor(x.notes) };
+  for (const x of r.rows) out.set(x.id, { received: toMinor(x.received), fromCredit: toMinor(x.from_credit), creditNotes: toMinor(x.notes), givenBack: toMinor(x.given), keptAsCredit: toMinor(x.kept) });
+  return out;
+}
+
+/** The same for one invoice. */
+export async function invoiceSettlement(tx: Tx, invoiceId: string): Promise<InvoiceSettlement> {
+  return (await invoiceSettlements(tx, [invoiceId])).get(invoiceId)!;
 }
 
 /** What a customer still owes on the invoice of a cashier sale, for the receipt page and the sales list. `paid` is everything settled; `settlement` says how. */

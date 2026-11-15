@@ -7,8 +7,7 @@ import { getAdjustment } from "@/modules/billing/adjustments";
 import { errorMessage, money, requireSession } from "../../../../../lib";
 import { PrintButton } from "../../../../../print-button";
 import { DocumentSheet } from "../../../../document-sheet";
-
-const BACK: Record<string, string> = { cash: "كاش من درج الكاشير", transfer: "تحويل من البنك", customer_credit: "رصيد مشتريات للعميل" };
+import { backPartText } from "../../../../back-parts";
 
 export default async function AdjustmentPage({ params, searchParams }: { params: Promise<{ invoiceId: string; adjustmentId: string }>; searchParams: Promise<{ ok?: string }> }) {
   const { invoiceId, adjustmentId } = await params;
@@ -31,10 +30,16 @@ export default async function AdjustmentPage({ params, searchParams }: { params:
         <section className="doc-payments">
           <dl className="settlement">
             <dt>اتخصم من الباقي على العميل في الفاتورة</dt><dd data-adjust="settled">{money(a.settled)}</dd>
-            {a.back > 0 && <><dt>رجع للعميل ({BACK[a.backAs ?? ""] ?? a.backAs})</dt><dd data-adjust="back">{money(a.back)}</dd></>}
+            {a.back > 0 && <><dt>مستحق للعميل من اللي دفعه قبل كده</dt><dd data-adjust="back">{money(a.back)}</dd></>}
             <dt>البضاعة</dt>
             <dd data-adjust="goods">{a.kind === "not_delivered" ? `ماخرجتش من المحل: رجعت للمخزون بتكلفتها ${money(a.costRestored)}` : "عند العميل: المخزون ماتغيّرش"}</dd>
           </dl>
+          {a.backParts.length > 0 && (
+            <>
+              <p className="small">اللي دفعه العميل رجع بنفس الطريقة اللي اتقبض بيها{a.backAs === "customer_credit" ? "، إلا اللي اختار العميل إنه يفضل رصيد مشتريات" : ""}:</p>
+              <ul className="small" data-adjust="parts">{a.backParts.map((p, i) => <li key={i} data-back-as={p.backAs} data-paid-by={p.method ?? ""}>{backPartText(p)}</li>)}</ul>
+            </>
+          )}
           {a.consentStatement && <p className="doc-note small">{a.consentStatement}</p>}
           <p className="small">سجّله: {a.by}</p>
         </section>
