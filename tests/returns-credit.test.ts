@@ -285,7 +285,7 @@ describe("an invoice says what was money and what was not (independent review, f
     const d = (await debt(s))!;
     expect(d).toMatchObject({ total: 100000, paid: 100000, due: 0, settlement: { received: 70000, fromCredit: 0, creditNotes: 30000 } });
     const inv = await as(s.org.owner, s.org.orgId, (tx, ctx) => getInvoiceDocument(tx, ctx, s.invoiceId));
-    expect(inv.settlement).toEqual({ received: 70000, fromCredit: 0, creditNotes: 30000, givenBack: 0, keptAsCredit: 0 });
+    expect(inv.settlement).toEqual({ received: 70000, fromCredit: 0, creditNotes: 30000, givenBack: 0, givenBackCash: 0, givenBackBank: 0, keptAsCredit: 0, creditReturned: 0, owedBack: 0, netRetained: 70000 });
     // The books say the same: cash 700, credit notes 300, nothing owed and nothing owed back.
     expect(await books(s.org)).toMatchObject({ cash: 70000, returns: 30000, receivable: 0, owedBack: 0 });
     // The three always add up to what the invoice counts as settled.

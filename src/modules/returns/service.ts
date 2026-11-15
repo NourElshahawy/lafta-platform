@@ -40,7 +40,7 @@ import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/servi
 import { guardPayout, overdrawReason } from "@/modules/treasury/service";
 import { checkItemQty, isStockItem, stockIn, stockOut } from "@/modules/inventory/service";
 import { lockCredit } from "@/modules/collections/credit";
-import { hasUntracedBack, moneySources, planMoneyBack, sumOf, wayOf, type BackWay, type Origin, type PaidBy, type PlanPart, type Way } from "@/modules/billing/money-back";
+import { hasUntracedBack, moneySources, planMoneyBack, recordBankTransfer, sumOf, wayOf, type BackWay, type Origin, type PaidBy, type PlanPart, type Way } from "@/modules/billing/money-back";
 
 export type ReturnKind = "pos_sale" | "sales_order" | "supplier";
 export type ReturnStatus = "draft" | "pending_review" | "approved" | "posted" | "rejected" | "cancelled";
@@ -671,6 +671,8 @@ export async function refundReturn(tx: Tx, ctx: Ctx, id: string, input: z.input<
   });
   await tx.query("UPDATE refunds SET journal_entry_id = $2 WHERE id = $1", [refundId, entryId]);
   await recordParts(tx, ctx, x.branch_id, id, refundId, plan);
+  // The transfer back, once: the same reference can never be recorded for another refund or correction.
+  if (transferRef) await recordBankTransfer(tx, ctx, { branchId: x.branch_id, reference: transferRef, amount: transfer, refundId });
   if (credit > 0) {
     // Purchase credit that was used on the sale goes back as purchase credit: it was the customer's, no new agreement.
     await tx.query(

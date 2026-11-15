@@ -2,6 +2,7 @@ import { withOrg } from "@/server/kernel/db";
 import { can } from "@/server/kernel/access";
 import { localDate } from "@/server/kernel/time";
 import { fundsOverview, listBalanceExceptions } from "@/modules/treasury/service";
+import { bankRefundConflicts } from "@/modules/billing/money-back";
 import { getOrganization } from "@/modules/orgs/service";
 import { Flash } from "../../flash";
 import { ifAllowed, money, requireSession } from "../../lib";
@@ -20,6 +21,7 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
   const d = await ifAllowed(withOrg(user.id, org.id, async (tx, ctx) => ({
     o: await fundsOverview(tx, ctx),
     exceptions: await listBalanceExceptions(tx, ctx),
+    refConflicts: await bankRefundConflicts(tx, ctx),
     today: localDate(new Date(), (await getOrganization(tx)).timezone),
     canEnter: can(ctx.access, "journal.create"),
     canReview: can(ctx.access, "journal.approve"),
@@ -32,6 +34,17 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
       <ErpNav />
       <Flash {...flash} />
       <h2>الخزنة والبنك</h2>
+      {d.refConflicts.length > 0 && (
+        <section className="card" data-ref-conflicts={d.refConflicts.length}>
+          <h3>تحويلات رد للعملاء محتاجة مراجعة يدوية</h3>
+          <p className="small">الردود دي اتسجّلت قبل ما رقم التحويل يتسجّل مرة واحدة بس، ورقمها مكرر مع رد تاني: ممكن يكون تحويل واحد اتسجّل حركتين في البنك. النظام ماغيّرش ولا مسح فيها حاجة. راجعها مع كشف البنك والمحاسب.</p>
+          <ul className="small">
+            {d.refConflicts.map((c) => (
+              <li key={c.sourceId}>{c.source === "refund" ? "رد مرتجع" : "تصحيح فاتورة"} · {money(c.amount)} · مرجع التحويل: <bdi dir="ltr">{c.reference}</bdi> · {new Date(c.recordedAt).toLocaleDateString("ar-EG")}</li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="stats">
         <div className="card stat"><div className="label">رصيد الخزنة في الدفاتر</div><div className="value">{money(d.o.cashBook)}</div></div>
         <div className="card stat"><div className="label">رصيد البنك في الدفاتر</div><div className="value">{money(d.o.bankBook)}</div></div>

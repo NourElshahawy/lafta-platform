@@ -261,30 +261,51 @@ export async function settleInvoiceFromCredit(
  * never call a credit note or purchase credit «paid» or «collected».
  */
 export interface InvoiceSettlement {
-  /** Money that came in: cash, card and transfer. */
+  /** Money that came in, as it was collected: cash, card and transfer. Money given back later is NOT taken off here. */
   received: number;
   /** Settled from the customer's purchase credit (no money came in for it now). */
   fromCredit: number;
   /** Settled by credit notes: returns and corrections (no money). */
   creditNotes: number;
-  /** Of what came in, money a correction of the invoice gave back to the customer (cash or transfer). */
+  /** Money that really went back to the customer, by a return's refund or a correction: cash out of a drawer plus transfers. */
   givenBack: number;
-  /** Of what came in, what a correction left with the customer as purchase credit instead of giving it back. */
+  /** Of givenBack: cash paid out of a till's drawer. */
+  givenBackCash: number;
+  /** Of givenBack: by bank transfer (and, before refunds followed the way of paying, anything recorded as card). */
+  givenBackBank: number;
+  /** Money collected that the customer chose to leave as purchase credit instead of taking it back. Not a refund: no money left. */
   keptAsCredit: number;
+  /** Purchase credit that had been used on the invoice and went back to the customer as purchase credit. Never money. */
+  creditReturned: number;
+  /** Still owed to the customer by posted returns of this invoice: neither paid back nor kept as credit yet. */
+  owedBack: number;
+  /** received − givenBack: the cash and bank money of this invoice still with the shop. */
+  netRetained: number;
 }
 
 /**
- * Splits the settlement rows of each invoice by what they are, in one query (the sales list
- * shows many). Rows of a reversed receipt do not count. `received` + `fromCredit` + `creditNotes`
- * is `invoices.paid`; `givenBack` and `keptAsCredit` say what became of money a correction owed back.
+ * How each invoice stands, from the posted records themselves, in one query (the sales list
+ * shows many):
+ *   the invoice's settlement rows (`payments`; rows of a reversed receipt do not count):
+ *     `received` + `fromCredit` + `creditNotes` is `invoices.paid`;
+ *   what went back, from the parts kept against each collection (`invoice_adjustment_refunds`
+ *     for corrections, `return_refund_parts` for returns), by the way each part went back; and
+ *     for documents older than those tables, their own single method;
+ *   what posted returns still owe the customer (`return_documents`).
+ * A credit note, purchase credit used, and purchase credit going back are never counted as money
+ * received or refunded. Each record is read once: a part belongs to one refund or correction.
  */
 export async function invoiceSettlements(tx: Tx, invoiceIds: string[]): Promise<Map<string, InvoiceSettlement>> {
   const out = new Map<string, InvoiceSettlement>();
   if (invoiceIds.length === 0) return out;
-  const r = await tx.query<{ id: string; received: string; from_credit: string; notes: string; given: string; kept: string }>(
+  const r = await tx.query<{ id: string; received: string; from_credit: string; notes: string; cash: string; bank: string; kept: string; credit_back: string; owed: string }>(
     `SELECT i.id,
             COALESCE(y.received, 0) AS received, COALESCE(y.from_credit, 0) AS from_credit, COALESCE(y.notes, 0) AS notes,
-            COALESCE(b.given, 0) + COALESCE(o.given, 0) AS given, COALESCE(b.kept, 0) + COALESCE(o.kept, 0) AS kept
+            COALESCE(b.cash, 0) + COALESCE(o.cash, 0) + COALESCE(rp.cash, 0) + COALESCE(ro.cash, 0) AS cash,
+            COALESCE(b.bank, 0) + COALESCE(o.bank, 0) + COALESCE(rp.bank, 0) + COALESCE(ro.bank, 0) AS bank,
+            COALESCE(b.kept, 0) + COALESCE(o.kept, 0) + COALESCE(rp.kept, 0) + COALESCE(ro.kept, 0) AS kept,
+            COALESCE(b.credit_back, 0) + COALESCE(rp.credit_back, 0) AS credit_back,
+            COALESCE(rd.owed, 0) AS owed
        FROM unnest($1::uuid[]) AS i(id)
        LEFT JOIN LATERAL (
          SELECT sum(amount) FILTER (WHERE method IN ('cash', 'card', 'transfer')) AS received,
@@ -292,16 +313,43 @@ export async function invoiceSettlements(tx: Tx, invoiceIds: string[]): Promise<
                 sum(amount) FILTER (WHERE method NOT IN ('cash', 'card', 'transfer', 'customer_credit')) AS notes
            FROM payments WHERE invoice_id = i.id AND reversal_id IS NULL) y ON true
        LEFT JOIN LATERAL (
-         SELECT sum(f.amount) FILTER (WHERE f.back_as <> 'customer_credit') AS given, sum(f.amount) FILTER (WHERE f.back_as = 'customer_credit') AS kept
+         -- corrections: each part, by the way it went back
+         SELECT sum(f.amount) FILTER (WHERE f.back_as = 'cash') AS cash, sum(f.amount) FILTER (WHERE f.back_as = 'transfer') AS bank,
+                sum(f.amount) FILTER (WHERE f.back_as = 'customer_credit' AND f.method <> 'customer_credit') AS kept,
+                sum(f.amount) FILTER (WHERE f.method = 'customer_credit') AS credit_back
            FROM invoice_adjustment_refunds f JOIN invoice_adjustments j ON j.id = f.adjustment_id WHERE j.invoice_id = i.id) b ON true
        LEFT JOIN LATERAL (
          -- corrections made before parts were kept (migration 0040): the single way chosen then
-         SELECT sum(j.total - j.settled) FILTER (WHERE j.back_as <> 'customer_credit') AS given, sum(j.total - j.settled) FILTER (WHERE j.back_as = 'customer_credit') AS kept
+         SELECT sum(j.total - j.settled) FILTER (WHERE j.back_as = 'cash') AS cash, sum(j.total - j.settled) FILTER (WHERE j.back_as = 'transfer') AS bank,
+                sum(j.total - j.settled) FILTER (WHERE j.back_as = 'customer_credit') AS kept
            FROM invoice_adjustments j WHERE j.invoice_id = i.id AND j.total > j.settled
-            AND NOT EXISTS (SELECT 1 FROM invoice_adjustment_refunds f WHERE f.adjustment_id = j.id)) o ON true`,
+            AND NOT EXISTS (SELECT 1 FROM invoice_adjustment_refunds f WHERE f.adjustment_id = j.id)) o ON true
+       LEFT JOIN LATERAL (
+         -- returns: each part of a refund, or of a purchase credit the customer chose, by the way it went back
+         SELECT sum(f.amount) FILTER (WHERE f.back_as = 'cash') AS cash, sum(f.amount) FILTER (WHERE f.back_as = 'transfer') AS bank,
+                sum(f.amount) FILTER (WHERE f.back_as = 'customer_credit' AND f.method <> 'customer_credit') AS kept,
+                sum(f.amount) FILTER (WHERE f.method = 'customer_credit') AS credit_back
+           FROM return_refund_parts f JOIN return_documents d ON d.id = f.return_id WHERE d.invoice_id = i.id AND d.kind <> 'supplier') rp ON true
+       LEFT JOIN LATERAL (
+         -- returns settled before parts were kept (migration 0041): the refund rows' own method, and the credit the return carries
+         SELECT sum((SELECT COALESCE(sum(f.amount), 0) FROM refunds f WHERE f.return_id = d.id AND f.method = 'cash')) AS cash,
+                sum((SELECT COALESCE(sum(f.amount), 0) FROM refunds f WHERE f.return_id = d.id AND f.method IN ('card', 'transfer'))) AS bank,
+                sum(d.credited) AS kept
+           FROM return_documents d WHERE d.invoice_id = i.id AND d.kind <> 'supplier'
+            AND NOT EXISTS (SELECT 1 FROM return_refund_parts f WHERE f.return_id = d.id)) ro ON true
+       LEFT JOIN LATERAL (
+         SELECT sum(d.total - d.settled - d.refunded - d.credited) AS owed
+           FROM return_documents d WHERE d.invoice_id = i.id AND d.kind <> 'supplier' AND d.status = 'posted') rd ON true`,
     [invoiceIds],
   );
-  for (const x of r.rows) out.set(x.id, { received: toMinor(x.received), fromCredit: toMinor(x.from_credit), creditNotes: toMinor(x.notes), givenBack: toMinor(x.given), keptAsCredit: toMinor(x.kept) });
+  for (const x of r.rows) {
+    const received = toMinor(x.received), cash = toMinor(x.cash), bank = toMinor(x.bank);
+    out.set(x.id, {
+      received, fromCredit: toMinor(x.from_credit), creditNotes: toMinor(x.notes),
+      givenBack: cash + bank, givenBackCash: cash, givenBackBank: bank,
+      keptAsCredit: toMinor(x.kept), creditReturned: toMinor(x.credit_back), owedBack: toMinor(x.owed), netRetained: received - cash - bank,
+    });
+  }
   return out;
 }
 

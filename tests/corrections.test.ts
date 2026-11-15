@@ -239,7 +239,7 @@ describe("an invoice issued by mistake whose goods never left the shop is cancel
     expect(await books(s.org)).toEqual({ ...before, cash: 0, receivable: 0, revenue: 0, cogs: 0, stock: 120000 });
     expect((await register(s)).openSession).toMatchObject({ cashCollected: 30000, cashRefunds: 30000 });
     expect(await as(s.org.owner, s.org.orgId, (tx, ctx) => closeSession(tx, ctx, s.sessionId, 0))).toMatchObject({ expected: 0, difference: 0 });
-    expect((await debt(s)).settlement).toEqual({ received: 30000, fromCredit: 0, creditNotes: 70000, givenBack: 30000, keptAsCredit: 0 });
+    expect((await debt(s)).settlement).toEqual({ received: 30000, fromCredit: 0, creditNotes: 70000, givenBack: 30000, givenBackCash: 30000, givenBackBank: 0, keptAsCredit: 0, creditReturned: 0, owedBack: 0, netRetained: 0 });
 
     // The same with the shift already closed: there is no drawer to pay from; with the customer's word it becomes their credit.
     const t = await sold("محل إلغاء برصيد", 30000);

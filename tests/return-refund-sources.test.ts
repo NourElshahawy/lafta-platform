@@ -202,7 +202,8 @@ describe("a return's refund leaves the place the money came into, never another"
 
     // 3. The last three (300): the 100 left of the transfer, then the first 200 cash.
     const three = await giveBack(s, sale.id, 3);
-    await refund(s, three.id, 30000, SENT);
+    expect(await code(refund(s, three.id, 30000, SENT))).toBe("transfer_ref_used"); // the second refund's transfer cannot be recorded again (third review)
+    await refund(s, three.id, 30000, { transferSent: true, transferRef: "TRX-778813" });
     expect(await parts(s, three.id)).toEqual([
       { method: "cash", back_as: "cash", amount: "20000", pos_session_id: s.sessionId, has_refund: true },
       { method: "transfer", back_as: "transfer", amount: "10000", pos_session_id: null, has_refund: true },

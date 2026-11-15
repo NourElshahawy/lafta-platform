@@ -61,7 +61,7 @@ import { isStockItem, stockIn } from "@/modules/inventory/service";
 import { bookBalance } from "@/modules/treasury/service";
 import { lockCredit } from "@/modules/collections/credit";
 import { INVOICE_READ_PERMISSIONS } from "./service";
-import { hasUntracedBack, partsOf as planParts, planMoneyBack, sourcesForDisplay, sumOf, type BackPart, type BackWay, type PaidBy, type PlanPart, type RefundSource } from "./money-back";
+import { hasUntracedBack, partsOf as planParts, planMoneyBack, recordBankTransfer, sourcesForDisplay, sumOf, type BackPart, type BackWay, type PaidBy, type PlanPart, type RefundSource } from "./money-back";
 
 /** The words a customer agrees to when money owed back from a correction is kept as purchase credit. */
 export const ADJUST_CREDIT_CONSENT_AR = "العميل وافق إن المبلغ المستحق له عن تصحيح الفاتورة يفضل رصيد مشتريات عنده بدل ما يستلمه، وده اختياره مش شرط من المحل.";
@@ -266,6 +266,8 @@ export async function adjustInvoice(tx: Tx, ctx: Ctx, input: z.input<typeof adju
       [ctx.orgId, inv.branch_id, id, p.source.paymentId, p.source.method, p.backAs, p.amount, p.sessionId],
     );
   }
+  // The transfer back, once: the same reference can never be recorded for another correction or refund.
+  if (transferRef) await recordBankTransfer(tx, ctx, { branchId: inv.branch_id, reference: transferRef, amount: backBy("transfer"), adjustmentId: id });
   if (settled > 0) {
     // The correction on the invoice: a settlement row of its own (no money), pointing at the correction's entry.
     await tx.query(

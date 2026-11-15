@@ -28,7 +28,7 @@ function Standing({ prefix, total, settlement }: { prefix: string; total: number
   const w = settlementWords(total, settlement, money);
   return (
     <span className={`state ${w.state === "settled" ? "posted" : w.state === "part" ? "pending" : "disabled"}`}
-      data-standing={w.state} data-received={w.received} data-noncash={w.nonCash} data-due={w.due}>{prefix}{w.text}</span>
+      data-standing={w.state} data-received={w.received} data-back={w.givenBack} data-net={w.netRetained} data-noncash={w.nonCash} data-owed-back={w.owedBack} data-due={w.due}>{prefix}{w.text}</span>
   );
 }
 

@@ -27,8 +27,20 @@
 // Every part is kept against the collection it came from (invoice_adjustment_refunds,
 // return_refund_parts), so a collection is never given back twice over; the tables' triggers hold
 // the same rule in the database.
-import type { Tx } from "@/server/kernel/db";
+//
+// One bank transfer is one bank movement (third review, P2-R4-01). The reference a person writes
+// for a transfer back is its identity in the company's bank account, in a normal form the
+// database computes (app_transfer_ref_key: no spaces, Latin digits, upper case). It is kept ONCE,
+// in bank_refund_transfers, for returns and corrections together: a reference already recorded
+// for another refund or correction is refused (`transfer_ref_used`) whatever the request key,
+// and the table's UNIQUE refuses it under any concurrency or from any other code. One transfer
+// that pays several documents back is NOT built: it needs one bank movement with allocations,
+// a feature of its own. A reference is what a person wrote: evidence, not proof the bank moved
+// the money (matching a bank statement is a separate production gate).
+import type { Ctx, Tx } from "@/server/kernel/db";
+import { requirePermission } from "@/server/kernel/access";
 import { AppError } from "@/server/kernel/errors";
+import { lockKey } from "@/server/kernel/idempotency";
 import { toMinor } from "@/server/kernel/money";
 import { openShiftOfTill, takeFromDrawer } from "@/modules/pos/drawer";
 
@@ -155,8 +167,12 @@ export async function planMoneyBack(tx: Tx, q: BackRequest): Promise<PlanPart[]>
   if (ways.includes("no_till")) throw blocked(q.codes.noTill, "part of this was collected in cash outside a till; it cannot be paid back from a drawer. Nothing was changed");
   plan.forEach((p, i) => { p.backAs = ways[i] as BackWay; });
   const byTransfer = sumOf(plan, "transfer");
-  if (byTransfer > 0 && (q.transferSent !== true || (q.transferRef ?? "").trim().length < 3)) {
-    throw new AppError(400, q.codes.transferUnconfirmed, `${byTransfer} was collected by transfer and goes back by transfer; make the transfer at the bank, then confirm it and write its reference`);
+  if (byTransfer > 0) {
+    const key = q.transferSent === true ? await transferRefKey(tx, q.transferRef ?? "") : "";
+    if (key.length < 3) {
+      throw new AppError(400, q.codes.transferUnconfirmed, `${byTransfer} was collected by transfer and goes back by transfer; make the transfer at the bank, then confirm it and write its reference`);
+    }
+    await claimTransferRef(tx, key);
   }
   // Cash: each part from the open shift of the till it was put in. The shifts are locked in one
   // order (two operations cannot wait on each other), and each drawer must hold all of what
@@ -168,4 +184,58 @@ export async function planMoneyBack(tx: Tx, q: BackRequest): Promise<PlanPart[]>
   }
   for (const shift of [...perShift.keys()].sort()) await takeFromDrawer(tx, shift, perShift.get(shift)!);
   return plan;
+}
+
+// ------------------------------------------------------------ one bank transfer, one bank movement --
+
+/** The bank account a transfer back leaves. The books have one (there is no table of bank accounts). */
+export const REFUND_BANK_ACCOUNT = "1102";
+
+/** A reference in the normal form the database compares: computed BY the database, the same function its UNIQUE uses. */
+export async function transferRefKey(tx: Tx, reference: string): Promise<string> {
+  return (await tx.query<{ key: string }>("SELECT app_transfer_ref_key($1) AS key", [reference])).rows[0]!.key;
+}
+
+/**
+ * Holds this reference for the rest of the transaction and refuses one that is already recorded
+ * for another refund or correction of this company. Two requests with the same reference at the
+ * same moment wait here one behind the other; the second then finds the first one's row. (The
+ * same request sent again never reaches this: its idempotency key returned the first result.)
+ */
+async function claimTransferRef(tx: Tx, key: string): Promise<void> {
+  await lockKey(tx, "bank_refund_ref", `${REFUND_BANK_ACCOUNT}:${key}`);
+  const used = await tx.query("SELECT 1 FROM bank_refund_transfers WHERE account_code = $1 AND reference_key = $2", [REFUND_BANK_ACCOUNT, key]);
+  if (used.rowCount) {
+    throw new AppError(409, "transfer_ref_used", "this bank transfer reference is already recorded for another refund or correction; one transfer is one bank movement. Nothing was changed");
+  }
+}
+
+/**
+ * Registers the transfer a refund or a correction sent back: the one row that says this
+ * reference is taken. Called by both, after their parts are written, in the same transaction.
+ * The table refuses a second row for the reference, and a row whose amount is not what the
+ * document sent back by transfer.
+ */
+export async function recordBankTransfer(
+  tx: Tx, ctx: Ctx, t: { branchId: string; reference: string; amount: number; refundId?: string; adjustmentId?: string },
+): Promise<void> {
+  await tx.query(
+    "INSERT INTO bank_refund_transfers (org_id, branch_id, reference, amount, refund_id, adjustment_id, confirmed_by) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    [ctx.orgId, t.branchId, t.reference, t.amount, t.refundId ?? null, t.adjustmentId ?? null, ctx.userId],
+  );
+}
+
+export interface BankRefundConflict { source: "refund" | "adjustment"; sourceId: string; reference: string; amount: number; recordedAt: string }
+
+/**
+ * Transfers back written before references were kept once (migration 0042) whose reference
+ * repeats one already registered: possibly one real transfer posted as two bank movements. For a
+ * person to settle by hand; nothing changes them. Company-wide, for whoever may read the books.
+ */
+export async function bankRefundConflicts(tx: Tx, ctx: Ctx): Promise<BankRefundConflict[]> {
+  requirePermission(ctx.access, "journal.view");
+  const r = await tx.query<{ source: "refund" | "adjustment"; source_id: string; reference: string; amount: string; recorded_at: Date }>(
+    "SELECT source, source_id, reference, amount, recorded_at FROM bank_refund_reference_conflicts ORDER BY recorded_at",
+  );
+  return r.rows.map((x) => ({ source: x.source, sourceId: x.source_id, reference: x.reference, amount: toMinor(x.amount), recordedAt: x.recorded_at.toISOString() }));
 }

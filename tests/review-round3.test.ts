@@ -138,7 +138,7 @@ describe("P2-R3-01: money a correction gives back leaves the place it came into,
       { method: "cash", back_as: "cash", amount: "20000", pos_session_id: s.sessionId },
       { method: "transfer", back_as: "transfer", amount: "10000", pos_session_id: null },
     ]);
-    expect((await debt(s)).settlement).toEqual({ received: 50000, fromCredit: 0, creditNotes: 50000, givenBack: 50000, keptAsCredit: 0 });
+    expect((await debt(s)).settlement).toEqual({ received: 50000, fromCredit: 0, creditNotes: 50000, givenBack: 50000, givenBackCash: 20000, givenBackBank: 30000, keptAsCredit: 0, creditReturned: 0, owedBack: 0, netRetained: 0 });
     expect(await as(s.org.owner, s.org.orgId, (tx, ctx) => closeSession(tx, ctx, s.sessionId, 50000))).toMatchObject({ expected: 50000, difference: 0 });
     const log = await q<{ data: { backParts?: unknown[]; transferConfirmedBy?: string; transferRef?: string } }>(s.org.owner, s.org.orgId, "SELECT data FROM audit_log WHERE action = 'invoice.adjust' ORDER BY id");
     expect(log[0]!.data).toMatchObject({ transferConfirmedBy: s.org.owner.id, transferRef: "TRX-4411", backParts: [{ method: "transfer", backAs: "transfer", amount: 20000 }] });
@@ -264,7 +264,7 @@ describe("P2-R3-02: the sales list says what was received, what was settled with
     expect(await words()).toMatchObject({ state: "settled", received: 70000, nonCash: 30000, due: 0, text: "اتسوّت بالكامل: اتقبض 700 · تسويات من غير فلوس 300" });
     // 100 more is corrected after it was settled: that 100 goes back to the customer, and the list says so.
     await adjust(s, { kind: "value", amount: 10000, backAs: "original" });
-    expect(await words()).toMatchObject({ state: "settled", received: 70000, givenBack: 10000, nonCash: 30000, due: 0, text: "اتسوّت بالكامل: اتقبض 700 · اترد للعميل منهم 100 · تسويات من غير فلوس 300" });
+    expect(await words()).toMatchObject({ state: "settled", received: 70000, givenBack: 10000, nonCash: 30000, due: 0, netRetained: 60000, text: "اتسوّت بالكامل: اتقبض 700 · اترد للعميل منهم 100 · صافي الفلوس 600 · تسويات من غير فلوس 300" });
     // Paid with money only: then, and only then, it is «paid».
     const t = await sold("محل سجل وسداد", 30000);
     await collect(t, 70000, "cash");
