@@ -11,8 +11,9 @@ import { ErpNav } from "../../erp-nav";
 import { OverdrawField } from "../../overdraw-field";
 import { refundAction, returnCreditAction, returnStepAction } from "../actions";
 import { CONDITION_AR, RETURN_KIND_AR, RETURN_STATUS_AR } from "../labels";
+import { backPartsText, sourceText } from "../../back-parts";
 
-const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل" };
+const METHOD: Record<string, string> = { cash: "كاش", card: "كارت", transfer: "تحويل", original: "بنفس طريقة التحصيل" };
 
 function Step({ id, step, label, secondary, note }: { id: string; step: string; label: string; secondary?: boolean; note?: string }) {
   return (
@@ -73,7 +74,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
         {r.status === "posted" && r.kind !== "supplier" && (r.settled > 0 || r.credited > 0) && (
           <p className="small" role="status">
             {r.settled > 0 && <>اتخصم من اللي على العميل في الفاتورة: <strong>{money(r.settled)}</strong>. </>}
-            {r.credited > 0 && <>رصيد مشتريات للعميل بموافقته: <strong>{money(r.credited)}</strong>. </>}
+            {r.credited > 0 && <>رصيد مشتريات للعميل: <strong>{money(r.credited)}</strong>{r.keptParts.length > 0 ? " (منهم بموافقته بدل الاسترداد: " + money(r.keptParts.reduce((a, p) => a + p.amount, 0)) + ")" : ""}. </>}
             {left > 0 ? <>لسه مستحق للعميل: <strong>{money(left)}</strong>.</> : "مفيش مبلغ مستحق للعميل عن المرتجع ده."}
           </p>
         )}
@@ -87,18 +88,40 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
           {r.status === "approved" && r.can.review && (r.postingEnabled
             ? <Step id={r.id} step="post" label="رحّل للمخزون والحسابات" />
             : <p className="muted small">المرتجع معتمد، لكن الترحيل متوقف لحد ما سياسة المرتجعات تتعتمد.</p>)}
-          {r.status === "posted" && r.can.refund && left > 0 && (
+          {r.status === "posted" && r.kind === "supplier" && r.can.refund && left > 0 && (
             <form action={refundAction} className="row">
               <input type="hidden" name="returnId" value={r.id} />
               <input type="hidden" name="formKey" value={randomUUID()} />
-              <label>{r.kind === "supplier" ? "استلمنا من المورد" : "رد للعميل"}<input name="amount" type="text" data-number="" inputMode="decimal" min={0.01} step="0.01" max={left / 100} defaultValue={left / 100} /></label>
-              <select name="method" defaultValue="cash" aria-label="طريقة الرد"><option value="cash">كاش</option><option value="card">كارت</option><option value="transfer">تحويل</option></select>
-              <OverdrawField show={r.canOverdraw} />
-              <button>سجّل الرد</button>
-              {r.kind === "pos_sale" && <p className="muted small full">الرد الكاش بيتصرف من درج الكاشير اللي اتباعت منه البيعة: لازم ورديته تكون مفتوحة والدرج فيه المبلغ. غير كده رد بتحويل.</p>}
+              <label>استلمنا من المورد<input name="amount" type="text" data-number="" inputMode="decimal" min={0.01} step="0.01" max={left / 100} defaultValue={left / 100} /></label>
+              <select name="method" defaultValue="cash" aria-label="طريقة الاستلام"><option value="cash">كاش</option><option value="card">كارت</option><option value="transfer">تحويل</option></select>
+              <button>سجّل الاستلام</button>
             </form>
           )}
-          {r.status === "posted" && r.kind !== "supplier" && r.can.refund && left > 0 && r.credited === 0 && r.partyName && (
+          {/* A customer's money goes back the way it was collected. The server breaks the amount down by what was
+              really collected for this sale, newest first, and refuses the whole refund when a part cannot go
+              back that way. Nobody picks a way here. */}
+          {r.status === "posted" && r.kind !== "supplier" && r.can.refund && left > 0 && (
+            <form action={refundAction} className="row return-refund">
+              <input type="hidden" name="returnId" value={r.id} />
+              <input type="hidden" name="formKey" value={randomUUID()} />
+              <fieldset className="full back-choice">
+                <legend>المبلغ بيرجع للعميل بنفس الطريقة اللي اتحصّل بيها (الأحدث أولًا). لو رديت {money(left)} كلهم:</legend>
+                <ul className="small back-sources">
+                  {r.backPlan.map((s, i) => <li key={i} data-way={s.way}>{money(s.amount)} · {sourceText(s, "رد")}</li>)}
+                </ul>
+              </fieldset>
+              <label>رد للعميل<input name="amount" type="text" data-number="" inputMode="decimal" min={0.01} step="0.01" max={left / 100} defaultValue={left / 100} /></label>
+              {r.backPlan.some((s) => s.way === "transfer") && (
+                <>
+                  <label className="row"><input type="checkbox" name="transferSent" /> أؤكد إني حوّلت للعميل من البنك المبلغ اللي هيرجع بتحويل. التسجيل هنا مش تحويل</label>
+                  <label>رقم التحويل أو مرجعه من البنك<input name="transferRef" maxLength={100} /></label>
+                </>
+              )}
+              <OverdrawField show={r.canOverdraw} />
+              <button>سجّل الرد</button>
+            </form>
+          )}
+          {r.status === "posted" && r.kind !== "supplier" && r.can.refund && left > 0 && r.keptParts.length === 0 && r.partyName && (
             <form action={returnCreditAction} className="row return-credit">
               <input type="hidden" name="returnId" value={r.id} />
               <label>أو يفضل رصيد مشتريات للعميل (جنيه)<input name="amount" type="text" data-number="" inputMode="decimal" min={0.01} step="0.01" max={left / 100} defaultValue={left / 100} /></label>
@@ -108,7 +131,13 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
           )}
         </div>
         {r.refunds.length > 0 && (
-          <ul className="small">{r.refunds.map((f, i) => <li key={i}>{new Date(f.paidAt).toLocaleDateString("ar-EG")} · {METHOD[f.method] ?? f.method} · {money(f.amount)} · {f.paidBy}</li>)}</ul>
+          <ul className="small" data-refunds="">{r.refunds.map((f, i) => (
+            <li key={i}>
+              {new Date(f.paidAt).toLocaleDateString("ar-EG")} · {METHOD[f.method] ?? f.method} · {money(f.amount)} · {f.paidBy}
+              {f.parts.length > 0 && <>: {backPartsText(f.parts)}</>}
+              {f.transferRef && <> · مرجع التحويل: <bdi dir="ltr">{f.transferRef}</bdi></>}
+            </li>
+          ))}</ul>
         )}
       </div>
       {r.snapshot && (

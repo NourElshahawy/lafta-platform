@@ -1,0 +1,171 @@
+// Money owed back to a customer leaves the place it came into. ONE rule, used by both ways money
+// goes back: a correction of an invoice (billing/adjustments) and the refund of a return
+// (returns/service). Neither has a rule of its own.
+//
+// What was collected for a sale is either the payment rows of its invoice (a sale on credit, an
+// invoiced order: the first payment at the till and every later collection), or, for a cashier
+// sale paid in full, the sale itself: its cash or card, and any purchase credit used on it.
+// The amount to give back is broken down by those collections, NEWEST FIRST (confirmed by the
+// founder, 2026-11-15), and each part goes back the way its collection came in:
+//
+//   cash put in a till    from the drawer of that same till: its open shift, locked, holding the
+//                         amount. The till's drawer, not the company's cash;
+//   transfer              by transfer. The platform moves no money: a person makes the transfer
+//                         at the bank, then confirms it here and writes the bank's reference.
+//                         Recording it here is not making it;
+//   purchase credit       as purchase credit again (it was the customer's; no new agreement);
+//   card                  not from here. A card refund goes through the card provider, which the
+//                         platform does not do, and a bank entry would not be a refund. REFUSED;
+//   cash taken outside a till   not from any drawer (a safe outside tills is not built). REFUSED.
+//
+// A part that cannot go back refuses the whole operation, before anything is written: no entry,
+// no stock, no drawer, no record of a refund that did not happen. Nobody picks another way: a
+// card or transfer collection is never paid out of a drawer, and cash never becomes a transfer.
+// The one other form is the customer's own choice to keep the amount as purchase credit, with
+// their agreement recorded by the caller; no money leaves anywhere, and it is never imposed.
+//
+// Every part is kept against the collection it came from (invoice_adjustment_refunds,
+// return_refund_parts), so a collection is never given back twice over; the tables' triggers hold
+// the same rule in the database.
+import type { Tx } from "@/server/kernel/db";
+import { AppError } from "@/server/kernel/errors";
+import { toMinor } from "@/server/kernel/money";
+import { openShiftOfTill, takeFromDrawer } from "@/modules/pos/drawer";
+
+export type PaidBy = "cash" | "card" | "transfer" | "customer_credit";
+export type BackWay = "cash" | "transfer" | "customer_credit";
+/** How a collection's money can go back: its own way, or not from here. */
+export type Way = BackWay | "provider" | "no_till";
+/** One part of what went back: from which kind of collection, and how. */
+export interface BackPart { method: PaidBy; backAs: BackWay; amount: number }
+
+/** What the money was collected for: the invoice of the sale, and/or a cashier sale paid in full. */
+export interface Origin { invoiceId: string | null; posSaleId: string | null }
+
+export interface Source {
+  /** A payment row of the invoice, or (when empty) the cashier sale itself. */
+  paymentId: string | null; posSaleId: string | null;
+  method: PaidBy; amount: number; left: number; sessionId: string | null; till: string | null;
+}
+export interface RefundSource { method: PaidBy; amount: number; left: number; way: Way; till: string | null }
+export interface PlanPart { source: Source; amount: number; backAs: BackWay; /** Cash: the open shift whose drawer it leaves. */ sessionId: string | null }
+
+export const wayOf = (s: Pick<Source, "method" | "sessionId">): Way =>
+  s.method === "card" ? "provider" : s.method === "cash" ? (s.sessionId ? "cash" : "no_till") : s.method;
+
+/**
+ * The money and purchase credit collected for this sale that has not gone back yet, newest
+ * first: what is given back from, in this order. Rows of a reversed receipt, and credit notes of
+ * returns and corrections put on an invoice, are not money and are not here. Callers hold the
+ * lock of the sale (`return_source`), so two operations never read the same amount as left.
+ */
+export async function moneySources(tx: Tx, o: Origin): Promise<Source[]> {
+  const r = await tx.query<{ payment_id: string | null; pos_sale_id: string | null; method: PaidBy; amount: string; back: string; pos_session_id: string | null; till: string | null }>(
+    `SELECT c.*, g.name AS till FROM (
+       SELECT y.id AS payment_id, NULL::uuid AS pos_sale_id, y.method, y.amount, y.pos_session_id, y.received_at AS at, y.id AS tie,
+              COALESCE((SELECT sum(f.amount) FROM invoice_adjustment_refunds f WHERE f.payment_id = y.id), 0)
+                + COALESCE((SELECT sum(f.amount) FROM return_refund_parts f WHERE f.payment_id = y.id), 0) AS back
+         FROM payments y
+        WHERE y.invoice_id = $1 AND y.reversal_id IS NULL AND y.method IN ('cash', 'card', 'transfer', 'customer_credit')
+       UNION ALL
+       SELECT NULL, p.id, p.method, p.total - p.credit_applied, p.session_id, p.created_at, p.id,
+              COALESCE((SELECT sum(f.amount) FROM return_refund_parts f WHERE f.pos_sale_id = p.id AND f.method = p.method), 0)
+         FROM pos_sales p WHERE p.id = $2 AND p.method IN ('cash', 'card') AND p.total - p.credit_applied > 0
+       UNION ALL
+       SELECT NULL, p.id, 'customer_credit', p.credit_applied, NULL, p.created_at, p.id,
+              COALESCE((SELECT sum(f.amount) FROM return_refund_parts f WHERE f.pos_sale_id = p.id AND f.method = 'customer_credit'), 0)
+         FROM pos_sales p WHERE p.id = $2 AND p.method IN ('cash', 'card') AND p.credit_applied > 0
+     ) c LEFT JOIN pos_sessions s ON s.id = c.pos_session_id LEFT JOIN pos_registers g ON g.id = s.register_id
+     ORDER BY c.at DESC, (c.method = 'customer_credit') DESC, c.tie DESC`,
+    [o.invoiceId, o.posSaleId],
+  );
+  return r.rows.map((x) => ({
+    paymentId: x.payment_id, posSaleId: x.pos_sale_id, method: x.method, amount: toMinor(x.amount), left: toMinor(x.amount) - toMinor(x.back),
+    sessionId: x.pos_session_id, till: x.till,
+  })).filter((x) => x.left > 0);
+}
+
+/** The same, as the screens show it before anyone presses: what is left of each collection and how it would go back. */
+export const sourcesForDisplay = async (tx: Tx, o: Origin): Promise<RefundSource[]> =>
+  (await moneySources(tx, o)).map((s) => ({ method: s.method, amount: s.amount, left: s.left, way: wayOf(s), till: s.till }));
+
+/**
+ * Money went back on this sale before the collection it came from was kept (a correction before
+ * migration 0040, a refund or a purchase credit of a return before 0041). What is left of each
+ * collection cannot be known, so nothing more is given back here: the accountant handles it.
+ */
+export async function hasUntracedBack(tx: Tx, o: Origin): Promise<boolean> {
+  const r = await tx.query(
+    `SELECT 1 FROM invoice_adjustments j
+      WHERE j.invoice_id = $1 AND j.total > j.settled AND NOT EXISTS (SELECT 1 FROM invoice_adjustment_refunds f WHERE f.adjustment_id = j.id)
+     UNION ALL
+     SELECT 1 FROM return_documents d
+      WHERE d.kind <> 'supplier' AND (d.invoice_id = $1 OR d.pos_sale_id = $2)
+        AND d.refunded + d.credited > COALESCE((SELECT sum(f.amount) FROM return_refund_parts f WHERE f.return_id = d.id), 0)
+     LIMIT 1`,
+    [o.invoiceId, o.posSaleId],
+  );
+  return Boolean(r.rowCount);
+}
+
+/** The error codes of the caller (a correction and a refund say the same refusal under their own name). */
+export interface BackCodes { originalOnly: string; provider: string; noTill: string; transferUnconfirmed: string; review: string }
+
+export interface BackRequest {
+  origin: Origin;
+  amount: number;
+  /** The customer chose to keep the amount as purchase credit. The CALLER has checked and recorded their agreement. */
+  keepAsCredit: boolean;
+  /** A way named by the caller's caller. Accepted only when it is exactly how every part came in; it never changes one. */
+  named?: "cash" | "card" | "transfer" | null;
+  /** A part that goes back by transfer: the person made the transfer at the bank, says so, and wrote its reference. */
+  transferSent: boolean;
+  transferRef?: string | null;
+  codes: BackCodes;
+}
+
+const blocked = (code: string, why: string) => new AppError(409, code, why);
+export const sumOf = (plan: PlanPart[], way: BackWay): number => plan.filter((p) => p.backAs === way).reduce((a, p) => a + p.amount, 0);
+export const partsOf = (plan: PlanPart[]): BackPart[] => plan.map((p) => ({ method: p.source.method, backAs: p.backAs, amount: p.amount }));
+
+/**
+ * Breaks `amount` down by what was collected, newest first, and decides how each part goes back.
+ * Throws (and so rolls the caller's transaction back whole) when a part cannot go back its own
+ * way. On return the drawers the cash leaves are locked and hold it; NOTHING has been written.
+ * The caller then checks the bank book for a transfer, posts ONE entry and records the parts.
+ */
+export async function planMoneyBack(tx: Tx, q: BackRequest): Promise<PlanPart[]> {
+  const plan: PlanPart[] = [];
+  let need = q.amount;
+  for (const source of await moneySources(tx, q.origin)) {
+    if (need === 0) break;
+    const take = Math.min(source.left, need);
+    plan.push({ source, amount: take, backAs: "customer_credit", sessionId: null });
+    need -= take;
+  }
+  if (need > 0) throw blocked(q.codes.review, "what was collected for this sale does not cover what would go back; the accountant must handle it");
+  // Kept as purchase credit by the customer's choice: nothing leaves a drawer or the bank.
+  if (q.keepAsCredit) return plan;
+
+  if (q.named && plan.some((p) => p.source.method !== q.named)) {
+    throw blocked(q.codes.originalOnly, `money goes back the way it was collected (${[...new Set(plan.map((p) => p.source.method))].join(", ")}), not as ${q.named}`);
+  }
+  const ways = plan.map((p) => wayOf(p.source));
+  if (ways.includes("provider")) throw blocked(q.codes.provider, "part of this was collected by card; a card refund goes through the card provider, which is not done from here. Nothing was changed");
+  if (ways.includes("no_till")) throw blocked(q.codes.noTill, "part of this was collected in cash outside a till; it cannot be paid back from a drawer. Nothing was changed");
+  plan.forEach((p, i) => { p.backAs = ways[i] as BackWay; });
+  const byTransfer = sumOf(plan, "transfer");
+  if (byTransfer > 0 && (q.transferSent !== true || (q.transferRef ?? "").trim().length < 3)) {
+    throw new AppError(400, q.codes.transferUnconfirmed, `${byTransfer} was collected by transfer and goes back by transfer; make the transfer at the bank, then confirm it and write its reference`);
+  }
+  // Cash: each part from the open shift of the till it was put in. The shifts are locked in one
+  // order (two operations cannot wait on each other), and each drawer must hold all of what
+  // leaves it here.
+  const perShift = new Map<string, number>();
+  for (const p of plan.filter((x) => x.backAs === "cash")) {
+    p.sessionId = await openShiftOfTill(tx, p.source.sessionId!);
+    perShift.set(p.sessionId, (perShift.get(p.sessionId) ?? 0) + p.amount);
+  }
+  for (const shift of [...perShift.keys()].sort()) await takeFromDrawer(tx, shift, perShift.get(shift)!);
+  return plan;
+}

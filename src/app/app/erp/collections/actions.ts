@@ -87,6 +87,7 @@ export async function adjustInvoiceAction(f: FormData) {
       ...(backAs === "original" || backAs === "customer_credit" ? { backAs } : {}),
       customerAgreed: f.get("customerAgreed") === "on",
       transferSent: f.get("transferSent") === "on",
+      transferRef: text(f, "transferRef") || undefined,
       idempotencyKey: text(f, "formKey") || undefined,
     }));
     const done = r.kind === "not_delivered" ? `اتلغت الفاتورة بالإشعار ${r.number} والبضاعة رجعت للمخزون` : `اتصحّحت قيمة الفاتورة بالإشعار ${r.number} بـ ${money(r.total)} والمخزون ماتغيّرش`;

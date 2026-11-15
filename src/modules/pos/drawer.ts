@@ -19,9 +19,11 @@ export async function drawerCash(tx: Tx, sessionId: string): Promise<number> {
             COALESCE((SELECT sum(total - credit_applied) FROM pos_sales WHERE session_id = s.id AND method = 'cash'), 0) AS sales,
             COALESCE((SELECT sum(amount) FROM payments WHERE pos_session_id = s.id AND method = 'cash' AND receipt_id IS NULL), 0)
               + COALESCE((SELECT sum(amount) FROM receipts WHERE pos_session_id = s.id AND method = 'cash'), 0) AS got,
+            -- refunds of returns made before parts were kept (migration 0041) carry their shift themselves
             COALESCE((SELECT sum(amount) FROM refunds WHERE pos_session_id = s.id AND method = 'cash'), 0)
               + COALESCE((SELECT sum(amount) FROM receipt_reversals WHERE pos_session_id = s.id), 0)
               + COALESCE((SELECT sum(amount) FROM invoice_adjustment_refunds WHERE pos_session_id = s.id AND back_as = 'cash'), 0)
+              + COALESCE((SELECT sum(amount) FROM return_refund_parts WHERE pos_session_id = s.id AND back_as = 'cash'), 0)
               -- corrections made before parts were kept (migration 0040) carry their shift themselves
               + COALESCE((SELECT sum(total - settled) FROM invoice_adjustments WHERE pos_session_id = s.id AND back_as = 'cash'), 0) AS out
        FROM pos_sessions s WHERE s.id = $1`,
@@ -30,24 +32,6 @@ export async function drawerCash(tx: Tx, sessionId: string): Promise<number> {
   const x = r.rows[0];
   if (!x) throw notFound("session");
   return toMinor(x.opening) + toMinor(x.sales) + toMinor(x.got) - toMinor(x.out);
-}
-
-/**
- * Cash is about to leave the drawer of the register a cashier sale was made at. Locks that
- * register's open shift for the rest of the transaction (sales, receipts and other pay-outs of
- * the shift wait behind it) and refuses when there is no open shift or the drawer holds less.
- * Returns the shift the cash leaves, to be recorded on the pay-out.
- */
-export async function takeFromSaleDrawer(tx: Tx, posSaleId: string, amount: number): Promise<string> {
-  const s = await tx.query<{ id: string }>(
-    `SELECT s2.id FROM pos_sales p JOIN pos_sessions s ON s.id = p.session_id
-       JOIN pos_sessions s2 ON s2.register_id = s.register_id AND s2.status = 'open'
-      WHERE p.id = $1 FOR UPDATE OF s2`,
-    [posSaleId],
-  );
-  const sessionId = s.rows[0]?.id;
-  if (!sessionId) throw new AppError(409, "drawer_closed", "the till this sale was made at has no open shift to pay cash from");
-  return takeFromDrawer(tx, sessionId, amount);
 }
 
 /**

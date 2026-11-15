@@ -3,7 +3,7 @@ import { withOrg } from "@/server/kernel/db";
 import { randomUUID } from "node:crypto";
 import { getInvoiceDocument } from "@/modules/billing/service";
 import { invoiceAdjustments, refundSources, type RefundSource } from "@/modules/billing/adjustments";
-import { backPartsText } from "../../back-parts";
+import { backPartsText, sourceText } from "../../back-parts";
 import { adjustInvoiceAction } from "../../collections/actions";
 import { errorMessage, money, requireSession } from "../../../lib";
 import { PrintButton } from "../../../print-button";
@@ -112,24 +112,17 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
  * that way. Nobody picks another way here; the one other form is the customer's own choice to
  * keep the amount as purchase credit.
  */
-const SOURCE_AR: Record<RefundSource["way"], (s: RefundSource) => string> = {
-  cash: (s) => `كاش اتحط في درج «${s.till ?? "الكاشير"}»: بيرجع كاش من نفس الدرج (لازم ورديته مفتوحة وفيه المبلغ)`,
-  transfer: () => "تحويل بنكي: بيرجع بتحويل. النظام مابيحوّلش فلوس: حوّل للعميل من البنك الأول، وبعدين أكّد تحت",
-  customer_credit: () => "من رصيد مشتريات العميل: بيرجع رصيد مشتريات",
-  provider: () => "كارت: رد الكارت بيتم من مزوّد الدفع، وده مش متاح من هنا. أي تصحيح يرجّع من المبلغ ده هيترفض كله، إلا لو العميل اختار إنه يفضل رصيد مشتريات",
-  no_till: () => "كاش اتقبض برّه درج الكاشير: مالوش درج يرجع منه. أي تصحيح يرجّع من المبلغ ده هيترفض كله، إلا لو العميل اختار إنه يفضل رصيد مشتريات",
-};
-
 function BackChoice({ amount, sources }: { amount: number | null; sources: RefundSource[] }) {
   const anyTransfer = sources.some((s) => s.way === "transfer");
   return (
     <fieldset className="full back-choice">
       <legend>{amount !== null ? `العميل دفع ${money(amount)} على الفاتورة دي: هيرجعوله بنفس الطريقة اللي دفع بيها` : "لو التصحيح أكبر من الباقي على العميل، الزيادة اللي دفعها بترجعله بنفس الطريقة اللي دفع بيها (الأحدث أولًا)"}</legend>
       <ul className="small back-sources">
-        {sources.map((s, i) => <li key={i} data-way={s.way}>{money(s.left)} · {SOURCE_AR[s.way](s)}</li>)}
+        {sources.map((s, i) => <li key={i} data-way={s.way}>{money(s.left)} · {sourceText(s, "تصحيح")}</li>)}
       </ul>
       <label className="row"><input type="radio" name="backAs" value="original" defaultChecked /> يرجع بنفس الطريقة اللي اتدفع بيها</label>
       {anyTransfer && <label className="row"><input type="checkbox" name="transferSent" /> أؤكد إني حوّلت للعميل من البنك المبلغ اللي كان دافعه بتحويل (لو التصحيح هيرجّع منه)</label>}
+      {anyTransfer && <label>رقم التحويل أو مرجعه من البنك<input name="transferRef" maxLength={100} placeholder="مطلوب لو فيه مبلغ هيرجع بتحويل" /></label>}
       <label className="row"><input type="radio" name="backAs" value="customer_credit" /> العميل اختار إن المبلغ يفضل رصيد مشتريات عنده (مفيش فلوس بتخرج)</label>
       <label className="row"><input type="checkbox" name="customerAgreed" /> العميل موافق إنه يفضل رصيد مشتريات، وده اختياره (حقه يستلم المبلغ)</label>
     </fieldset>

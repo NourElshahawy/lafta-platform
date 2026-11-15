@@ -64,11 +64,15 @@ export async function returnStepAction(f: FormData) {
 
 export async function refundAction(f: FormData) {
   const id = text(f, "returnId");
+  // A customer's refund sends no method: the money goes back the way it was collected. Only the
+  // form of a supplier's return (money received) has the field.
   const method = text(f, "method");
   await run(detail(id), (r: { amount: number }) => `اتسجّل رد ${money(r.amount)}.`, (tx, ctx) =>
     refundReturn(tx, ctx, id, {
       amount: poundsToPiasters(f.get("amount")),
-      method: method === "card" ? "card" : method === "transfer" ? "transfer" : "cash",
+      ...(method === "cash" || method === "card" || method === "transfer" ? { method } : {}),
+      transferSent: f.get("transferSent") === "on",
+      transferRef: text(f, "transferRef") || undefined,
       idempotencyKey: text(f, "formKey") || undefined,
       overdrawReason: text(f, "overdrawReason") || undefined,
     }),

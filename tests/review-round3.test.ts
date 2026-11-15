@@ -114,20 +114,21 @@ describe("P2-R3-01: money a correction gives back leaves the place it came into,
     // 700 off: 500 settles the debt, 200 goes back; the newest money on the invoice is the transfer.
     expect(await code(adjust(s, { kind: "value", amount: 70000, backAs: "cash" }))).toBe("adjust_back_original_only");
     expect(await code(adjust(s, { kind: "value", amount: 70000, backAs: "original" }))).toBe("adjust_transfer_unconfirmed");
+    expect(await code(adjust(s, { kind: "value", amount: 70000, backAs: "original", transferSent: true }))).toBe("adjust_transfer_unconfirmed"); // confirmed, but no reference of the transfer
     expect(await books(s.org)).toEqual(before);
-    const a = await adjust(s, { kind: "value", amount: 70000, backAs: "original", transferSent: true, idempotencyKey: "r3-mixed-0001" });
+    const a = await adjust(s, { kind: "value", amount: 70000, backAs: "original", transferSent: true, transferRef: "TRX-4411", idempotencyKey: "r3-mixed-0001" });
     expect(a).toMatchObject({ settled: 50000, back: 20000, backAs: "original", backParts: [{ method: "transfer", backAs: "transfer", amount: 20000 }] });
     expect(await books(s.org)).toEqual({ ...before, bank: 10000, receivable: 0, revenue: before.revenue - 70000 });
     expect((await tills(s))[s.registerId]).toMatchObject({ cashRefunds: 0 });
     // The same request again is the same correction: nothing goes back twice.
-    expect((await adjust(s, { kind: "value", amount: 70000, backAs: "original", transferSent: true, idempotencyKey: "r3-mixed-0001" })).id).toBe(a.id);
+    expect((await adjust(s, { kind: "value", amount: 70000, backAs: "original", transferSent: true, transferRef: "TRX-4411", idempotencyKey: "r3-mixed-0001" })).id).toBe(a.id);
     expect(await books(s.org)).toMatchObject({ bank: 10000, cash: 70000 });
     // What is left to give back, by receipt: 100 of the transfer, then the 200 cash.
     expect(await as(s.org.owner, s.org.orgId, (tx, ctx) => refundSources(tx, ctx, s.invoiceId))).toMatchObject([
       { method: "transfer", amount: 30000, left: 10000, way: "transfer" }, { method: "cash", amount: 20000, left: 20000, way: "cash" },
     ]);
     // The last 300 of the invoice: all of it goes back, 100 by transfer and 200 from the drawer the cash was put in.
-    const b = await adjust(s, { kind: "value", amount: 30000, backAs: "original", transferSent: true });
+    const b = await adjust(s, { kind: "value", amount: 30000, backAs: "original", transferSent: true, transferRef: "TRX-4412" });
     expect(b).toMatchObject({ settled: 0, back: 30000, backAs: "original" });
     expect([...b.backParts].sort((x, y) => x.amount - y.amount)).toMatchObject([{ method: "transfer", backAs: "transfer", amount: 10000 }, { method: "cash", backAs: "cash", amount: 20000 }]);
     expect(await books(s.org)).toEqual({ ...before, cash: 50000, bank: 0, receivable: 0, revenue: before.revenue - 100000 });
@@ -139,8 +140,9 @@ describe("P2-R3-01: money a correction gives back leaves the place it came into,
     ]);
     expect((await debt(s)).settlement).toEqual({ received: 50000, fromCredit: 0, creditNotes: 50000, givenBack: 50000, keptAsCredit: 0 });
     expect(await as(s.org.owner, s.org.orgId, (tx, ctx) => closeSession(tx, ctx, s.sessionId, 50000))).toMatchObject({ expected: 50000, difference: 0 });
-    const log = await q<{ data: { backParts?: unknown[]; transferConfirmedBy?: string } }>(s.org.owner, s.org.orgId, "SELECT data FROM audit_log WHERE action = 'invoice.adjust' ORDER BY id");
-    expect(log[0]!.data).toMatchObject({ transferConfirmedBy: s.org.owner.id, backParts: [{ method: "transfer", backAs: "transfer", amount: 20000 }] });
+    const log = await q<{ data: { backParts?: unknown[]; transferConfirmedBy?: string; transferRef?: string } }>(s.org.owner, s.org.orgId, "SELECT data FROM audit_log WHERE action = 'invoice.adjust' ORDER BY id");
+    expect(log[0]!.data).toMatchObject({ transferConfirmedBy: s.org.owner.id, transferRef: "TRX-4411", backParts: [{ method: "transfer", backAs: "transfer", amount: 20000 }] });
+    expect((await as(s.org.owner, s.org.orgId, (tx, ctx) => getAdjustment(tx, ctx, a.id))).transferRef).toBe("TRX-4411");
     // The database holds the same rule: no row turns one way of paying into another, gives back more than was paid, or is rewritten.
     const pay = await q<{ id: string; method: string; branch_id: string }>(s.org.owner, s.org.orgId, "SELECT id, method, branch_id FROM payments WHERE invoice_id = $1 AND method IN ('cash', 'transfer') ORDER BY method", [s.invoiceId]);
     const ins = (paymentId: string, method: string, backAs: string, amount: number, session: string | null) => code(q(s.org.owner, s.org.orgId,

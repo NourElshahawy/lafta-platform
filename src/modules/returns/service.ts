@@ -13,13 +13,19 @@
 //   when the customer agrees; it is never turned into store credit without their word, and a
 //   refund the law requires stays possible here. The invoice, its payments and the receipt are
 //   never edited: each step is its own linked record.
+// - Money owed back leaves the place it came into (after the third report): the refund is broken
+//   down by what was really collected for the sale, newest first, and each part goes back the
+//   way it came in. Whoever pays it does not pick a way: a sale collected by card is never paid
+//   back out of a cash drawer, cash never becomes a «transfer», a card part is refused whole (the
+//   card provider is not called from here), and a transfer back is recorded only on the person's
+//   confirmation that they made it, with the bank's reference. This is the SAME code a correction
+//   of an invoice runs (billing/money-back.ts); returns have no rule of their own.
 // - Posting is OFF until the company's return policy is approved
 //   (return_settings.posting_enabled). The window, refund method, cost of
 //   returned goods and tax treatment are open decisions. The treatment used
 //   when posting is switched on is the proposal documented in the README:
 //   the original price, discount, tax and cost, in proportion, as new
 //   reversing entries. Posted entries are never edited.
-import { takeFromSaleDrawer } from "@/modules/pos/drawer";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchesFor, can, requirePermission } from "@/server/kernel/access";
@@ -34,6 +40,7 @@ import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/servi
 import { guardPayout, overdrawReason } from "@/modules/treasury/service";
 import { checkItemQty, isStockItem, stockIn, stockOut } from "@/modules/inventory/service";
 import { lockCredit } from "@/modules/collections/credit";
+import { hasUntracedBack, moneySources, planMoneyBack, sumOf, wayOf, type BackWay, type Origin, type PaidBy, type PlanPart, type Way } from "@/modules/billing/money-back";
 
 export type ReturnKind = "pos_sale" | "sales_order" | "supplier";
 export type ReturnStatus = "draft" | "pending_review" | "approved" | "posted" | "rejected" | "cancelled";
@@ -546,15 +553,53 @@ export async function postReturn(tx: Tx, ctx: Ctx, id: string): Promise<{ noteNu
 
 export const refundSchema = z.object({
   amount: z.number().int().positive(),
-  method: z.enum(["cash", "card", "transfer"]),
+  /**
+   * A supplier's return (money RECEIVED from the supplier): how it was received; required.
+   * A customer's return: not a choice. The money goes back the way it was collected; a way named
+   * here is accepted only when it is exactly how every part came in, and never changes one.
+   */
+  method: z.enum(["cash", "card", "transfer"]).optional(),
+  /** With a part that goes back by transfer: the person made the transfer at the bank, says so, and writes the bank's reference. */
+  transferSent: z.boolean().default(false),
+  transferRef: z.string().trim().max(100).optional(),
   idempotencyKey: z.string().min(8).max(100).optional(),
   overdrawReason,
 });
 
-/** Pays (customer) or receives (supplier) the money of a posted return. Its own step and permission. */
+/** The shared refusals (billing/money-back), under a refund's own names. */
+const BACK_CODES = { originalOnly: "refund_back_original_only", provider: "refund_back_provider", noTill: "refund_back_no_till", transferUnconfirmed: "refund_transfer_unconfirmed", review: "refund_needs_review" };
+
+/** What was collected for the sale a customer's return is of: its invoice's payments, or the cashier sale paid in full. */
+const originOf = (x: { kind: ReturnKind; invoice_id: string | null; pos_sale_id: string | null }): Origin =>
+  ({ invoiceId: x.invoice_id, posSaleId: x.kind === "pos_sale" ? x.pos_sale_id : null });
+
+async function recordParts(tx: Tx, ctx: Ctx, branchId: string, returnId: string, refundId: string | null, plan: PlanPart[]): Promise<void> {
+  // The table refuses a part that is not the way its collection came in, or more than it brought in.
+  for (const p of plan) {
+    await tx.query(
+      `INSERT INTO return_refund_parts (org_id, branch_id, return_id, refund_id, payment_id, pos_sale_id, method, back_as, amount, pos_session_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [ctx.orgId, branchId, returnId, refundId, p.source.paymentId, p.source.posSaleId, p.source.method, p.backAs, p.amount, p.sessionId],
+    );
+  }
+}
+const auditParts = (plan: PlanPart[]) => plan.map((p) => ({
+  ...(p.source.paymentId ? { paymentId: p.source.paymentId } : { posSaleId: p.source.posSaleId }), method: p.source.method, backAs: p.backAs, amount: p.amount,
+  ...(p.sessionId ? { fromDrawer: p.sessionId } : {}),
+}));
+
+/**
+ * Pays the money of a posted return back to the customer, or records what a supplier paid back.
+ * Its own step and permission.
+ *
+ * A customer's refund goes back the way the sale was collected (billing/money-back): cash to the
+ * drawer of the till it was put in, a transfer by a transfer the person made and confirms, the
+ * customer's own purchase credit as purchase credit. A part collected by card, or in cash outside
+ * a till, refuses the whole refund before anything is written.
+ */
 export async function refundReturn(tx: Tx, ctx: Ctx, id: string, input: z.input<typeof refundSchema>): Promise<{ id: string; amount: number }> {
   const d = refundSchema.parse(input);
-  const hash = requestHash({ id, amount: d.amount, method: d.method });
+  const hash = requestHash({ id, amount: d.amount, method: d.method ?? null, transferSent: d.transferSent, transferRef: d.transferRef ?? null });
   if (d.idempotencyKey) {
     await lockKey(tx, "refund", d.idempotencyKey);
     const prior = await tx.query<{ id: string; amount: string; request_hash: string | null }>(
@@ -576,33 +621,70 @@ export async function refundReturn(tx: Tx, ctx: Ctx, id: string, input: z.input<
   const left = toMinor(x.total) - toMinor(x.settled) - toMinor(x.refunded) - toMinor(x.credited);
   if (d.amount > left) throw invalid(`only ${left} is left to refund`);
 
-  // A cash refund of a cashier sale comes out of the drawer of the till it was sold at: that
-  // till must have an open shift and its drawer must hold the amount, checked here with the
-  // shift locked. Cash elsewhere in the company does not count (the company-wide check below
-  // stays as well). With no open shift or a short drawer the refund goes by transfer, or waits.
-  let sessionId: string | null = null;
-  if (x.kind === "pos_sale" && d.method === "cash") sessionId = await takeFromSaleDrawer(tx, x.pos_sale_id!, d.amount);
-  const money = d.method === "cash" ? ACCOUNT.cash : ACCOUNT.bank;
-  const lines: LineInput[] = x.kind === "supplier"
-    ? [{ accountCode: money, debit: d.amount }, { accountCode: ACCOUNT.payable, credit: d.amount }]
-    : [{ accountCode: ACCOUNT.refundsPayable, debit: d.amount }, { accountCode: money, credit: d.amount }];
+  if (x.kind === "supplier") {
+    // Money coming IN from the supplier: recorded as it was received. Nothing is paid out.
+    if (!d.method) throw invalid("say how the supplier paid the money back");
+    const r = await tx.query<{ id: string }>(
+      "INSERT INTO refunds (org_id, return_id, amount, method, idempotency_key, request_hash, paid_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+      [ctx.orgId, id, d.amount, d.method, d.idempotencyKey ?? null, d.idempotencyKey ? hash : null, ctx.userId],
+    );
+    const refundId = r.rows[0]!.id;
+    const entryId = await postSystemEntry(tx, ctx, {
+      date: await orgToday(tx), branchId: x.branch_id, memo: "استرداد من المورد عن مرتجع", sourceType: "refund", sourceId: refundId,
+      lines: [{ accountCode: d.method === "cash" ? ACCOUNT.cash : ACCOUNT.bank, debit: d.amount }, { accountCode: ACCOUNT.payable, credit: d.amount }],
+    });
+    await tx.query("UPDATE refunds SET journal_entry_id = $2 WHERE id = $1", [refundId, entryId]);
+    await tx.query("UPDATE return_documents SET refunded = refunded + $2 WHERE id = $1", [id, d.amount]);
+    await audit(tx, ctx, "return.refund", "return", id, { refundId, amount: d.amount, method: d.method });
+    return { id: refundId, amount: d.amount };
+  }
+
+  // A customer's money. The one rule for money going back: every refusal below throws before
+  // anything is written, so the return, the books, the drawers and the customer's credit stay as
+  // they were and no refund that did not happen is recorded.
+  const origin = originOf(x);
+  if (await hasUntracedBack(tx, origin)) throw new AppError(409, "refund_needs_review", "money went back on this sale before the collection it came from was kept; the accountant must handle this one");
+  const plan = await planMoneyBack(tx, {
+    origin, amount: d.amount, keepAsCredit: false, named: d.method ?? null, transferSent: d.transferSent, transferRef: d.transferRef, codes: BACK_CODES,
+  });
+  const cash = sumOf(plan, "cash"), transfer = sumOf(plan, "transfer"), credit = sumOf(plan, "customer_credit");
+  const transferRef = transfer > 0 ? d.transferRef!.trim() : null;
+  if (credit > 0) {
+    if (!x.customer_id) throw new AppError(409, "refund_needs_review", "purchase credit was used on this sale but the return has no customer");
+    await lockCredit(tx, x.customer_id);
+  }
   const r = await tx.query<{ id: string }>(
-    `INSERT INTO refunds (org_id, return_id, amount, method, pos_session_id, idempotency_key, request_hash, paid_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [ctx.orgId, id, d.amount, d.method, sessionId, d.idempotencyKey ?? null, d.idempotencyKey ? hash : null, ctx.userId],
+    `INSERT INTO refunds (org_id, return_id, amount, method, idempotency_key, request_hash, paid_by, transfer_ref)
+     VALUES ($1, $2, $3, 'original', $4, $5, $6, $7) RETURNING id`,
+    [ctx.orgId, id, d.amount, d.idempotencyKey ?? null, d.idempotencyKey ? hash : null, ctx.userId, transferRef],
   );
   const refundId = r.rows[0]!.id;
-  // Money paid back to a customer leaves cash or bank; money back from a supplier comes in.
-  if (x.kind !== "supplier") {
-    await guardPayout(tx, ctx, { method: d.method, amount: d.amount, branchId: x.branch_id, sourceType: "refund", sourceId: refundId, overdrawReason: d.overdrawReason });
-  }
+  // The company's books must hold what leaves them too (the drawers were checked and locked by the plan).
+  if (cash > 0) await guardPayout(tx, ctx, { method: "cash", amount: cash, branchId: x.branch_id, sourceType: "refund", sourceId: refundId, overdrawReason: d.overdrawReason });
+  if (transfer > 0) await guardPayout(tx, ctx, { method: "transfer", amount: transfer, branchId: x.branch_id, sourceType: "refund", sourceId: refundId, overdrawReason: d.overdrawReason });
+  const lines: LineInput[] = [{ accountCode: ACCOUNT.refundsPayable, debit: d.amount }];
+  if (cash > 0) lines.push({ accountCode: ACCOUNT.cash, credit: cash });
+  if (transfer > 0) lines.push({ accountCode: ACCOUNT.bank, credit: transfer });
+  if (credit > 0) lines.push({ accountCode: ACCOUNT.customerCredit, credit });
   const entryId = await postSystemEntry(tx, ctx, {
-    date: await orgToday(tx), branchId: x.branch_id, memo: x.kind === "supplier" ? "استرداد من المورد عن مرتجع" : "رد فلوس مرتجع للعميل",
-    sourceType: "refund", sourceId: refundId, lines,
+    date: await orgToday(tx), branchId: x.branch_id, memo: "رد فلوس مرتجع للعميل", sourceType: "refund", sourceId: refundId, lines,
   });
   await tx.query("UPDATE refunds SET journal_entry_id = $2 WHERE id = $1", [refundId, entryId]);
-  await tx.query("UPDATE return_documents SET refunded = refunded + $2 WHERE id = $1", [id, d.amount]);
-  await audit(tx, ctx, "return.refund", "return", id, { refundId, amount: d.amount, method: d.method });
+  await recordParts(tx, ctx, x.branch_id, id, refundId, plan);
+  if (credit > 0) {
+    // Purchase credit that was used on the sale goes back as purchase credit: it was the customer's, no new agreement.
+    await tx.query(
+      `INSERT INTO customer_credit_moves (org_id, branch_id, customer_id, amount, kind, return_id, journal_entry_id, created_by)
+       VALUES ($1, $2, $3, $4, 'returned', $5, $6, $7)`,
+      [ctx.orgId, x.branch_id, x.customer_id, credit, id, entryId, ctx.userId],
+    );
+  }
+  await tx.query("UPDATE return_documents SET refunded = refunded + $2, credited = credited + $3 WHERE id = $1", [id, cash + transfer, credit]);
+  await audit(tx, ctx, "return.refund", "return", id, {
+    refundId, amount: d.amount, method: "original", backParts: auditParts(plan),
+    // The platform did not move this money: the person says they made the transfer, and wrote its reference.
+    ...(transferRef ? { transferConfirmedBy: ctx.userId, transferRef } : {}),
+  });
   return { id: refundId, amount: d.amount };
 }
 
@@ -624,9 +706,15 @@ export async function creditReturnToCustomer(tx: Tx, ctx: Ctx, id: string, input
   if (input.customerAgreed !== true) throw new AppError(400, "credit_needs_consent", "purchase credit needs the customer's agreement");
   const settings = await getReturnSettings(tx);
   if (settings.refundNeedsSecondPerson && x.approved_by === ctx.userId) throw new AppError(409, "same_person", "the person who approved the return cannot also settle it");
-  if (toMinor(x.credited) > 0) throw new AppError(409, "duplicate", "this return already has its purchase credit");
+  const chosen = await tx.query("SELECT 1 FROM customer_credit_moves WHERE return_id = $1 AND consent IS NOT NULL LIMIT 1", [id]);
+  if (chosen.rowCount) throw new AppError(409, "duplicate", "this return already has its purchase credit");
   const left = toMinor(x.total) - toMinor(x.settled) - toMinor(x.refunded) - toMinor(x.credited);
   if (amount > left) throw invalid(`only ${left} is left to settle`);
+  // Which collections it is kept from: the same breakdown a refund would use, newest first, so the
+  // same money is never also paid back later. Nothing leaves a drawer or the bank.
+  const origin = originOf(x);
+  if (await hasUntracedBack(tx, origin)) throw new AppError(409, "refund_needs_review", "money went back on this sale before the collection it came from was kept; the accountant must handle this one");
+  const plan = await planMoneyBack(tx, { origin, amount, keepAsCredit: true, transferSent: false, codes: BACK_CODES });
   await lockCredit(tx, x.customer_id);
   const entryId = await postSystemEntry(tx, ctx, {
     date: await orgToday(tx), branchId: x.branch_id, memo: "مرتجع: رصيد مشتريات للعميل بموافقته", sourceType: "refund", sourceId: id,
@@ -638,8 +726,9 @@ export async function creditReturnToCustomer(tx: Tx, ctx: Ctx, id: string, input
      VALUES ($1, $2, $3, $4, 'returned', $5, $6, $7, $8)`,
     [ctx.orgId, x.branch_id, x.customer_id, amount, id, entryId, ctx.userId, JSON.stringify(consent)],
   );
+  await recordParts(tx, ctx, x.branch_id, id, null, plan);
   await tx.query("UPDATE return_documents SET credited = credited + $2 WHERE id = $1", [id, amount]);
-  await audit(tx, ctx, "return.credit", "return", id, { amount, consent });
+  await audit(tx, ctx, "return.credit", "return", id, { amount, consent, backParts: auditParts(plan) });
   return { amount };
 }
 
@@ -696,17 +785,24 @@ export interface ReturnDetail extends ReturnView {
   branchId: string;
   sourceId: string;
   lines: { id: string; itemName: string; unit: string; qty: number; unitPrice: number; subtotal: number; tax: number; condition: Condition | null; cost: number }[];
-  refunds: { amount: number; method: string; paidBy: string; paidAt: string }[];
+  /** `original`: given back the way it was collected (see parts). Rows from before that rule, and a supplier's, carry one method. */
+  refunds: { amount: number; method: string; paidBy: string; paidAt: string; transferRef: string | null; parts: BackPartView[] }[];
+  /** Purchase credit the customer chose to keep, by the collection it was kept from. */
+  keptParts: BackPartView[];
+  /** A customer's posted return that still owes money: how all of it would go back now, newest collection first. */
+  backPlan: { method: PaidBy; way: Way; amount: number; till: string | null }[];
   snapshot: DocSnapshot | null;
   approvedBy: string | null;
   postingEnabled: boolean;
   can: { review: boolean; refund: boolean; edit: boolean };
 }
 
+export interface BackPartView { method: PaidBy; backAs: BackWay; amount: number; till: string | null }
+
 export async function getReturn(tx: Tx, ctx: Ctx, id: string): Promise<ReturnDetail> {
   if (!z.uuid().safeParse(id).success) throw notFound("return");
-  const r = await tx.query<{ branch_id: string; created_by: string; approved: string | null; snapshot: DocSnapshot | null; pos_sale_id: string | null; sales_order_id: string | null; po_id: string | null }>(
-    `SELECT d.branch_id, d.created_by, a.name AS approved, d.snapshot, d.pos_sale_id, d.sales_order_id, d.po_id
+  const r = await tx.query<{ branch_id: string; created_by: string; approved: string | null; snapshot: DocSnapshot | null; pos_sale_id: string | null; sales_order_id: string | null; po_id: string | null; invoice_id: string | null }>(
+    `SELECT d.branch_id, d.created_by, a.name AS approved, d.snapshot, d.pos_sale_id, d.sales_order_id, d.po_id, d.invoice_id
        FROM return_documents d LEFT JOIN users a ON a.id = d.approved_by WHERE d.id = $1`,
     [id],
   );
@@ -719,14 +815,34 @@ export async function getReturn(tx: Tx, ctx: Ctx, id: string): Promise<ReturnDet
        FROM return_lines l JOIN items i ON i.id = l.item_id WHERE l.return_id = $1 ORDER BY l.id`,
     [id],
   );
-  const rf = await tx.query<{ amount: string; method: string; name: string; paid_at: Date }>(
-    "SELECT f.amount, f.method, u.name, f.paid_at FROM refunds f JOIN users u ON u.id = f.paid_by WHERE f.return_id = $1 ORDER BY f.paid_at",
+  const rf = await tx.query<{ id: string; amount: string; method: string; name: string; paid_at: Date; transfer_ref: string | null }>(
+    "SELECT f.id, f.amount, f.method, u.name, f.paid_at, f.transfer_ref FROM refunds f JOIN users u ON u.id = f.paid_by WHERE f.return_id = $1 ORDER BY f.paid_at",
     [id],
   );
+  const pr = await tx.query<{ refund_id: string | null; method: PaidBy; back_as: BackWay; amount: string; till: string | null }>(
+    `SELECT f.refund_id, f.method, f.back_as, f.amount, g.name AS till
+       FROM return_refund_parts f LEFT JOIN pos_sessions s ON s.id = f.pos_session_id LEFT JOIN pos_registers g ON g.id = s.register_id
+      WHERE f.return_id = $1 ORDER BY f.created_at, f.method, f.id`,
+    [id],
+  );
+  const partsOf = (refundId: string | null): BackPartView[] => pr.rows.filter((f) => f.refund_id === refundId)
+    .map((f) => ({ method: f.method, backAs: f.back_as, amount: toMinor(f.amount), till: f.till }));
+  // How everything still owed would go back now: the same breakdown the refund itself will make.
+  const backPlan: ReturnDetail["backPlan"] = [];
+  if (view.owedBack > 0) {
+    let need = view.owedBack;
+    for (const src of await moneySources(tx, originOf({ kind: view.kind, invoice_id: h.invoice_id, pos_sale_id: h.pos_sale_id }))) {
+      if (need === 0) break;
+      const take = Math.min(src.left, need);
+      backPlan.push({ method: src.method, way: wayOf(src), amount: take, till: src.till });
+      need -= take;
+    }
+  }
   return {
     ...view, branchId: h.branch_id, sourceId: (h.pos_sale_id ?? h.sales_order_id ?? h.po_id)!,
     lines: ls.rows.map((l) => ({ id: l.id, itemName: l.name, unit: l.unit, qty: l.qty, unitPrice: toMinor(l.unit_price), subtotal: toMinor(l.subtotal), tax: toMinor(l.tax), condition: l.condition, cost: toMinor(l.cost) })),
-    refunds: rf.rows.map((f) => ({ amount: toMinor(f.amount), method: f.method, paidBy: f.name, paidAt: f.paid_at.toISOString() })),
+    refunds: rf.rows.map((f) => ({ amount: toMinor(f.amount), method: f.method, paidBy: f.name, paidAt: f.paid_at.toISOString(), transferRef: f.transfer_ref, parts: partsOf(f.id) })),
+    keptParts: partsOf(null), backPlan,
     snapshot: h.snapshot, approvedBy: h.approved,
     postingEnabled: (await getReturnSettings(tx)).postingEnabled,
     can: {

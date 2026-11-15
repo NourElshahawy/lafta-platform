@@ -127,6 +127,7 @@ export async function listRegisters(tx: Tx, ctx: Ctx): Promise<RegisterView[]> {
             COALESCE((SELECT sum(amount) FROM refunds f WHERE f.pos_session_id = s.id AND f.method = 'cash'), 0)
               + COALESCE((SELECT sum(amount) FROM receipt_reversals v WHERE v.pos_session_id = s.id), 0)
               + COALESCE((SELECT sum(amount) FROM invoice_adjustment_refunds f WHERE f.pos_session_id = s.id AND f.back_as = 'cash'), 0)
+              + COALESCE((SELECT sum(amount) FROM return_refund_parts f WHERE f.pos_session_id = s.id AND f.back_as = 'cash'), 0)
               + COALESCE((SELECT sum(total - settled) FROM invoice_adjustments j WHERE j.pos_session_id = s.id AND j.back_as = 'cash'), 0) AS refunds,
             (SELECT count(*)::int FROM pos_sales p WHERE p.session_id = s.id) AS n
        FROM pos_registers g JOIN warehouses w ON w.id = g.warehouse_id

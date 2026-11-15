@@ -88,7 +88,7 @@ describe("a return of a sale on credit settles the debt first", () => {
 
   it("invoice 1000, paid 900; a return of 200 settles the last 100 and owes 100 back: refunded in cash by someone who may, never forced into credit", async () => {
     const s = await sold("محل مرتجع فيه رد", 30000);
-    await as(s.org.owner, s.org.orgId, (tx, ctx) => recordReceipt(tx, ctx, { customerId: s.customerId, amount: 60000, method: "cash", allocations: [{ invoiceId: s.invoiceId, amount: 60000 }] }));
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => recordReceipt(tx, ctx, { customerId: s.customerId, amount: 60000, method: "cash", posSessionId: s.sessionId, allocations: [{ invoiceId: s.invoiceId, amount: 60000 }] })); // at the till: the drawer holds 900
     const before = await books(s.org); // cash 900, owed 100
     const r = await returned(s, 2);
     expect(r).toMatchObject({ total: 20000, settled: 10000 });
@@ -226,16 +226,14 @@ describe("a cash refund of a cashier sale comes out of that till's own drawer (i
 
   it("a closed shift, or a drawer with less than the refund, refuses it even though the company's cash is enough; a drawer that holds it pays once", async () => {
     const s = await sold("محل درج الرد", 30000); // 300 in the drawer
-    // 600 more is collected outside the till (the office): the company's cash is 900, the drawer still holds 300.
-    await as(s.org.owner, s.org.orgId, (tx, ctx) => recordReceipt(tx, ctx, { customerId: s.customerId, amount: 60000, method: "cash", allocations: [{ invoiceId: s.invoiceId, amount: 60000 }] }));
+    // 600 more is collected at the same till: the drawer holds 900.
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => recordReceipt(tx, ctx, { customerId: s.customerId, amount: 60000, method: "cash", posSessionId: s.sessionId, allocations: [{ invoiceId: s.invoiceId, amount: 60000 }] }));
     const r = await returned(s, 5); // 500: settles the last 100, owes 400 back
     expect((await as(s.org.owner, s.org.orgId, (tx, ctx) => getReturn(tx, ctx, r.id))).owedBack).toBe(40000);
     const refund = (amount: number, key?: string) => code(as(s.org.owner, s.org.orgId, (tx, ctx) => refundReturn(tx, ctx, r.id, { amount, method: "cash", ...(key ? { idempotencyKey: key } : {}) })));
-    // The drawer holds 300; the company's cash is 900. 400 does not come out of this drawer.
     expect((await books(s.org)).cash).toBe(90000);
-    expect(await refund(40000)).toBe("drawer_short");
-    // The shift is closed and counted: there is no drawer to pay from.
-    await closeShift(s, 30000);
+    // The shift is closed and counted (the 900 left the drawer with it): there is no drawer to pay from.
+    await closeShift(s, 90000);
     expect(await refund(10000)).toBe("drawer_closed");
     expect((await books(s.org)).owedBack).toBe(40000); // nothing moved
     expect(await q(s.org.owner, s.org.orgId, "SELECT count(*)::int AS n FROM refunds")).toEqual([{ n: 0 }]);
@@ -246,29 +244,35 @@ describe("a cash refund of a cashier sale comes out of that till's own drawer (i
     expect(await refund(25000, "drawer-refund-1")).toBe("ok");
     expect(await refund(25000, "drawer-refund-1")).toBe("ok"); // a retry of the same request: the first refund
     expect(await refund(1)).toBe("drawer_short");                // the drawer is empty now
-    expect(await q(s.org.owner, s.org.orgId, "SELECT amount::text, pos_session_id FROM refunds")).toEqual([{ amount: "25000", pos_session_id: next }]);
+    // The company's cash is 900 and more; this drawer held 250. The refund left THIS drawer, kept against the collection it came from.
+    expect(await q(s.org.owner, s.org.orgId, "SELECT method, amount::text FROM refunds")).toEqual([{ method: "original", amount: "25000" }]);
+    expect(await q(s.org.owner, s.org.orgId, "SELECT method, back_as, amount::text, pos_session_id FROM return_refund_parts")).toEqual([{ method: "cash", back_as: "cash", amount: "25000", pos_session_id: next }]);
     expect((await registerOf(s)).openSession).toMatchObject({ cashRefunds: 25000 });
     const closed = await as(s.org.owner, s.org.orgId, async (tx, ctx) => (await import("@/modules/pos/service")).closeSession(tx, ctx, next, 0));
     expect(closed).toMatchObject({ expected: 0, difference: 0 });
     expect(await books(s.org)).toMatchObject({ cash: 65000, owedBack: 15000 });
-    // What is still owed back can go by transfer (the bank), which is not a drawer.
-    expect(await code(as(s.org.owner, s.org.orgId, (tx, ctx) => refundReturn(tx, ctx, r.id, { amount: 15000, method: "transfer", overdrawReason: "رد بتحويل" })))).toBe("ok");
+    // What is still owed back came in as cash: it does not become a «transfer» (it waits for the drawer, or the customer chooses credit).
+    expect(await code(as(s.org.owner, s.org.orgId, (tx, ctx) => refundReturn(tx, ctx, r.id, { amount: 15000, method: "transfer", transferSent: true, transferRef: "TRX-1", overdrawReason: "رد بتحويل" })))).toBe("refund_back_original_only");
+    expect(await books(s.org)).toMatchObject({ cash: 65000, owedBack: 15000 });
   });
 
   it("two refunds at the same moment cannot both come out of the same money in the drawer", async () => {
     const s = await sold("محل ردّين في لحظة", 0);
-    // A cash sale of 2 (200) is all the drawer holds; the credit sale is paid at the office.
+    // Two cash sales of 2 (200 each) at the till, and the credit sale paid there too. The shift is then closed
+    // and counted, and the next one starts with 200: the drawer holds one of the two refunds, not both.
     const cashSale = await as(s.org.owner, s.org.orgId, (tx, ctx) => sell(tx, ctx, { sessionId: s.sessionId, method: "cash", lines: [{ itemId: s.itemId, qty: 2 }] }));
-    await as(s.org.owner, s.org.orgId, (tx, ctx) => recordReceipt(tx, ctx, { customerId: s.customerId, amount: 100000, method: "cash", allocations: [{ invoiceId: s.invoiceId, amount: 100000 }] }));
+    await as(s.org.owner, s.org.orgId, (tx, ctx) => recordReceipt(tx, ctx, { customerId: s.customerId, amount: 100000, method: "cash", posSessionId: s.sessionId, allocations: [{ invoiceId: s.invoiceId, amount: 100000 }] }));
     const a = await returned(s, 2); // 200 owed back
     const lineB = (await as(s.org.owner, s.org.orgId, (tx, ctx) => returnableLines(tx, ctx, "pos_sale", cashSale.id))).lines[0]!.sourceLineId;
     const b = await as(s.org.owner, s.org.orgId, (tx, ctx) => createReturn(tx, ctx, { kind: "pos_sale", sourceId: cashSale.id, reason: "مرتجع البيع النقدي", lines: [{ sourceLineId: lineB, qty: 2, condition: "sellable" }] }));
     await as(s.org.owner, s.org.orgId, (tx, ctx) => submitReturn(tx, ctx, b.id));
     await as(s.org.owner, s.org.orgId, (tx, ctx) => approveReturn(tx, ctx, b.id));
     await as(s.org.owner, s.org.orgId, (tx, ctx) => postReturn(tx, ctx, b.id)); // another 200 owed back
+    await closeShift(s, 120000);
+    await as(s.org.owner, s.org.orgId, async (tx, ctx) => openSession(tx, ctx, (await listRegisters(tx, ctx))[0]!.id, 20000));
     const both = await Promise.all([a.id, b.id].map((id) => code(as(s.org.owner, s.org.orgId, (tx, ctx) => refundReturn(tx, ctx, id, { amount: 20000, method: "cash" })))));
     expect([...both].sort()).toEqual(["drawer_short", "ok"]);
-    expect((await registerOf(s)).openSession).toMatchObject({ cashSales: 20000, cashRefunds: 20000 });
+    expect((await registerOf(s)).openSession).toMatchObject({ cashRefunds: 20000 });
     expect(await books(s.org)).toMatchObject({ cash: 100000, owedBack: 20000 });
   });
 });

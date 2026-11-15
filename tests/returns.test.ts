@@ -12,7 +12,7 @@ import { approvePurchaseOrder, createPurchaseOrder, createVendorBill, receivePur
 import { closeSession, openSession, sell } from "@/modules/pos/service";
 import { confirmSalesOrder, createQuote, deliverSalesOrder, invoiceSalesOrder } from "@/modules/sales/service";
 import { trialBalance } from "@/modules/ledger/service";
-import { getInvoiceDocument } from "@/modules/billing/service";
+import { getInvoiceDocument, recordPayment } from "@/modules/billing/service";
 import {
   approveReturn, cancelReturn, createReturn, getReturn, listReturns, postReturn, refundReturn, rejectReturn, returnableLines,
   setLineCondition, submitReturn, updateReturnSettings,
@@ -237,6 +237,51 @@ describe("returns of an invoiced order and fractions", () => {
     const doc = await owner((tx, ctx) => getReturn(tx, ctx, r.id));
     expect(doc.snapshot?.lines[0]).toMatchObject({ qty: 1.5, unit: "متر", unitPrice: 1250 });
     expect(doc.snapshot).toMatchObject({ source: inv.number, sourceLabel: "فاتورة" });
+  });
+});
+
+describe("the refund of an invoiced order's return follows how the invoice was paid", () => {
+  it("paid by transfer: goes back by a transfer the person confirms with its reference; paid in cash outside a till: not from any drawer; never a free choice", async () => {
+    const s = await shop();
+    await enablePosting(s, false);
+    const owner = runAs(s.owner.id, s.orgId);
+    const mgr = runAs(s.team.managerA.id, s.orgId);
+    const cable = await owner((tx, ctx) => createItem(tx, ctx, { name: "سلك للرد", unit: "متر", salePrice: 1000, qtyDecimals: 1 }));
+    await buy(s, cable, 40, 800);
+    const order = async (method: "transfer" | "cash") => {
+      const so = await mgr((tx, ctx) => createQuote(tx, ctx, { customerId: s.customers.contractor, warehouseId: s.whA, lines: [{ itemId: cable, qty: 10 }] }));
+      await mgr((tx, ctx) => confirmSalesOrder(tx, ctx, so.id));
+      await mgr((tx, ctx) => deliverSalesOrder(tx, ctx, so.id));
+      const inv = await mgr((tx, ctx) => invoiceSalesOrder(tx, ctx, so.id));
+      await owner((tx, ctx) => recordPayment(tx, ctx, { invoiceId: inv.id, amount: inv.total, method }));
+      const line = (await mgr((tx, ctx) => returnableLines(tx, ctx, "sales_order", so.id))).lines[0]!.sourceLineId;
+      const r = await mgr((tx, ctx) => createReturn(tx, ctx, { kind: "sales_order", sourceId: so.id, reason: "رجّع الطلب", lines: [{ sourceLineId: line, qty: 10, condition: "sellable" }] }));
+      await mgr((tx, ctx) => submitReturn(tx, ctx, r.id));
+      await owner((tx, ctx) => approveReturn(tx, ctx, r.id));
+      const p = await owner((tx, ctx) => postReturn(tx, ctx, r.id));
+      expect(p).toMatchObject({ total: inv.total, settled: 0 }); // paid in full: all of it is owed back
+      return { id: r.id, total: p.total };
+    };
+    const byTransfer = await order("transfer");
+    const before = await books(s);
+    expect(await code(owner((tx, ctx) => refundReturn(tx, ctx, byTransfer.id, { amount: byTransfer.total, method: "cash" })))).toBe("refund_back_original_only");
+    expect(await code(owner((tx, ctx) => refundReturn(tx, ctx, byTransfer.id, { amount: byTransfer.total })))).toBe("refund_transfer_unconfirmed");
+    expect(await code(owner((tx, ctx) => refundReturn(tx, ctx, byTransfer.id, { amount: byTransfer.total, transferSent: true })))).toBe("refund_transfer_unconfirmed");
+    expect((await books(s)).net("1102")).toBe(before.net("1102"));
+    expect((await books(s)).net("2103")).toBe(before.net("2103"));
+    await owner((tx, ctx) => refundReturn(tx, ctx, byTransfer.id, { amount: byTransfer.total, transferSent: true, transferRef: "TRX-9001" }));
+    const after = await books(s);
+    expect(after.balanced).toBe(true);
+    expect(after.net("1102")).toBe(before.net("1102") - byTransfer.total);
+    expect(after.net("1101")).toBe(before.net("1101")); // no cash moved
+    expect(after.net("2103")).toBe(before.net("2103") + byTransfer.total); // the liability is cleared (credit-normal account)
+    // Paid in cash at the office: there is no drawer it came into, and it does not become a transfer.
+    const byCash = await order("cash");
+    const mid = await books(s);
+    expect(await code(owner((tx, ctx) => refundReturn(tx, ctx, byCash.id, { amount: byCash.total })))).toBe("refund_back_no_till");
+    expect(await code(owner((tx, ctx) => refundReturn(tx, ctx, byCash.id, { amount: byCash.total, method: "transfer", transferSent: true, transferRef: "TRX-9002" })))).toBe("refund_back_original_only");
+    const end = await books(s);
+    expect([end.net("1101"), end.net("1102"), end.net("2103")]).toEqual([mid.net("1101"), mid.net("1102"), mid.net("2103")]);
   });
 });
 

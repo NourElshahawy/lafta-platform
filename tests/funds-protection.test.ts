@@ -148,7 +148,8 @@ describe("payments out of cash and bank", () => {
     // Empty the bank so a card refund does not fit; the admin has no payment.overdraw.
     const big = await bill(s, 1000, EGP(60), "EMPTY");
     await runAs(s.team.accountant.id, s.orgId)((tx, ctx) => paySupplier(tx, ctx, { billId: big.id, amount: EGP(60000), method: "transfer" }));
-    expect(await code(admin((tx, ctx) => refundReturn(tx, ctx, r.id, { amount: p.total, method: "card" })))).toBe("insufficient_funds");
+    // The sale was paid in cash: it does not go back as a «card» refund out of the bank, empty or not.
+    expect(await code(admin((tx, ctx) => refundReturn(tx, ctx, r.id, { amount: p.total, method: "card" })))).toBe("refund_back_original_only");
     await admin((tx, ctx) => refundReturn(tx, ctx, r.id, { amount: p.total, method: "cash" }));
   });
 });

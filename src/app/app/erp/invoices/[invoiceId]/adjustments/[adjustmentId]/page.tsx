@@ -38,6 +38,7 @@ export default async function AdjustmentPage({ params, searchParams }: { params:
             <>
               <p className="small">اللي دفعه العميل رجع بنفس الطريقة اللي اتقبض بيها{a.backAs === "customer_credit" ? "، إلا اللي اختار العميل إنه يفضل رصيد مشتريات" : ""}:</p>
               <ul className="small" data-adjust="parts">{a.backParts.map((p, i) => <li key={i} data-back-as={p.backAs} data-paid-by={p.method ?? ""}>{backPartText(p)}</li>)}</ul>
+              {a.transferRef && <p className="small" data-adjust="transfer-ref">مرجع التحويل: <bdi dir="ltr">{a.transferRef}</bdi></p>}
             </>
           )}
           {a.consentStatement && <p className="doc-note small">{a.consentStatement}</p>}

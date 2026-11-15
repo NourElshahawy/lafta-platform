@@ -21,9 +21,9 @@
 // older revision is refused (draft_changed) instead of silently overwriting the newer one. A
 // draft is sold once: a second confirmation of the same draft is refused (draft_done).
 //
-// How long: DRAFT_HOURS from the last save (PROPOSED default, open question). After that it is
-// no longer offered or sellable. Rows are kept; nothing is purged. A seller holds at most
-// MAX_DRAFTS open drafts (PROPOSED), so the table cannot be filled by accident.
+// How long: DRAFT_HOURS from the last save. After that it is no longer offered or sellable.
+// Rows are kept; nothing is purged. A seller holds at most MAX_DRAFTS open drafts, so the table
+// cannot be filled by accident. Both figures were confirmed by the founder on 2026-11-15.
 //
 // The cap under concurrency (second review, P2-R3-04). What counts: this seller's drafts in this
 // company that are open and not past their time (a sold, discarded or expired draft does not).
