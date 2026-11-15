@@ -16,7 +16,7 @@ import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
 import { docParties, type DocSnapshot, type DocumentView } from "@/server/kernel/document";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
-import { checkItemQty, isStockItem, stockOut, warehouseBranch } from "@/modules/inventory/service";
+import { checkItemQty, isStockItem, lockStockLevels, stockOut, warehouseBranch } from "@/modules/inventory/service";
 import { lineAmount } from "@/server/kernel/quantity";
 import { createBranch } from "@/modules/orgs/service";
 import { saleTaxRate } from "@/modules/tax/status";
@@ -342,6 +342,10 @@ export async function sell(
   const ref = { kind: "pos" as const, refType: "pos_sale", refId: saleId };
   const rate = await saleTaxRate(tx); // the company's VAT status decides (modules/tax/status.ts)
   const customerBp = await customerDiscountBp(tx, d.customerId);
+  // Every stock row this sale moves, ascending, before any line moves (kernel/lock-order.ts).
+  const stocked: { itemId: string; warehouseId: string }[] = [];
+  for (const l of d.lines) if (await isStockItem(tx, l.itemId)) stocked.push({ itemId: l.itemId, warehouseId: s.register.warehouse_id });
+  await lockStockLevels(tx, ctx.orgId, stocked);
   const lines = [];
   for (const l of d.lines) {
     const it = await tx.query<{ sale_price: string; tax_bp: number; name: string; sku: string | null; unit: string }>(

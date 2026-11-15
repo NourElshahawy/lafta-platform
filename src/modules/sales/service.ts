@@ -12,7 +12,7 @@ import { taxOf, toMinor } from "@/server/kernel/money";
 import { saleTaxRate } from "@/modules/tax/status";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry } from "@/modules/ledger/service";
-import { checkItemQty, isStockItem, release, reserve, stockOut, warehouseBranch } from "@/modules/inventory/service";
+import { checkItemQty, isStockItem, lockStockLevels, release, reserve, stockOut, warehouseBranch } from "@/modules/inventory/service";
 import { lineAmount } from "@/server/kernel/quantity";
 import { invoiceSettlements, issueInvoiceForSalesOrder, type InvoiceSettlement, type InvoiceView } from "@/modules/billing/service";
 
@@ -84,11 +84,19 @@ async function soLines(tx: Tx, id: string) {
   return r.rows;
 }
 
+/** The stock rows of an order's lines, ascending, before any of them moves (kernel/lock-order.ts). */
+async function lockSoStock(tx: Tx, ctx: Ctx, id: string, warehouseId: string): Promise<void> {
+  const stocked: { itemId: string; warehouseId: string }[] = [];
+  for (const l of await soLines(tx, id)) if (await isStockItem(tx, l.item_id)) stocked.push({ itemId: l.item_id, warehouseId });
+  await lockStockLevels(tx, ctx.orgId, stocked);
+}
+
 /** The customer accepted: reserve the stock. Refused when there is not enough available. */
 export async function confirmSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<void> {
   const so = await lockSo(tx, id);
   requirePermission(ctx.access, "sales.manage", so.branch_id);
   if (so.status !== "quote") throw new AppError(409, "bad_transition", `a ${so.status} order cannot be confirmed`);
+  await lockSoStock(tx, ctx, id, so.warehouse_id);
   for (const l of await soLines(tx, id)) {
     if (await isStockItem(tx, l.item_id)) await reserve(tx, ctx, l.item_id, so.warehouse_id, l.qty);
   }
@@ -103,6 +111,7 @@ export async function cancelSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<vo
     throw new AppError(409, "bad_transition", "a delivered order cannot be cancelled");
   }
   if (so.status === "confirmed") {
+    await lockSoStock(tx, ctx, id, so.warehouse_id);
     for (const l of await soLines(tx, id)) {
       if (await isStockItem(tx, l.item_id)) await release(tx, l.item_id, so.warehouse_id, l.qty);
     }
@@ -116,6 +125,7 @@ export async function deliverSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<{
   const so = await lockSo(tx, id);
   requirePermission(ctx.access, "sales.manage", so.branch_id);
   if (so.status !== "confirmed") throw new AppError(409, "bad_transition", `a ${so.status} order cannot be delivered`);
+  await lockSoStock(tx, ctx, id, so.warehouse_id);
   let cost = 0;
   for (const l of await soLines(tx, id)) {
     if (await isStockItem(tx, l.item_id)) {

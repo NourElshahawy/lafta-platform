@@ -4,11 +4,14 @@
 // so a second copy waits for the first one to finish and then finds it.
 // A key reused with different content is refused.
 import { createHash } from "node:crypto";
+import { levelOfScope, lockOrder } from "./lock-order";
 import type { Tx } from "./db";
 import { AppError } from "./errors";
 
 /** Waits until no other transaction holds this key (scope keeps keys of different documents apart). */
 export async function lockKey(tx: Tx, scope: string, key: string): Promise<void> {
+  const level = levelOfScope(scope);
+  if (level) lockOrder(tx, level, key); // the lock-order contract (kernel/lock-order.ts)
   await tx.query("SELECT pg_advisory_xact_lock(hashtextextended(app_current_org()::text || ':' || $1 || ':' || $2, 0))", [scope, key]);
 }
 

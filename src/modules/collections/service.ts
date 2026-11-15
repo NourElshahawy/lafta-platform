@@ -29,6 +29,7 @@ import { branchFilter, can, canOrApproved, requirePermission, type OneOffGrant }
 import { audit } from "@/server/kernel/audit";
 import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
+import { ascending, lockOrder } from "@/server/kernel/lock-order";
 import { toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry } from "@/modules/ledger/service";
@@ -145,6 +146,7 @@ export async function recordReceipt(
 
   // Lock the invoices in id order: two receipts over the same invoices wait for each other and
   // the second one sees what the first one paid.
+  lockOrder(tx, "invoice", ascending(split.map((a) => a.invoiceId)));
   const r = await tx.query<{ id: string; number: string; branch_id: string; customer_id: string; total: string; paid: string }>(
     "SELECT id, number, branch_id, customer_id, total, paid FROM invoices WHERE id = ANY ($1) ORDER BY id FOR UPDATE",
     [split.map((a) => a.invoiceId)],
@@ -164,6 +166,7 @@ export async function recordReceipt(
     if (a.amount > due) throw new AppError(409, "over_allocation", `invoice ${inv.number} is owed ${due}, not ${a.amount}`);
   }
   if (d.posSessionId) {
+    lockOrder(tx, "shift", d.posSessionId);
     const s = await tx.query<{ status: string; branch_id: string }>(
       "SELECT s.status, g.branch_id FROM pos_sessions s JOIN pos_registers g ON g.id = s.register_id WHERE s.id = $1 FOR UPDATE OF s", [d.posSessionId],
     );

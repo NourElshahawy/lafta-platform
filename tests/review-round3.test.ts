@@ -21,6 +21,7 @@ import { createBranch } from "@/modules/orgs/service";
 import { setVatStatus } from "@/modules/tax/status";
 import { withOrg } from "@/server/kernel/db";
 import { addTeamMember, as, newOrg, recordReturnPolicyApproval, type TestOrg } from "./helpers";
+import { setupTransaction } from "@/server/kernel/lock-order";
 
 const q = <T extends Record<string, unknown>>(user: User, orgId: string, sql: string, params: unknown[] = []) => withOrg(user.id, orgId, async (tx) => (await tx.query<T>(sql, params)).rows);
 const code = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string; name?: string }) => e.code ?? e.name ?? "error");
@@ -285,6 +286,7 @@ async function twoBranches(name: string) {
   await as(org.owner, org.orgId, (tx, ctx) => setVatStatus(tx, ctx, "not_registered"));
   return as(org.owner, org.orgId, async (tx, ctx) => {
     const itemId = await createItem(tx, ctx, { name: "مكواة", salePrice: 50000, refCost: 30000 });
+    setupTransaction(tx); // a fixture: two branches, their stock and tills at once
     const whA = (await listWarehouses(tx, ctx))[0]!.id;
     await addOpeningStock(tx, ctx, { itemId, qty: 10, unitCost: 30000, warehouseId: whA });
     const regA = (await listRegisters(tx, ctx))[0]?.id ?? (await setupPointOfSale(tx, ctx, { registerName: "كاشير أ" })).registerId;

@@ -15,6 +15,7 @@ import { trialBalance } from "@/modules/ledger/service";
 import { setVatStatus } from "@/modules/tax/status";
 import { withOrg } from "@/server/kernel/db";
 import { addTeamMember, as, newOrg, recordReturnPolicyApproval, type TestOrg } from "./helpers";
+import { setupTransaction } from "@/server/kernel/lock-order";
 
 const q = <T extends Record<string, unknown>>(user: User, orgId: string, sql: string, params: unknown[] = []) => withOrg(user.id, orgId, async (tx) => (await tx.query<T>(sql, params)).rows);
 const code = (p: Promise<unknown>) => p.then(() => "ok", (e: { code?: string; name?: string }) => e.code ?? e.name ?? "error");
@@ -23,6 +24,7 @@ async function shop(name: string, vat: "not_registered" | "registered" = "not_re
   const org = await newOrg(name);
   await as(org.owner, org.orgId, (tx, ctx) => setVatStatus(tx, ctx, vat));
   const base = await as(org.owner, org.orgId, async (tx, ctx) => {
+    setupTransaction(tx); // a fixture: two items and their opening stock at once
     const itemId = await createItem(tx, ctx, { name: "خلاط", salePrice: 100000, taxBp: 1400, refCost: 60000 });
     await addOpeningStock(tx, ctx, { itemId, qty: 50, unitCost: 60000 });
     const odd = await createItem(tx, ctx, { name: "مسمار", salePrice: 333, taxBp: 0, refCost: 100 }); // no tax on this one

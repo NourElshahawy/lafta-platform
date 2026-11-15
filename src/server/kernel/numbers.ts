@@ -1,4 +1,5 @@
 import type { Tx } from "./db";
+import { lockOrder } from "./lock-order";
 
 /**
  * Next gap-free document number for this organization, kind and year, such
@@ -7,6 +8,7 @@ import type { Tx } from "./db";
  */
 export async function nextNumber(tx: Tx, orgId: string, prefix: string, date: string): Promise<string> {
   const year = Number(date.slice(0, 4));
+  lockOrder(tx, "number", `${prefix}:${year}`); // the counter row is locked last (kernel/lock-order.ts)
   const r = await tx.query<{ last_number: number }>(
     `INSERT INTO doc_counters (org_id, kind, year, last_number) VALUES ($1, $2, $3, 1)
      ON CONFLICT (org_id, kind, year) DO UPDATE SET last_number = doc_counters.last_number + 1

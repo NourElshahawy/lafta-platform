@@ -42,6 +42,7 @@ import {
   listTemplates, registerAsset, reportIncident, setTaskStatus, startInspection,
 } from "@/modules/operations/service";
 import { createEmployee, createPayrollRun, getPayrollRun, updatePayrollLine } from "@/modules/payroll/service";
+import { setupTransaction } from "@/server/kernel/lock-order";
 
 // ------------------------------------------------------------------ clock --
 // Moves "now" for this process only, so services that read the clock date
@@ -171,7 +172,9 @@ export async function seedDemo(opts: { email: string; password: string; days?: n
       await c.query("UPDATE subscriptions SET plan = 'growth', status = 'active', current_period_end = now() + interval '23 days', updated_at = now() WHERE org_id = $1", [orgId]);
       await c.query("UPDATE branches SET address = '22 شارع عباس العقاد، مدينة نصر، القاهرة' WHERE id = $1", [nasrCity]);
     });
-    const as = <T>(u: User, fn: (tx: Tx, ctx: Ctx) => Promise<T>) => withOrg(u.id, orgId, fn);
+    // Setup transactions: a fresh demo company built by this one process, several steps at a time; nothing
+    // runs beside it, so its lock order is not checked (src/server/kernel/lock-order.ts).
+    const as = <T>(u: User, fn: (tx: Tx, ctx: Ctx) => Promise<T>) => withOrg(u.id, orgId, (tx, ctx) => { setupTransaction(tx); return fn(tx, ctx); });
     const run = <T>(fn: (tx: Tx, ctx: Ctx) => Promise<T>) => as(boss, fn);
 
     const zayed = await run((tx, ctx) => createBranch(tx, ctx, { name: "فرع الشيخ زايد", address: "مول أركان، الشيخ زايد، الجيزة" }));

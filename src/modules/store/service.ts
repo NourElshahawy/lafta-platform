@@ -25,7 +25,7 @@ import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { taxOf, toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { productEnabled } from "@/modules/products/activation";
-import { isStockItem, release, reserveForOrg, warehouseBranch } from "@/modules/inventory/service";
+import { isStockItem, lockStockLevels, release, reserveForOrg, warehouseBranch } from "@/modules/inventory/service";
 import { cancelSalesOrder, confirmSalesOrder, createQuote, deliverSalesOrder, invoiceSalesOrder } from "@/modules/sales/service";
 import { recordPayment } from "@/modules/billing/service";
 import { notify } from "@/modules/notifications/service";
@@ -317,6 +317,7 @@ export async function placeOrder(tx: Tx, input: z.input<typeof checkoutSchema>):
   const cart = await priceCart(tx, [...merged].map(([itemId, qty]) => ({ itemId, qty })));
   if (cart.lines.length !== merged.size) throw new AppError(409, "unavailable", "some items are no longer sold");
 
+  await lockStockLevels(tx, orgId, cart.lines.filter((l) => l.available !== null).map((l) => ({ itemId: l.itemId, warehouseId: s.warehouseId })));
   for (const l of cart.lines) {
     if (l.available === null) continue;
     try {
@@ -442,6 +443,7 @@ export async function confirmOrder(tx: Tx, ctx: Ctx, id: string): Promise<{ sale
     "SELECT item_id, qty, unit_price, tax_bp FROM store_order_lines WHERE order_id = $1", [id],
   );
   // The visitor's reservation moves to the sales order.
+  await lockStockLevels(tx, ctx.orgId, lines.rows.map((l) => ({ itemId: l.item_id, warehouseId: o.warehouse_id })));
   for (const l of lines.rows) if (await isStockItem(tx, l.item_id)) await release(tx, l.item_id, o.warehouse_id, l.qty);
   const soLines = lines.rows.map((l) => ({ itemId: l.item_id, qty: l.qty, unitPrice: toMinor(l.unit_price), taxBp: l.tax_bp }));
   const fee = toMinor(o.delivery_fee);
@@ -481,6 +483,7 @@ export async function cancelOrder(tx: Tx, ctx: Ctx, id: string, reason: string):
   if (!reason.trim()) throw new AppError(400, "reason_required", "say why the order is cancelled");
   if (o.status === "placed") {
     const lines = await tx.query<{ item_id: string; qty: number }>("SELECT item_id, qty FROM store_order_lines WHERE order_id = $1", [id]);
+    await lockStockLevels(tx, ctx.orgId, lines.rows.map((l) => ({ itemId: l.item_id, warehouseId: o.warehouse_id })));
     for (const l of lines.rows) if (await isStockItem(tx, l.item_id)) await release(tx, l.item_id, o.warehouse_id, l.qty);
   } else if (o.status === "confirmed") {
     await cancelSalesOrder(tx, ctx, o.sales_order_id!);

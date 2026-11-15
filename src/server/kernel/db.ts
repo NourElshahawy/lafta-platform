@@ -4,6 +4,7 @@
 // security in Postgres uses those two values to hide every other
 // organization's rows.
 import { Pool, types, type PoolClient } from "pg";
+import { resetLockOrder } from "./lock-order";
 import { loadAccess, type Access } from "./access";
 import { AppError, fromPgError, unauthorized } from "./errors";
 
@@ -44,6 +45,7 @@ async function inTx<T>(
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
+    resetLockOrder(client); // a pooled connection starts each transaction holding nothing
     await client.query(
       "SELECT set_config('app.org_id', $1, true), set_config('app.user_id', $2, true)",
       [settings.orgId ?? "", settings.userId ?? ""],

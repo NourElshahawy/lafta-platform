@@ -10,6 +10,7 @@ import { cancelSalesOrder, confirmSalesOrder, createQuote, deliverSalesOrder, in
 import { recordPayment } from "@/modules/billing/service";
 import { trialBalance } from "@/modules/ledger/service";
 import { balanceSheet, incomeStatement, payables, receivables } from "@/modules/reports/service";
+import { setupTransaction } from "@/server/kernel/lock-order";
 
 async function warehouse(org: TestOrg) {
   const ws = await as(org.owner, org.orgId, (tx, ctx) => listWarehouses(tx, ctx));
@@ -19,6 +20,7 @@ async function warehouse(org: TestOrg) {
 /** Buys qty units at unitCost (piasters) into the warehouse: order, approve, receive. */
 async function buy(org: TestOrg, itemId: string, warehouseId: string, qty: number, unitCost: number, taxBp = 1400) {
   return as(org.owner, org.orgId, async (tx, ctx) => {
+    setupTransaction(tx); // a fixture: order, approve and receive at once
     const supplierId = await createSupplier(tx, ctx, { name: "مورد الأدوات" });
     const po = await createPurchaseOrder(tx, ctx, { supplierId, warehouseId, lines: [{ itemId, qty, unitCost, taxBp }] });
     await approvePurchaseOrder(tx, ctx, po.id);

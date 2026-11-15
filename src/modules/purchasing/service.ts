@@ -13,7 +13,7 @@ import { taxOf, toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
 import { guardPayout, overdrawReason } from "@/modules/treasury/service";
-import { checkItemQty, isStockItem, stockIn, warehouseBranch } from "@/modules/inventory/service";
+import { checkItemQty, isStockItem, lockStockLevels, stockIn, warehouseBranch } from "@/modules/inventory/service";
 import { lineAmount, qtyAdd, qtyCmp, qtySub } from "@/server/kernel/quantity";
 
 // -------------------------------------------------------------- suppliers --
@@ -150,6 +150,9 @@ export async function receivePurchaseOrder(
   if (lines.length === 0) throw invalid("nothing to receive");
 
   const today = await orgToday(tx);
+  // The stock rows first, ascending, then the number (kernel/lock-order.ts: numbers are locked last).
+  const items = await tx.query<{ item_id: string }>("SELECT item_id FROM purchase_order_lines WHERE po_id = $1 AND id = ANY ($2)", [poId, lines.map((l) => l.lineId)]);
+  await lockStockLevels(tx, ctx.orgId, items.rows.map((x) => ({ itemId: x.item_id, warehouseId: po.warehouse_id })));
   const number = await nextNumber(tx, ctx.orgId, "GRN", today);
   const rc = await tx.query<{ id: string }>(
     `INSERT INTO goods_receipts (org_id, po_id, number, value, idempotency_key, created_by, request_hash)

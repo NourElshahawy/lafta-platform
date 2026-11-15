@@ -38,7 +38,8 @@ import { lineAmount, qtyAdd, qtyCmp, qtySub, shareOf } from "@/server/kernel/qua
 import { docParties, type DocSnapshot } from "@/server/kernel/document";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
 import { guardPayout, overdrawReason } from "@/modules/treasury/service";
-import { checkItemQty, isStockItem, stockIn, stockOut } from "@/modules/inventory/service";
+import { checkItemQty, isStockItem, lockStockLevels, stockIn, stockOut } from "@/modules/inventory/service";
+import { lockOrder } from "@/server/kernel/lock-order";
 import { lockCredit } from "@/modules/collections/credit";
 import { hasUntracedBack, moneySources, planMoneyBack, recordBankTransfer, sumOf, wayOf, type BackWay, type Origin, type PaidBy, type PlanPart, type Way } from "@/modules/billing/money-back";
 
@@ -457,6 +458,17 @@ export async function postReturn(tx: Tx, ctx: Ctx, id: string): Promise<{ noteNu
   const posted = await returnedQty(tx, src.lines.map((l) => l.id), { postedOnly: true, except: id });
   const today = await orgToday(tx);
   const ref = { kind: "return" as const, refType: "return", refId: id, note: h.number };
+  // The invoice before the stock (kernel/lock-order.ts), then every stock row this posting moves, ascending.
+  if (x.kind !== "supplier" && src.invoiceId) {
+    lockOrder(tx, "invoice", src.invoiceId);
+    await tx.query("SELECT 1 FROM invoices WHERE id = $1 FOR UPDATE", [src.invoiceId]);
+  }
+  const moving: { itemId: string; warehouseId: string }[] = [];
+  for (const rl of lines.rows) {
+    const l = src.lines.find((s) => s.id === rl.source_line_id);
+    if (l && (x.kind === "supplier" || (rl.condition === "sellable" && (await isStockItem(tx, l.itemId))))) moving.push({ itemId: l.itemId, warehouseId: h.warehouse_id });
+  }
+  await lockStockLevels(tx, ctx.orgId, moving);
 
   let subtotal = 0, tax = 0, cost = 0, backToStock = 0, damaged = 0;
   const docLines = [];

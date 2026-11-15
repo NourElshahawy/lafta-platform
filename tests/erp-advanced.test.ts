@@ -9,6 +9,7 @@ import {
 } from "@/modules/manufacturing/service";
 import { createAsset, disposeAsset, listAssets, runDepreciation } from "@/modules/assets/service";
 import { closePeriod, trialBalance } from "@/modules/ledger/service";
+import { setupTransaction } from "@/server/kernel/lock-order";
 
 async function warehouse(org: TestOrg) {
   return (await as(org.owner, org.orgId, (tx, ctx) => listWarehouses(tx, ctx)))[0]!.id;
@@ -16,6 +17,7 @@ async function warehouse(org: TestOrg) {
 
 async function stockUp(org: TestOrg, wh: string, name: string, qty: number, unitCost: number, salePrice = 0) {
   return as(org.owner, org.orgId, async (tx, ctx) => {
+    setupTransaction(tx); // a fixture: item, order, approve and receive at once
     const itemId = await createItem(tx, ctx, { name, salePrice });
     const supplierId = await createSupplier(tx, ctx, { name: `مورد ${name}` });
     const po = await createPurchaseOrder(tx, ctx, { supplierId, warehouseId: wh, lines: [{ itemId, qty, unitCost }] });

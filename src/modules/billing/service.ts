@@ -1,6 +1,7 @@
 // Invoices and payments. Each one writes its journal entry in the same
 // transaction, so an invoice without its entry (or the reverse) cannot exist.
 import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
+import { createdHere, lockOrder } from "@/server/kernel/lock-order";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { can, canOrApproved, requirePermission, type OneOffGrant } from "@/server/kernel/access";
@@ -79,6 +80,7 @@ export async function issueInvoiceForBooking(tx: Tx, ctx: Ctx, bookingId: string
     [ctx.orgId, booking.branch_id, number, year, seq, booking.customer_id, bookingId, issueDate, currency, subtotal, tax, total, ctx.userId, JSON.stringify(snapshot)],
   );
   const invoiceId = inv.rows[0]!.id;
+  createdHere(tx, "invoice", invoiceId); // this transaction's own row: locking it later is not contended
   await tx.query(
     `INSERT INTO invoice_lines (org_id, invoice_id, description, quantity, unit_price, tax_bp, subtotal, tax)
      VALUES ($1, $2, $3, 1, $4, $5, $4, $6)`,
@@ -160,6 +162,7 @@ export async function issueInvoiceForSalesOrder(
     [ctx.orgId, so.branchId, number, year, seq, so.customerId, so.salesOrderId, issueDate, currency, subtotal, tax, total, ctx.userId, JSON.stringify(snapshot)],
   );
   const invoiceId = inv.rows[0]!.id;
+  createdHere(tx, "invoice", invoiceId); // this transaction's own row: locking it later is not contended
   for (const l of priced) {
     await tx.query(
       `INSERT INTO invoice_lines (org_id, invoice_id, description, quantity, unit_price, tax_bp, subtotal, tax)
@@ -217,6 +220,7 @@ export async function openInvoiceForPosSale(
     [ctx.orgId, sale.branchId, number, year, seq, sale.customerId, sale.posSaleId, sale.issueDate, sale.dueDate, currency, net, sale.tax, sale.total, sale.journalEntryId, ctx.userId, JSON.stringify(snapshot)],
   );
   const invoiceId = inv.rows[0]!.id;
+  createdHere(tx, "invoice", invoiceId); // this transaction's own row: locking it later is not contended
   for (const l of sale.lines) {
     await tx.query(
       `INSERT INTO invoice_lines (org_id, invoice_id, description, quantity, unit_price, tax_bp, subtotal, tax)
@@ -237,6 +241,7 @@ export async function settleInvoiceFromCredit(
   tx: Tx, ctx: Ctx, m: { invoiceId: string; amount: number; date: string; memo: string },
 ): Promise<{ paymentId: string; journalEntryId: string }> {
   if (!Number.isSafeInteger(m.amount) || m.amount <= 0) throw invalid("the credit used must be above zero");
+  lockOrder(tx, "invoice", m.invoiceId);
   const r = await tx.query<{ branch_id: string; total: string; paid: string }>("SELECT branch_id, total, paid FROM invoices WHERE id = $1 FOR UPDATE", [m.invoiceId]);
   const inv = r.rows[0];
   if (!inv) throw notFound("invoice");
@@ -493,6 +498,7 @@ export async function recordPayment(
     }
   }
 
+  lockOrder(tx, "invoice", d.invoiceId);
   const r = await tx.query<{ branch_id: string; total: string; paid: string; number: string }>(
     "SELECT branch_id, total, paid, number FROM invoices WHERE id = $1 FOR UPDATE",
     [d.invoiceId],

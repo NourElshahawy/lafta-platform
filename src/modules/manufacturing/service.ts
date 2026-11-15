@@ -13,7 +13,7 @@ import { AppError, invalid, notFound } from "@/server/kernel/errors";
 import { toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
-import { isStockItem, stockIn, stockOut, warehouseBranch } from "@/modules/inventory/service";
+import { isStockItem, lockStockLevels, stockIn, stockOut, warehouseBranch } from "@/modules/inventory/service";
 
 export const bomSchema = z.object({
   itemId: z.uuid(),
@@ -114,6 +114,7 @@ export async function startManufacturingOrder(tx: Tx, ctx: Ctx, id: string): Pro
     [id],
   );
   let total = 0;
+  await lockStockLevels(tx, ctx.orgId, [...comps.rows.map((c) => ({ itemId: c.item_id, warehouseId: mo.warehouse_id })), { itemId: mo.item_id, warehouseId: mo.warehouse_id }]);
   for (const c of comps.rows) {
     const cost = await stockOut(tx, ctx, c.item_id, mo.warehouse_id, c.qty, { kind: "consume", refType: "manufacturing_order", refId: id });
     await tx.query("UPDATE manufacturing_order_components SET cost = $2 WHERE id = $1", [c.id, cost]);

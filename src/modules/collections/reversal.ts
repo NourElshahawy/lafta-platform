@@ -34,6 +34,7 @@ import { can, requirePermission } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, notFound } from "@/server/kernel/errors";
 import { lockKey } from "@/server/kernel/idempotency";
+import { ascending, lockOrder } from "@/server/kernel/lock-order";
 import { toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { ACCOUNT, postSystemEntry } from "@/modules/ledger/service";
@@ -77,12 +78,14 @@ export async function reverseReceipt(tx: Tx, ctx: Ctx, input: z.input<typeof rev
 
   // The invoices, locked in the same order a receipt locks them: a collection, a return or a
   // correction of the same invoice at this moment waits, and each sees what the other did.
+  lockOrder(tx, "invoice", ascending(split.map((a) => a.invoiceId)));
   const inv = await tx.query<{ id: string; number: string; paid: string; pos_sale_id: string | null }>(
     "SELECT id, number, paid, pos_sale_id FROM invoices WHERE id = ANY ($1) ORDER BY id FOR UPDATE", [split.map((a) => a.invoiceId)],
   );
   const byId = new Map(inv.rows.map((x) => [x.id, x]));
   // Then the receipt's own payment rows: a refund or a correction drawing on one of them at this
   // moment holds it (its part locks the row it comes from); this waits, and then sees that part.
+  lockOrder(tx, "payment", `receipt:${rec.id}`);
   await tx.query("SELECT id FROM payments WHERE receipt_id = $1 ORDER BY id FOR UPDATE", [rec.id]);
   const given = await tx.query<{ n: string }>(
     `SELECT (SELECT count(*) FROM return_refund_parts f JOIN payments y ON y.id = f.payment_id WHERE y.receipt_id = $1)
@@ -107,19 +110,20 @@ export async function reverseReceipt(tx: Tx, ctx: Ctx, input: z.input<typeof rev
   // The money leaves the place the receipt put it in.
   let sessionId: string | null = null;
   if (rec.method === "cash" && rec.pos_session_id) {
+    lockOrder(tx, "shift", rec.pos_session_id);
     const s = await tx.query<{ status: string }>("SELECT status FROM pos_sessions WHERE id = $1 FOR UPDATE", [rec.pos_session_id]);
     if (s.rows[0]?.status !== "open") throw review("the cash went into a till whose shift is closed and counted; the count already settled that drawer");
     sessionId = await takeFromDrawer(tx, rec.pos_session_id, amount);
+  }
+  // The customer's credit before the money (kernel/lock-order.ts).
+  if (kept > 0) {
+    await lockCredit(tx, rec.customer_id);
+    if ((await creditBalance(tx, rec.customer_id)) < kept) throw review("the credit this receipt kept for the customer was already used");
   }
   const code = accountFor(rec.method);
   await lockKey(tx, "funds", code);
   const book = await bookBalance(tx, code);
   if (book < amount) throw new AppError(409, "insufficient_funds", `the ${code === ACCOUNT.cash ? "cash" : "bank"} book balance is ${book}; the receipt was ${amount}`);
-
-  if (kept > 0) {
-    await lockCredit(tx, rec.customer_id);
-    if ((await creditBalance(tx, rec.customer_id)) < kept) throw review("the credit this receipt kept for the customer was already used");
-  }
 
   const today = await orgToday(tx);
   const id = randomUUID();

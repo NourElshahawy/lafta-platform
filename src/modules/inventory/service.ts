@@ -4,6 +4,7 @@
 // updates stock_levels in the same transaction; the database refuses
 // negative stock and reserving more than is on hand.
 import { randomUUID } from "node:crypto";
+import { ascending, lockOrder } from "@/server/kernel/lock-order";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchFilter, branchesFor, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
@@ -204,6 +205,7 @@ export async function warehouseBranch(tx: Tx, warehouseId: string): Promise<stri
 interface Level { qty: number; value: number; reserved: number }
 
 async function lockLevel(tx: Tx, orgId: string, itemId: string, warehouseId: string): Promise<Level> {
+  lockOrder(tx, "stock", `${itemId}:${warehouseId}`);
   await tx.query(
     "INSERT INTO stock_levels (org_id, item_id, warehouse_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
     [orgId, itemId, warehouseId],
@@ -251,6 +253,16 @@ async function requireStockItem(tx: Tx, itemId: string, qty?: number): Promise<v
 }
 
 /** Adds stock at a known total cost. Callers check permissions. */
+/**
+ * Locks the stock levels a step is about to move, all of them, in ascending item:warehouse order,
+ * before moving any (the lock-order contract, kernel/lock-order.ts): two documents that move the
+ * same items listed in different orders then wait for each other instead of deadlocking.
+ */
+export async function lockStockLevels(tx: Tx, orgId: string, levels: { itemId: string; warehouseId: string }[]): Promise<void> {
+  const keys = ascending(levels.map((l) => `${l.itemId}:${l.warehouseId}`));
+  for (const k of keys) { const [itemId, warehouseId] = k.split(":"); await lockLevel(tx, orgId, itemId!, warehouseId!); }
+}
+
 export async function stockIn(tx: Tx, ctx: Ctx, itemId: string, warehouseId: string, qty: number, value: number, ref: MoveRef): Promise<void> {
   if (!Number.isSafeInteger(value) || value < 0) throw invalid("bad stock value");
   await requireStockItem(tx, itemId, qty);
@@ -302,6 +314,7 @@ export async function reserveForOrg(tx: Tx, orgId: string, itemId: string, wareh
 }
 
 export async function release(tx: Tx, itemId: string, warehouseId: string, qty: number): Promise<void> {
+  lockOrder(tx, "stock", `${itemId}:${warehouseId}`); // the row is locked by the UPDATE below (kernel/lock-order.ts)
   await tx.query(
     "UPDATE stock_levels SET reserved = greatest(reserved - $3, 0) WHERE item_id = $1 AND warehouse_id = $2",
     [itemId, warehouseId, qty],
@@ -362,6 +375,7 @@ export const countSchema = z.object({
  */
 export async function countStock(tx: Tx, ctx: Ctx, input: z.input<typeof countSchema>): Promise<{ countId: string; gain: number; loss: number }> {
   const d = countSchema.parse(input);
+  await lockStockLevels(tx, ctx.orgId, d.lines.map((l) => ({ itemId: l.itemId, warehouseId: d.warehouseId })));
   const branchId = await warehouseBranch(tx, d.warehouseId);
   requirePermission(ctx.access, "inventory.manage", branchId);
   const countId = randomUUID();

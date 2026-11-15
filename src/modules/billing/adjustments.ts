@@ -57,7 +57,8 @@ import { toMinor } from "@/server/kernel/money";
 import { nextNumber, orgToday } from "@/server/kernel/numbers";
 import { docParties, type DocLine, type DocSnapshot } from "@/server/kernel/document";
 import { ACCOUNT, postSystemEntry, type LineInput } from "@/modules/ledger/service";
-import { isStockItem, stockIn } from "@/modules/inventory/service";
+import { isStockItem, lockStockLevels, stockIn } from "@/modules/inventory/service";
+import { lockOrder } from "@/server/kernel/lock-order";
 import { bookBalance } from "@/modules/treasury/service";
 import { lockCredit } from "@/modules/collections/credit";
 import { INVOICE_READ_PERMISSIONS } from "./service";
@@ -141,6 +142,7 @@ export async function adjustInvoice(tx: Tx, ctx: Ctx, input: z.input<typeof adju
   // The same lock a return of this sale takes, then the invoice: a return, a collection or
   // another correction of it at this moment waits, and each sees what the other did.
   await lockKey(tx, "return_source", `pos_sale:${saleId}`);
+  lockOrder(tx, "invoice", d.invoiceId);
   const r = await tx.query<{ id: string; number: string; branch_id: string; customer_id: string; subtotal: string; tax: string; total: string; paid: string }>(
     "SELECT id, number, branch_id, customer_id, subtotal, tax, total, paid FROM invoices WHERE id = $1 FOR UPDATE", [d.invoiceId],
   );
@@ -161,6 +163,7 @@ export async function adjustInvoice(tx: Tx, ctx: Ctx, input: z.input<typeof adju
   const s = sale.rows[0]!;
   const id = randomUUID();
   let amount: number, tax: number, costRestored = 0;
+  const backOnShelf: { itemId: string; qty: number; cost: number }[] = [];
   let docLines: DocLine[];
   if (d.kind === "not_delivered") {
     if (d.amount !== undefined) throw new AppError(400, "invalid", "cancelling an invoice takes no amount: it is the whole invoice");
@@ -174,9 +177,11 @@ export async function adjustInvoice(tx: Tx, ctx: Ctx, input: z.input<typeof adju
     docLines = [];
     for (const l of ls.rows) {
       const lineCost = toMinor(l.cost);
-      // The goods never left: they are counted in the shop again, at the cost the sale took them out with.
+      // The goods never left: they are counted in the shop again, at the cost the sale took them out
+      // with. Moved further down, after the money locks (the lock-order contract: stock comes after
+      // credit and funds).
       if (await isStockItem(tx, l.item_id)) {
-        await stockIn(tx, ctx, l.item_id, s.warehouse_id, l.qty, lineCost, { kind: "return", refType: "invoice_adjustment", refId: id, note: `إلغاء ${inv.number}` });
+        backOnShelf.push({ itemId: l.item_id, qty: l.qty, cost: lineCost });
         costRestored += lineCost;
       }
       const net = Math.round(l.qty * toMinor(l.unit_price)) - toMinor(l.discount);
@@ -218,16 +223,23 @@ export async function adjustInvoice(tx: Tx, ctx: Ctx, input: z.input<typeof adju
       origin, amount: back, keepAsCredit, named: d.backAs === "cash" || d.backAs === "transfer" ? d.backAs : null,
       transferSent: d.transferSent, transferRef: d.transferRef, codes: CODES,
     });
+    // The customer's credit before the bank (the lock-order contract; a refund of another invoice of
+    // the same customer takes them in this order too).
+    if (sumOf(plan, "customer_credit") > 0) await lockCredit(tx, inv.customer_id);
     const byTransfer = sumOf(plan, "transfer");
     if (byTransfer > 0) {
       await lockKey(tx, "funds", ACCOUNT.bank);
       const bank = await bookBalance(tx, ACCOUNT.bank);
       if (bank < byTransfer) throw new AppError(409, "insufficient_funds", `the bank book balance is ${bank}; ${byTransfer} cannot be transferred back`);
     }
-    if (sumOf(plan, "customer_credit") > 0) await lockCredit(tx, inv.customer_id);
   } else if (d.backAs && d.backAs !== "original") {
     // `original` is the rule, not a choice: sent with a correction that gives nothing back, it asks for nothing.
     throw new AppError(400, "invalid", "nothing goes back to the customer on this correction");
+  }
+  // The goods of a cancellation back on the shelf: last of the locks, all of them in ascending order.
+  if (backOnShelf.length) {
+    await lockStockLevels(tx, ctx.orgId, backOnShelf.map((x) => ({ itemId: x.itemId, warehouseId: s.warehouse_id })));
+    for (const x of backOnShelf) await stockIn(tx, ctx, x.itemId, s.warehouse_id, x.qty, x.cost, { kind: "return", refType: "invoice_adjustment", refId: id, note: `إلغاء ${inv.number}` });
   }
   const backBy = (way: BackWay) => sumOf(plan, way);
   const backParts: BackPart[] = planParts(plan);

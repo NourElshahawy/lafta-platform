@@ -44,6 +44,7 @@ import type { Ctx, Tx } from "@/server/kernel/db";
 import { requirePermission } from "@/server/kernel/access";
 import { AppError } from "@/server/kernel/errors";
 import { lockKey } from "@/server/kernel/idempotency";
+import { lockOrder } from "@/server/kernel/lock-order";
 import { toMinor } from "@/server/kernel/money";
 import { openShiftOfTill, takeFromDrawer } from "@/modules/pos/drawer";
 
@@ -153,7 +154,10 @@ export async function planMoneyBack(tx: Tx, q: BackRequest): Promise<PlanPart[]>
   // The invoice first, the lock a receipt's reversal takes too: a reversal of a payment this would
   // give back from waits for this transaction (and then sees its parts), or this waits for the
   // reversal (and then no longer finds the payment). Never both.
-  if (q.origin.invoiceId) await tx.query("SELECT 1 FROM invoices WHERE id = $1 FOR UPDATE", [q.origin.invoiceId]);
+  if (q.origin.invoiceId) {
+    lockOrder(tx, "invoice", q.origin.invoiceId);
+    await tx.query("SELECT 1 FROM invoices WHERE id = $1 FOR UPDATE", [q.origin.invoiceId]);
+  }
   const plan: PlanPart[] = [];
   let need = q.amount;
   for (const source of await moneySources(tx, q.origin)) {

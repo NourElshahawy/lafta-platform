@@ -28,6 +28,7 @@ import * as payrollRoute from "@/app/api/orgs/[orgId]/payroll/route";
 import * as stockRoute from "@/app/api/orgs/[orgId]/stock/route";
 import * as purchaseOrderRoute from "@/app/api/orgs/[orgId]/purchase-orders/[poId]/route";
 import { addTeamMember, as, newOrg, openingBalance, seedCatalog, uniqueEmail, type TestOrg } from "./helpers";
+import { setupTransaction } from "@/server/kernel/lock-order";
 
 const EGP = (n: number) => n * 100;
 
@@ -48,6 +49,7 @@ async function twoBranches() {
   const A = org.branchId;
   const today = await as(org.owner, org.orgId, (tx) => orgToday(tx));
   const base = await as(org.owner, org.orgId, async (tx, ctx) => {
+    setupTransaction(tx); // a fixture: branches, stock, staff and assets at once
     const B = await createBranch(tx, ctx, { name: "فرع ب" });
     const whA = (await listWarehouses(tx, ctx))[0]!.id;
     const whB = await createWarehouse(tx, ctx, { name: "مخزن ب", branchId: B });
@@ -63,6 +65,7 @@ async function twoBranches() {
   // A supplier billed in both branches: 300 EGP (+14%) in A, 100 EGP (+14%) in B.
   const supplierId = await as(org.owner, org.orgId, (tx, ctx) => createSupplier(tx, ctx, { name: "مورد مشترك" }));
   const bill = (warehouseId: string, unitCost: number, ref: string) => as(org.owner, org.orgId, async (tx, ctx) => {
+    setupTransaction(tx); // a fixture: order, approve, receive and bill at once
     const po = await createPurchaseOrder(tx, ctx, { supplierId, warehouseId, lines: [{ itemId: base.cable, qty: 1, unitCost }] });
     await approvePurchaseOrder(tx, ctx, po.id);
     const line = await tx.query<{ id: string }>("SELECT id FROM purchase_order_lines WHERE po_id = $1", [po.id]);
@@ -262,6 +265,7 @@ describe("bad ids answer 404 or 400, not 500", () => {
       createEmployee(tx, ctx, { name: "شبح", branchId: "00000000-0000-4000-8000-000000000000", baseSalary: 1 })))).toBe("invalid");
 
     const po = await as(s.org.owner, s.org.orgId, async (tx, ctx) => {
+      setupTransaction(tx); // a fixture: order, approve and receive at once
       const p = await createPurchaseOrder(tx, ctx, { supplierId: s.supplierId, warehouseId: s.whA, lines: [{ itemId: s.cable, qty: 10, unitCost: EGP(10) }] });
       await approvePurchaseOrder(tx, ctx, p.id);
       const line = await tx.query<{ id: string }>("SELECT id FROM purchase_order_lines WHERE po_id = $1", [p.id]);
