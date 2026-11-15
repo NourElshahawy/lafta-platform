@@ -1496,3 +1496,27 @@ The round 3 report said that the refund of a RETURN still let the person pick ca
 - Because the order is strictly newest first and a refusal is whole, an older cash collection cannot be refunded while a newer card collection of the same sale is still to be given back. The card part is settled first (purchase credit by the customer's choice, or the accountant), then the cash goes back to its drawer. Refunding «around» the card part would break the confirmed order.
 - A refund or a purchase credit of a return made before migration 0041 has no parts; a further refund on that sale is refused (`refund_needs_review`). Posting returns is off for every company until its policy is approved, so such rows exist only in the local checks databases.
 - Card refunds through a provider (Q-P2-BACK-CARD-01), a cash safe outside the tills (Q-P2-REFUND-SAFE-01), offline approval, branch sync, ETA and tax certification remain separate production gates.
+
+## ERP phase 2 — fix round 5, after the third independent review of `542b981` (2026-11-15)
+
+The third review passed the earlier fixes and blocked the branch on two defects. Each was reproduced on `542b981` by a test before any change; nothing else in phase 2 was widened. Migration 0042 is additive.
+
+| Id | Finding at `542b981` (reproduced) | What the code does now |
+|---|---|---|
+| P2-R4-01 | High. One bank reference (`TRX-1001`) was recorded for a return's refund, for a second return under another request key, and for a correction of an invoice written ` trx-1001 `: three `ok`, and the bank book went from 3000 to 1500. One real transfer could become several bank outflows. | A transfer back has ONE identity, shared by returns and corrections: company + bank account + the reference in a normal form (`bank_refund_transfers`, migration 0042; `claimTransferRef` and `recordBankTransfer` in `billing/money-back.ts`, called by `refundReturn` and `adjustInvoice`). The normal form is computed by the database (`app_transfer_ref_key`): no spaces or invisible direction marks, Arabic and Persian digits as Latin, upper case; punctuation is kept, so references a bank tells apart are never merged. A reference already recorded is refused (`transfer_ref_used`) whatever the request key or document, before anything is written. Two requests at the same moment wait on one lock for the reference; the table's UNIQUE (company, account, normal form) refuses a second row from any code. The table also refuses a row whose amount is not what its document sent back by transfer, and a deferred constraint refuses a part that goes back by transfer with no transfer registered. The same request sent again (same key) still returns the first result. Insert and read only; row-level security forced. |
+| P2-R4-02 | Medium. Invoice 1000, 500 collected in cash, 700 returned, 200 paid back from the drawer: the summary said `givenBack: 0` (it read corrections only) while the drawer and the books showed the 200. | `invoiceSettlements` (`billing/service.ts`) reads the posted records of returns as well: `received` (money in, as collected), `givenBack` with `givenBackCash` and `givenBackBank` (from the parts of refunds and corrections, by the way each went back), `netRetained` (received − givenBack), `fromCredit` and `creditNotes` (no money), `keptAsCredit` (money the customer chose to leave as purchase credit), `creditReturned` (purchase credit that went back as purchase credit) and `owedBack` (what posted returns still owe the customer). The example now reads 500 / 200 cash / 300 kept / 500 by credit note / nothing owed. One function feeds the invoice page, the receipt page, the sales list and the cashier's recent sales (`settlementWords`, `SettlementLines`). Purchase credit and credit notes are never called money received or refunded. |
+
+### Decided in this round (PROPOSED, for the founder and the accountant)
+
+- The identity of a transfer is scoped to the company and its bank account. The books have one bank account (1102) and no table of bank accounts; the account is part of the key so a second account needs no new rule.
+- Normal form: spaces, direction marks, digit script and letter case are ignored; punctuation is not (Q-P2-TRANSFER-REF-01).
+- One transfer that pays several documents back, or two refunds of one return on one reference, is REFUSED. It needs one bank movement with explicit allocations: DEFERRED as a feature of its own (Q-P2-TRANSFER-ALLOC-01).
+
+### Rows written before migration 0042
+
+- A reference that is the first of its kind in the company is registered (`from_history`). A later row that repeats it is NOT registered, changed, merged or deleted: it is listed in `bank_refund_reference_conflicts` and on the treasury page («تحويلات رد للعملاء محتاجة مراجعة يدوية») for whoever may read the books, to settle by hand with the bank statement. Such rows can exist only where `542b981` ran: the local checks databases.
+
+### Still not complete (production gates, unchanged)
+
+- A reference is what a person wrote: evidence, not proof the bank moved the money. Matching against a bank statement is not built (Q-P2-BANK-RECON-01).
+- Card refunds through a provider, cash refunds outside a till's drawer, offline operation and branch sync, electronic tax integration, and accounting, tax and legal sign-off.

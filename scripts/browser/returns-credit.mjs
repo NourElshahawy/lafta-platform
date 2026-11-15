@@ -123,6 +123,14 @@ try {
   const inv = await main();
   await check('the invoice still says 1000 and says what was money and what was not: 700 received, 300 settled by the two credit notes, nothing owed; it is never called «paid 1000»', /الإجمالي 1000 جنيه/.test(inv) && (inv.match(/مرتجع \(إشعار دائن، من غير فلوس\)/g) || []).length === 2 && /فلوس اتقبضت \(كاش، كارت، تحويل\) 700 جنيه/.test(inv) && /اتسوّى بإشعارات دائنة[^0-9]*300 جنيه/.test(inv) && /الفاتورة اتسوّت بالكامل/.test(inv) && !/اتدفعت بالكامل|المدفوع لحد دلوقتي/.test(inv), inv.slice(-420));
 
+  const figures = await p.eval(`Object.fromEntries(['received', 'back-cash', 'back-bank', 'net', 'notes', 'owed-back', 'due'].map((k) => [k, document.querySelector('[data-settlement=' + k + ']')?.innerText ?? null]))`);
+  await go('/app/erp/sales');
+  const listed = await p.eval(`(() => { const e = document.querySelector('[data-standing][data-back]:not([data-back="0"])'); return e ? { received: e.dataset.received, back: e.dataset.back, net: e.dataset.net, noncash: e.dataset.noncash, owed: e.dataset.owedBack, due: e.dataset.due, text: e.innerText } : null; })()`);
+  await check('the invoice says the money that went back: 700 received, 100 of it paid back in cash from the drawer, 600 kept, 300 settled by credit notes, nothing owed either way; the sales list says the same figures',
+    n(figures.received || '').includes('700') && n(figures['back-cash'] || '').includes('100') && figures['back-bank'] === null && n(figures.net || '').includes('600') && n(figures.notes || '').includes('300') && figures['owed-back'] === null
+      && listed && listed.received === '70000' && listed.back === '10000' && listed.net === '60000' && listed.noncash === '30000' && listed.owed === '0' && listed.due === '0' && /اترد للعميل منهم 100/.test(n(listed.text)) && /صافي الفلوس 600/.test(n(listed.text)),
+    JSON.stringify({ figures, listed }));
+
   // ---- a sale paid by card: its return is not paid back in cash out of the drawer
   await go('/app/erp/pos');
   const drawer = () => p.eval(`[...document.querySelectorAll('main p')].find((e) => e.innerText.includes('المفروض في الدرج'))?.innerText || ''`).then((t) => n(t).match(/المفروض في الدرج: ([0-9.]+)/)?.[1]);
@@ -144,6 +152,41 @@ try {
     !cardWay.picker && cardWay.ways.join() === 'provider' && /مزوّد الدفع/.test(cardWay.text) && /مزوّد الدفع/.test(refused.error || '') && !refused.ok && /اترد 0 جنيه · المتبقي 100 جنيه/.test(still)
       && Number(drawerBefore) > 0 && drawerAfter === drawerBefore && has(b3.bs, 'الصندوق', /= 600 /) && b3.balanced,
     JSON.stringify({ cardWay: cardWay.ways, error: (refused.error || '').slice(0, 80), still: still.match(/اترد[^·]*· المتبقي [^ ]+ جنيه/)?.[0], drawerBefore, drawerAfter, r3: r3.path.slice(0, 20) }));
+
+  // ---- a sale collected by transfer: the transfer back needs its reference, and a reference is recorded once
+  await go('/app/erp/pos');
+  await pick(SALE, 'item_0', 'كرسي');
+  await p.eval(`window.__set((${SALE}).elements.qty_0, '2')`);
+  await pick(SALE, 'customerId', 'عميل المرتجع');
+  await pick(SALE, 'method', 'آجل'); await sleep(300);
+  await submit(`window.__t('button', 'تأكيد البيع').click()`);
+  const transferReceipt = await p.eval(`location.pathname`);
+  await go('/app/erp/collections');
+  await p.eval(`window.__t('a.button', 'حصّل').click()`); await p.waitFor(`/customer=/.test(location.search)`, 20000); await sleep(1200); await p.eval(HELP);
+  const COLLECT = `document.querySelector('form.collect-form')`;
+  await p.eval(`(${COLLECT}).elements.amount.focus()`); await sleep(200); await typeKeys('200');
+  await pick(COLLECT, 'method', 'تحويل');
+  await submit(`window.__t('button', 'تأكيد التحصيل').click()`);
+  const t1 = await returnOf(transferReceipt, 1);
+  const REFUND = `document.querySelector('form.return-refund')`;
+  const asked = await p.eval(`({ ways: [...document.querySelectorAll('form.return-refund .back-sources li')].map((e) => e.dataset.way), sent: !!(${REFUND}).elements.transferSent, ref: !!(${REFUND}).elements.transferRef, picker: !!(${REFUND}).elements.method })`);
+  await submit(`window.__t('button', 'سجّل الرد').click()`);
+  const noProof = await flash();
+  await submit(`(() => { const f = ${REFUND}; f.elements.transferSent.checked = true; window.__set(f.elements.transferRef, 'TRX-55'); window.__t('button', 'سجّل الرد').click(); })()`);
+  const firstTransfer = await flash();
+  const t2 = await returnOf(transferReceipt, 1);
+  await submit(`(() => { const f = ${REFUND}; f.elements.transferSent.checked = true; window.__set(f.elements.transferRef, ' trx-55 '); window.__t('button', 'سجّل الرد').click(); })()`);
+  const reused = await flash();
+  const stillOwed = await main();
+  await submit(`(() => { const f = ${REFUND}; f.elements.transferSent.checked = true; window.__set(f.elements.transferRef, 'TRX-56'); window.__t('button', 'سجّل الرد').click(); })()`);
+  const secondTransfer = await flash();
+  await go('/app/erp/reports');
+  const b4 = await rep();
+  await check('two chairs collected by transfer (200) and returned one at a time: the refund asks for the confirmation and the bank reference and offers no other way; without them it is refused; with TRX-55 the first 100 is recorded; the same reference on the second return (other spelling) is refused in Arabic and its 100 stays owed; with its own reference it is recorded; the bank moved twice, not three times, and the books balance',
+    asked.ways.join() === 'transfer' && asked.sent && asked.ref && !asked.picker && /علّم على التأكيد واكتب رقم التحويل/.test(noProof.error || '') && /اتسجّل رد 100 جنيه/.test(n(firstTransfer.ok || ''))
+      && /رقم التحويل ده متسجّل قبل كده/.test(reused.error || '') && !reused.ok && /اترد 0 جنيه · المتبقي 100 جنيه/.test(stillOwed) && /اتسجّل رد 100 جنيه/.test(n(secondTransfer.ok || ''))
+      && !b4.bs.some((x) => x.includes('البنك') && !/= 100 /.test(x)) && has(b4.bs, 'الصندوق', /= 600 /) && b4.balanced,
+    JSON.stringify({ asked, noProof: (noProof.error || '').slice(0, 60), first: firstTransfer.ok, reused: (reused.error || '').slice(0, 60), second: secondTransfer.ok, bank: b4.bs.filter((x) => x.includes('البنك')), t: [t1.path.length, t2.path.length] }));
 
   // ---- a cashier may start a return, not approve or post it
   await signIn(acc.cashier);
