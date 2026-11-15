@@ -1520,3 +1520,29 @@ The third review passed the earlier fixes and blocked the branch on two defects.
 
 - A reference is what a person wrote: evidence, not proof the bank moved the money. Matching against a bank statement is not built (Q-P2-BANK-RECON-01).
 - Card refunds through a provider, cash refunds outside a till's drawer, offline operation and branch sync, electronic tax integration, and accounting, tax and legal sign-off.
+
+## ERP phase 2 — fix round 6, after the review of `9587a77` (2026-11-15)
+
+The review blocked the branch on two defects. Each was reproduced on `9587a77` by a test before any change (run on an isolated test database, below); nothing else in phase 2 was widened. Migration 0043.
+
+| Id | Finding at `9587a77` (reproduced) | What the code does now |
+|---|---|---|
+| R5-01 | High. `BANK-011`, `BANK-<U+00AD>011` (soft hyphen) on a second return and `BANK<U+2011>011` (non-breaking hyphen) on a correction were three references: all `ok`, the bank book went from 3000 to 2400. 0042 removed only some invisible marks, so a hidden character made one transfer look like several. | One acceptance rule, decided by the database (`app_transfer_ref_problem`), asked by the service before anything is written and enforced by a CHECK on `bank_refund_transfers`: Latin letters, digits (Latin, Arabic-Indic, Persian), the ordinary space and `- / _ . : #`, at least 3 letters or digits, at most 100 characters. Anything else (soft hyphen, zero-width characters, direction marks and isolates, byte order mark, unusual spaces, tabs and line breaks, look-alike dashes, fullwidth letters, other scripts, control characters) is REFUSED with an Arabic message (`transfer_ref_invalid`), never dropped. The comparison key (`app_transfer_ref_match_key`, filled by the database on insert, UNIQUE per company and bank account) is for an accepted reference exactly the 0042 key; for older text it also sees through hidden characters, so a hidden duplicate in the history is found. The forms pass the reference exactly as typed (no JavaScript trim) and show the rule as a hint and a browser pre-check; a test checks the browser pattern and the database agree. |
+| R5-02 | Medium. After a transfer of 200, one more transfer part of 100 written straight by the app role committed: parts 300, transfer 200. 0042 checked the amount only when the transfer row was inserted. | At COMMIT (deferred constraint triggers), for every refund and correction a change touches: a recorded transfer equals the sum of the parts that went back by transfer, and no part goes back by transfer without one. They fire on INSERT, UPDATE and DELETE of the parts and of the transfer, so the order rows are written in a transaction gives no false refusal. The three tables refuse UPDATE (`app_insert_only`), also for the table owner; the app role has no UPDATE or DELETE on them and cannot switch triggers off (`session_replication_role`, `DISABLE TRIGGER`: permission denied). No guarantee is claimed against a superuser. |
+
+### Tests on an isolated database
+
+The test run drops and rebuilds its database. Its name was fixed (`lafta_test`, and `lafta_upgrade_*` for three upgrade tests), so two runs on one server could wipe each other. It is now `LAFTA_TEST_DB` (default `lafta_test`, so nothing changes for anyone else), refused unless it is `lafta_test` or `lafta_test_<letters/digits>`; the upgrade tests use `<that name>_upgrade_*`; the global setup checks it is connected to that database as a role that is neither superuser nor able to bypass row-level security (`tests/test-db.ts`). This round ran on `lafta_test_p2r6`.
+
+### Decided in this round (PROPOSED, for the founder and the accountant)
+
+- The accepted characters of a bank reference (Q-P2-TRANSFER-REF-01, updated). A bank whose references contain other characters (for example Arabic letters or brackets) would need the rule widened by a recorded decision.
+- An ambiguous reference is refused rather than cleaned: the person retypes it as on the bank's receipt.
+
+### Rows written before migration 0043
+
+Nothing is changed except the new comparison column. A row whose key repeats an earlier one keeps that column EMPTY (outside the UNIQUE) and is listed, with rows whose text breaks the new rule and transfers whose amount is not their parts, in `bank_refund_reference_conflicts` and on the treasury page, each with its reason, for a person to settle with the bank statement. The CHECK is `NOT VALID`: old rows are reported, not rejected. Such rows can exist only where `9587a77` ran: the local checks databases.
+
+### Still not complete (production gates, unchanged)
+
+Matching recorded transfers against the bank statement (Q-P2-BANK-RECON-01); one transfer for several documents (Q-P2-TRANSFER-ALLOC-01); card refunds through a provider; cash refunds outside a till's drawer; offline operation and branch sync; electronic tax integration; accounting, tax and legal sign-off.

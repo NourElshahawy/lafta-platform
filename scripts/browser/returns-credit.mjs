@@ -178,6 +178,8 @@ try {
   await submit(`(() => { const f = ${REFUND}; f.elements.transferSent.checked = true; window.__set(f.elements.transferRef, ' trx-55 '); window.__t('button', 'سجّل الرد').click(); })()`);
   const reused = await flash();
   const stillOwed = await main();
+  // The same reference with a soft hyphen (U+00AD) after the dash: the form itself flags it, and the server would refuse it too.
+  const hidden = await p.eval(`(() => { const f = ${REFUND}; window.__set(f.elements.transferRef, 'TRX-\u00AD55'); return { mismatch: f.elements.transferRef.validity.patternMismatch, valid: f.checkValidity(), hint: !!f.elements.transferRef.title }; })()`);
   await submit(`(() => { const f = ${REFUND}; f.elements.transferSent.checked = true; window.__set(f.elements.transferRef, 'TRX-56'); window.__t('button', 'سجّل الرد').click(); })()`);
   const secondTransfer = await flash();
   await go('/app/erp/reports');
@@ -185,8 +187,9 @@ try {
   await check('two chairs collected by transfer (200) and returned one at a time: the refund asks for the confirmation and the bank reference and offers no other way; without them it is refused; with TRX-55 the first 100 is recorded; the same reference on the second return (other spelling) is refused in Arabic and its 100 stays owed; with its own reference it is recorded; the bank moved twice, not three times, and the books balance',
     asked.ways.join() === 'transfer' && asked.sent && asked.ref && !asked.picker && /علّم على التأكيد واكتب رقم التحويل/.test(noProof.error || '') && /اتسجّل رد 100 جنيه/.test(n(firstTransfer.ok || ''))
       && /رقم التحويل ده متسجّل قبل كده/.test(reused.error || '') && !reused.ok && /اترد 0 جنيه · المتبقي 100 جنيه/.test(stillOwed) && /اتسجّل رد 100 جنيه/.test(n(secondTransfer.ok || ''))
+      && hidden.mismatch && !hidden.valid && hidden.hint
       && !b4.bs.some((x) => x.includes('البنك') && !/= 100 /.test(x)) && has(b4.bs, 'الصندوق', /= 600 /) && b4.balanced,
-    JSON.stringify({ asked, noProof: (noProof.error || '').slice(0, 60), first: firstTransfer.ok, reused: (reused.error || '').slice(0, 60), second: secondTransfer.ok, bank: b4.bs.filter((x) => x.includes('البنك')), t: [t1.path.length, t2.path.length] }));
+    JSON.stringify({ asked, noProof: (noProof.error || '').slice(0, 60), first: firstTransfer.ok, reused: (reused.error || '').slice(0, 60), second: secondTransfer.ok, hidden, bank: b4.bs.filter((x) => x.includes('البنك')), t: [t1.path.length, t2.path.length] }));
 
   // ---- a cashier may start a return, not approve or post it
   await signIn(acc.cashier);
