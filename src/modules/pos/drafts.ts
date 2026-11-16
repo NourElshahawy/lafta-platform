@@ -57,7 +57,7 @@ async function lockHeld(tx: Tx, ctx: Ctx, draftId: string): Promise<Row> {
   await authorize(tx, ctx); // the authorization point, before any lock (kernel/authorize.ts)
   if (!z.uuid().safeParse(draftId).success) throw notFound("draft");
   const r = await tx.query<Row>(
-    "SELECT id, branch_id, revision, status, payload, summary, created_by, purpose, updated_at, expires_at, expires_at <= now() AS expired, result_id FROM operation_drafts WHERE id = $1 FOR UPDATE", [draftId],
+    "SELECT id, branch_id, revision, status, payload, summary, created_by, purpose, updated_at, expires_at, expires_at <= app_decision_time() AS expired, result_id FROM operation_drafts WHERE id = $1 FOR UPDATE", [draftId],
   );
   const d = r.rows[0];
   // Another company's draft, somebody else's, or a draft behind an approval: none of them is this seller's saved sale.

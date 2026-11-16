@@ -208,7 +208,7 @@ export async function approvalInbox(tx: Tx, ctx: Ctx): Promise<{ waiting: InboxI
 async function lockRequest(tx: Tx, requestId: string) {
   if (!z.uuid().safeParse(requestId).success) throw notFound("approval request");
   const r = await tx.query<{ id: string; branch_id: string; draft_id: string; draft_revision: number; requested_by: string; needs: Need[]; bound_hash: string; status: string; decided_by: string | null; expired: boolean }>(
-    "SELECT id, branch_id, draft_id, draft_revision, requested_by, needs, bound_hash, status, decided_by, expires_at <= now() AS expired FROM approval_requests WHERE id = $1 FOR UPDATE",
+    "SELECT id, branch_id, draft_id, draft_revision, requested_by, needs, bound_hash, status, decided_by, expires_at <= app_decision_time() AS expired FROM approval_requests WHERE id = $1 FOR UPDATE",
     [requestId],
   );
   if (!r.rows[0]) throw notFound("approval request"); // another company's too: row-level security
@@ -230,7 +230,7 @@ export async function decideApproval(tx: Tx, ctx: Ctx, requestId: string, decisi
   if (d.rows[0]!.status !== "open" || d.rows[0]!.revision !== r.draft_revision) throw new AppError(409, "approval_stale", "the draft changed after the request");
   await tx.query(
     `UPDATE approval_requests SET status = $2, decided_by = $3, decided_at = now(), note = $4,
-            expires_at = CASE WHEN $2 = 'approved' THEN now() + make_interval(mins => $5) ELSE expires_at END
+            expires_at = CASE WHEN $2 = 'approved' THEN app_decision_time() + make_interval(mins => $5) ELSE expires_at END
       WHERE id = $1`,
     [requestId, decision === "approve" ? "approved" : "rejected", ctx.userId, text, APPROVAL_MINUTES],
   );

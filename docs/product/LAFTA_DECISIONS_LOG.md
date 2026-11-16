@@ -1689,3 +1689,35 @@ Where it is called: every write in POS (sale, shift open and close, till setup, 
 - Screens and reads do not take the point: what they show is advisory, and the operation decides.
 - The lock checker is a development check; the guarantee is the database locks and the trigger, which run in production.
 - Modules deferred by D-SCOPE (CRM, operations other than work orders, website, portal) write no money and do not take the point.
+
+## ERP phase 2 — one decision point per transaction, for operations and changes of access, after the review of `93c3b1d` (BLOCK, 2026-11-16)
+
+The point of `93c3b1d` held against rights taken away and memberships suspended. Codex found three defects of the rule itself; reproduced first by `tests/access-decision.test.ts`, written to run unchanged on `93c3b1d`: 6 tests fail there, 3 guards pass.
+
+| Id | Finding at `93c3b1d` (reproduced) | Now |
+|---|---|---|
+| 1 High | Expiry compared with `now()`, the time the TRANSACTION began: a temporary `sale.credit` that ended while the sale waited for the access lock sold (`ok`), and an approval that ended while its execution waited ran (`ok`). | The decision time is read from the clock AFTER the lock (`app.decision_at`, `app_decision_time()`, migration 0048). Exceptions, approvals (their expiry and the window an approval gets) and held drafts are compared with it. |
+| 2 High | A change of access checked the grantor BEFORE its exclusive lock: an admin whose `members.manage` was taken away while their change waited still added an exception, removed one, suspended a member, added a member and removed a role (all `ok`); a second owner who lost `org.manage` still switched a product off. | The same decision point, in mode `change`: exclusive lock first, then the decision time, then the grantor's access; every check after it. Every change path: `addException`, `removeException`, `setSellingRights`, `addMember`, `removeRole`, `setMemberStatus`, `setProductEnabled`. |
+| 3 Medium | `40P01`: the membership service took the access lock then the membership row; a direct UPDATE took the row (PostgreSQL locks it before a row trigger runs) then the access lock in 0047's trigger. | One order, access lock before any row of an access table: services at their point; any other writer by a STATEMENT trigger (0048) that runs before the statement touches a row. Tested on memberships, exceptions and roles, service and direct write, in both orders. |
+
+### The rule, in one place (`src/server/kernel/authorize.ts`)
+
+One decision point per transaction, first, before any lock and any check: (1) the company's access lock, shared to operate, exclusive to change access; (2) the decision time from the clock; (3) the member's access at that time. What expired before the point never counts, however long the wait; what a right or an approval was AT the point is the decision (a right taken away after it is ordered after the operation; one that ends by time after it does not undo it). Two changes of a company are one after the other, each deciding on the grantor's access as the other left it. A transaction decided to operate may not change access (refused by the service, `access_mode`, and by the database, `55000`), so the shared lock is never upgraded. Everything that guarantees it is in PostgreSQL and runs in production; the lock checker only finds paths in tests.
+
+### Waits and limits, measured
+
+The access lock is waited for at most `LAFTA_ACCESS_WAIT_MS` (default 5000 ms); past it the transaction stops with `503 access_busy`, nothing written. Measured on the development machine (PostgreSQL 16, local; a sample, not a guarantee): the point alone p50 2.3 ms, p95 4 ms (300 transactions); a cash sale p50 17 ms (200); with 20 sales at once on one till, a change of access waited p50 289 ms, p95 608 ms (10 rounds), and those sales took p50 161 ms, p95 463 ms (they also wait for each other on the till). A change waits as long as the longest operation decided before it, and new operations of that company wait behind a waiting change, both bounded by the limit. Production numbers depend on the database and the load and are not measured.
+
+### Root cause, said plainly
+
+The point of `93c3b1d` was defined for operations only and took its time from the transaction, not from the decision. A change of access was a second kind of transaction with its own older order (check, then lock), and the trigger added for it locked after the row. One rule for both kinds, with one time and one lock order, closes the three together.
+
+### Tests
+
+`tests/access-decision.test.ts` (13): expiry of a right and of an approval while waiting for the point (refused), and after the point (stands); the grantor losing the right while each kind of change waits (refused, nothing written); the deadlock in both orders on memberships, and on exceptions and roles; two companies independent; the bounded wait; no upgrade, in the service and the database; two companies under load (sales, changes and suspensions at once: no deadlock, every outcome named, books balanced). The full suite ran in three batches (memory): 68 files, 499 passed, 1 skipped.
+
+### Not covered, and said
+
+- A writer that LOCKS a row of an access table before writing it (`SELECT … FOR UPDATE` on a membership, then UPDATE) outside the services can still deadlock with a service: no trigger runs on a SELECT. PostgreSQL detects it and stops one with `40P01`; nothing is written wrong. The services never do it.
+- A writer with no company set (the database owner) is ordered by the row trigger of 0047 only.
+- The waits above are a local sample.

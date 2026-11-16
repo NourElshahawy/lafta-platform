@@ -7,6 +7,7 @@
 // Defaults: every product is on (no row = on), so existing companies keep all
 // they had. Who may switch products, and whether the plan decides it, are open
 // questions; for now it needs org.manage and is audited.
+import { authorize } from "@/server/kernel/authorize";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { requirePermission } from "@/server/kernel/access";
@@ -82,6 +83,7 @@ export const productSwitchSchema = z.object({ product: z.enum(PRODUCT_KEYS), ena
 
 /** Switches a product on or off for the company (org.manage, audited). Data is never touched. */
 export async function setProductEnabled(tx: Tx, ctx: Ctx, input: z.input<typeof productSwitchSchema>): Promise<void> {
+  await authorize(tx, ctx, "change"); // the decision point first: the exclusive access lock, then the grantor's access (kernel/authorize.ts)
   requirePermission(ctx.access, "org.manage");
   const d = productSwitchSchema.parse(input);
   await tx.query(

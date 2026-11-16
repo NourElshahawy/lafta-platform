@@ -44,7 +44,7 @@ export async function accessForMembership(tx: PoolClient, membershipId: string):
       WHERE ra.membership_id = $1
      UNION ALL
      SELECT permission, branch_id, effect FROM permission_exceptions
-      WHERE membership_id = $1 AND (expires_at IS NULL OR expires_at > now())`,
+      WHERE membership_id = $1 AND (expires_at IS NULL OR expires_at > app_decision_time())`,
     [membershipId],
   );
   const grants: Grants = new Map();

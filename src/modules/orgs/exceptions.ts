@@ -12,6 +12,7 @@
 //   the careful default.
 // - The company must keep at least one effective access administrator: a deny
 //   that would leave none is refused.
+import { authorize } from "@/server/kernel/authorize";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { accessForMembership, can, requirePermission, requireToGive } from "@/server/kernel/access";
@@ -59,6 +60,7 @@ export async function guardSenior(tx: Tx, ctx: Ctx, membershipId: string): Promi
 }
 
 export async function addException(tx: Tx, ctx: Ctx, input: z.input<typeof exceptionSchema>): Promise<string> {
+  await authorize(tx, ctx, "change"); // the decision point first: the exclusive access lock, then the grantor's access (kernel/authorize.ts)
   requirePermission(ctx.access, "members.manage");
   const data = exceptionSchema.parse(input);
   if (data.membershipId === ctx.access.membershipId) throw new AppError(403, "self_change", "you cannot change your own permissions");
@@ -69,8 +71,6 @@ export async function addException(tx: Tx, ctx: Ctx, input: z.input<typeof excep
   const m = await tx.query("SELECT 1 FROM memberships WHERE id = $1", [data.membershipId]);
   if (!m.rowCount) throw notFound("membership");
   await guardSenior(tx, ctx, data.membershipId);
-  // One change of access at a time per company, so the last-administrator check cannot be raced.
-  await tx.query("SELECT pg_advisory_xact_lock(hashtext(app_current_org()::text || 'access'))");
   const r = await tx.query<{ id: string }>(
     `INSERT INTO permission_exceptions (org_id, membership_id, permission, effect, branch_id, reason, expires_at, granted_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -90,8 +90,8 @@ export async function addException(tx: Tx, ctx: Ctx, input: z.input<typeof excep
 }
 
 export async function removeException(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  await authorize(tx, ctx, "change"); // the decision point first: the exclusive access lock, then the grantor's access (kernel/authorize.ts)
   requirePermission(ctx.access, "members.manage");
-  await tx.query("SELECT pg_advisory_xact_lock(hashtext(app_current_org()::text || 'access'))");
   const r = await tx.query<{ membership_id: string; permission: Permission; branch_id: string | null; effect: string }>(
     "SELECT membership_id, permission, branch_id, effect FROM permission_exceptions WHERE id = $1", [id]);
   const x = r.rows[0];
@@ -181,6 +181,7 @@ export async function sellingRights(tx: Tx, ctx: Ctx, membershipId: string): Pro
  * (addException: the grantor holds it there, sensitive ones need the owner, nobody changes their own).
  */
 export async function setSellingRights(tx: Tx, ctx: Ctx, input: { membershipId: string; credit: boolean; collect: boolean }): Promise<SellingRightsView> {
+  await authorize(tx, ctx, "change"); // the decision point first: the exclusive access lock, then the grantor's access (kernel/authorize.ts)
   requirePermission(ctx.access, "members.manage");
   if (!z.uuid().safeParse(input.membershipId).success) throw notFound("membership");
   const want: Record<SellingRight, boolean> = { "sale.credit": input.credit === true, "payment.collect": input.collect === true };

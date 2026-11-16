@@ -1,4 +1,5 @@
 // Organizations, branches, members and their roles.
+import { authorize } from "@/server/kernel/authorize";
 import { createHash } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -183,6 +184,7 @@ export const addMemberSchema = z.object({
  * password and the membership starts as "invited".
  */
 export async function addMember(tx: Tx, ctx: Ctx, input: z.input<typeof addMemberSchema>): Promise<string> {
+  await authorize(tx, ctx, "change"); // the decision point first: the exclusive access lock, then the grantor's access (kernel/authorize.ts)
   requirePermission(ctx.access, "members.manage");
   const data = addMemberSchema.parse(input);
   const roleId = await roleIdByKey(tx, data.roleKey);
@@ -226,6 +228,7 @@ export async function removeRole(
   ctx: Ctx,
   input: { membershipId: string; roleKey: string; branchId?: string | null },
 ): Promise<void> {
+  await authorize(tx, ctx, "change"); // the decision point first: the exclusive access lock, then the grantor's access (kernel/authorize.ts)
   requirePermission(ctx.access, "members.manage");
   const roleId = await roleIdByKey(tx, input.roleKey);
   if (input.roleKey === "owner") {
@@ -240,7 +243,6 @@ export async function removeRole(
       throw new AppError(409, "last_owner", "an organization must keep at least one owner");
     }
   }
-  await tx.query("SELECT pg_advisory_xact_lock(hashtext(app_current_org()::text || 'access'))");
   const r = await tx.query(
     "DELETE FROM role_assignments WHERE membership_id = $1 AND role_id = $2 AND branch_id IS NOT DISTINCT FROM $3",
     [input.membershipId, roleId, input.branchId ?? null],
@@ -252,13 +254,13 @@ export async function removeRole(
 }
 
 export async function setMemberStatus(tx: Tx, ctx: Ctx, membershipId: string, status: "active" | "suspended"): Promise<void> {
+  await authorize(tx, ctx, "change"); // the decision point first: the exclusive access lock, then the grantor's access (kernel/authorize.ts)
   requirePermission(ctx.access, "members.manage");
   if (membershipId === ctx.access.membershipId) throw invalid("you cannot change your own status");
   const exists = await tx.query("SELECT 1 FROM memberships WHERE id = $1", [membershipId]);
   if (!exists.rowCount) throw notFound("membership");
   // Someone who manages the company is only suspended or brought back by another such person.
   await guardSenior(tx, ctx, membershipId);
-  await tx.query("SELECT pg_advisory_xact_lock(hashtext(app_current_org()::text || 'access'))");
   const r = await tx.query("UPDATE memberships SET status = $2 WHERE id = $1", [membershipId, status]);
   if (!r.rowCount) throw notFound("membership");
   if (status === "suspended" && (await effectiveAdmins(tx)) === 0) {
