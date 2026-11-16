@@ -1721,3 +1721,13 @@ The point of `93c3b1d` was defined for operations only and took its time from th
 - A writer that LOCKS a row of an access table before writing it (`SELECT … FOR UPDATE` on a membership, then UPDATE) outside the services can still deadlock with a service: no trigger runs on a SELECT. PostgreSQL detects it and stops one with `40P01`; nothing is written wrong. The services never do it.
 - A writer with no company set (the database owner) is ordered by the row trigger of 0047 only.
 - The waits above are a local sample.
+
+## ERP phase 2 — ACCEPTED and merged into `main` (2026-11-16)
+
+**CONFIRMED — D-P2-ACCEPT-001 (2026-11-16):** Codex's final verdict on `891d814` is **PASS**; the founder accepted ERP phase 2 functionally and approved merging it into `main` (fast-forward, no merge commit; `main` before the merge is kept as `backup/main-before-phase2-20261116` = `4826418`). No commercial deployment was made or is implied.
+
+What phase 2 contains (with phase 1, the simple shop, which it is built on): sales on credit with a first payment; customer receipts over several invoices; customer purchase credit; one-off manager approvals; returns that settle debt first; a customer's fixed discount and the shop's logo on documents; internal documents with their identity; receipt reversals and invoice corrections; saved sale drafts; money given back only the way it came (till drawer, bank transfer with a recorded reference, purchase credit with consent); commit-time consistency checks of every money document and the report of old rows (`money_back_inconsistencies`); the lock-order contract; one decision point per transaction for operations and changes of access (`src/server/kernel/authorize.ts`, migrations 0047 and 0048).
+
+Migrations 0028 to 0048 were added; none of 0001 to 0027 changed. Checked on copies (never on the originals) of the Phase 1 company data (Navalux, 29 migrations) and of the development database (27): upgraded to 48, journal, payments, sales, stock and access unchanged, 0 unbalanced entries, the report of old rows empty.
+
+**Still DEFERRED or gated (unchanged by the acceptance):** the products deferred by D-SCOPE (CRM, operations, store, website and portal, directory, analytics); every paid service (D-COST-001); and the release gates: VAT and ETA (Q-P2-TAX-01), the return policy's legal approval (Q-P2-RETURN-LEGAL-01), card refunds (Q-P2-REFUND-TENDER-01, Q-P2-BACK-CARD-01), bank reconciliation (Q-P2-BANK-RECON-01), offline and branch-local work (Q-P2-OFFLINE-01, Q-LOCAL-03), the accountant's sign-off of accounts (Q-P2-ADJUST-ACCOUNT-01, Q-P2-RETURN-COST-01). Phase 3 is not started without the founder's approval.

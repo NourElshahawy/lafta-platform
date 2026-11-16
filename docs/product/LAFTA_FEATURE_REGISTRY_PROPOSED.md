@@ -205,3 +205,19 @@ Decision status and implementation status are separate columns. IDs were checked
 | systems-selection-record | The owner's choice recorded per product and audited | CONFIRMED (D-SYSTEMS-CATALOG-001) | WORKING (`saveSystemsSelection`) | Reuses `product_directory`; no migration |
 | backoffice-look | A neutral working look for the company app | CONFIRMED as a direction (D-UX-BACKOFFICE-001); final design OPEN (Q-UX-03) | WORKING as a prototype | Public pages unchanged |
 | pos-offline, e-invoicing, custom-roles | Shown in the catalog as planned | DEFERRED / not built | NOT IMPLEMENTED | Listed so the owner is not misled |
+
+## ERP phase 2, accepted 2026-11-16 (D-P2-ACCEPT-001)
+
+| Feature ID | Capability | Decision status | Implementation status | Notes |
+|---|---|---|---|---|
+| erp-credit-sale | A cashier sale on credit, with an optional first payment and due date | CONFIRMED (phase 2 acceptance); defaults PROPOSED (Q-P2-ROLE-01, Q-P2-DUE-01) | ACCEPTED (Codex PASS on `891d814`) | `sale.credit` and `payment.collect` separate |
+| erp-receipts | One receipt over several invoices of a customer in one branch | CONFIRMED | ACCEPTED | Suggested order only a suggestion |
+| erp-customer-credit | Purchase credit kept with the customer's agreement and used on a sale | CONFIRMED | ACCEPTED | Never paid out in cash |
+| erp-approvals | A manager's approval of one operation | CONFIRMED; who and how long PROPOSED (Q-P2-APPROVER-01, Q-P2-APPROVAL-TTL-01) | ACCEPTED | Bound to every priced line |
+| erp-returns-debt | Returns settle debt first; money back the way it came | CONFIRMED; legal gate OPEN (Q-P2-RETURN-LEGAL-01) | ACCEPTED, posting closed until the policy is approved | Card refunds refused |
+| erp-reversal-adjustment | Receipt reversal and invoice cancel/correction | CONFIRMED; accounts OPEN (Q-P2-ADJUST-ACCOUNT-01) | ACCEPTED | Owner only by default |
+| erp-sale-drafts | Saved cashier sale drafts | CONFIRMED (D-P2-DRAFT-CAP-001, D-P2-DRAFT-TILL-001) | ACCEPTED | Not a sale; no stock held |
+| erp-documents | Internal documents with logo, branch and fixed discount | CONFIRMED; tax invoice OPEN (Q-P2-TAX-01) | ACCEPTED | Not an ETA e-invoice |
+| erp-money-consistency | Commit-time checks of every money document and the report of old rows | CONFIRMED | ACCEPTED | Old rows listed, never changed |
+| platform-access-decision-point | One decision point per transaction for operations and changes of access | CONFIRMED (phase 2 acceptance); wait limit PROPOSED (Q-ACCESS-WAIT-01) | ACCEPTED | `kernel/authorize.ts`, migrations 0047–0048 |
+| erp-bank-recon, erp-card-refund, erp-offline, erp-eta | Bank reconciliation, card refunds, offline branches, ETA | DEFERRED / production gates | NOT IMPLEMENTED | Listed so nobody takes them as built |

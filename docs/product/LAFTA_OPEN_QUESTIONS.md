@@ -269,3 +269,13 @@ Legal and tax points are release gates for a qualified accountant or lawyer, not
 | Q-P2-BANK-RECON-01 | OPEN (production gate) | Matching recorded transfers back against the bank statement. | Not built. A recorded reference is what a person wrote, not proof of a transfer. References repeated before migration 0042 are listed for manual review (`bank_refund_reference_conflicts`, the treasury page); nothing is merged or deleted. |
 | Q-P2-BACK-CARD-01 | OPEN (provider gate) | Giving back money collected by card, on a correction or a return. | Refused whole (`adjust_back_provider`, `refund_back_provider`); the customer may choose purchase credit, or the accountant handles it. No provider is called and no bank entry stands in for a refund. |
 | Q-P2-DRAFT-TILL-01 | CONFIRMED 2026-11-15 (D-P2-DRAFT-TILL-001) | May a saved sale draft be continued at another till? | No: at the till and branch it was saved at, on that till's open shift. |
+
+## After the acceptance of phase 2 (2026-11-16)
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-ACCESS-WAIT-01 | PROPOSED | How long an operation or a change of access may wait for the company's access lock. | 5000 ms (`LAFTA_ACCESS_WAIT_MS`), then `503 access_busy` with nothing written. Measured only on the development machine. |
+| Q-ACCESS-TIME-01 | PROPOSED | The moment that decides a right or an approval that ends by time. | The decision point (the clock after the access lock): what ended before it never counts; what was valid at it stands for that operation. |
+| Q-DEMO-01 | OPEN (founder) | Which company is the viewing demo for phase 3, and in which database. | `lafta_acceptance_demo` has no company today (one user). Nothing is created or reset without the founder's word. |
+| Q-NAVALUX-01 | OPEN (founder) | When the founder's Navalux company (port 3400, Phase 1 code, its own database) moves to the merged code. | It stays on Phase 1 code and its 29 migrations. A copy upgraded to 48 kept every money figure. |
+| Q-CLEANUP-01 | OPEN (founder) | Which QA databases, worktrees, branches and logs are deleted. | Nothing is deleted; the inventory of 2026-11-16 waits for the founder's list. |
