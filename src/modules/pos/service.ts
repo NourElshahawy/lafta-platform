@@ -7,7 +7,8 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { branchesFor, can, canOrApproved, requirePermission, type OneOffGrant } from "@/server/kernel/access";
+import { branchesFor, can, canOrApproved, currentAccess, requirePermission, type Access, type OneOffGrant } from "@/server/kernel/access";
+import { createdHere, lockOrder } from "@/server/kernel/lock-order";
 import { audit } from "@/server/kernel/audit";
 import { AppError, forbidden, invalid, notFound } from "@/server/kernel/errors";
 import { localDate } from "@/server/kernel/time";
@@ -187,6 +188,11 @@ async function registerOf(tx: Tx, registerId: string) {
 
 export async function openSession(tx: Tx, ctx: Ctx, registerId: string, openingCash: number): Promise<string> {
   if (!Number.isSafeInteger(openingCash) || openingCash < 0) throw invalid("opening cash must be zero or more");
+  // Who may open it, from the till's branch read without a lock (a till never changes branch),
+  // before the till is locked: someone without the right is refused at once, never kept waiting.
+  const till = await tx.query<{ branch_id: string }>("SELECT branch_id FROM pos_registers WHERE id = $1 AND is_active", [registerId]);
+  if (!till.rows[0]) throw notFound("register");
+  requirePermission(ctx.access, "pos.sell", till.rows[0].branch_id);
   const reg = await registerOf(tx, registerId);
   requirePermission(ctx.access, "pos.sell", reg.branch_id);
   const open = await tx.query("SELECT 1 FROM pos_sessions WHERE register_id = $1 AND status = 'open'", [registerId]);
@@ -195,11 +201,27 @@ export async function openSession(tx: Tx, ctx: Ctx, registerId: string, openingC
     "INSERT INTO pos_sessions (org_id, register_id, opening_cash, opened_by) VALUES ($1, $2, $3, $4) RETURNING id",
     [ctx.orgId, registerId, openingCash, ctx.userId],
   );
+  createdHere(tx, "shift", r.rows[0]!.id); // this transaction's own row: locking it later is not contended
   await audit(tx, ctx, "pos.session.open", "pos_session", r.rows[0]!.id, { registerId, openingCash });
   return r.rows[0]!.id;
 }
 
+/**
+ * The branch of a shift's till, read WITHOUT a lock: a shift never changes till and a till never
+ * changes branch, so it can decide who may act before the shift is locked (another transaction
+ * may hold it; someone without the right must be refused at once, not wait for it).
+ */
+async function shiftBranch(tx: Tx, sessionId: string): Promise<string> {
+  const r = await tx.query<{ branch_id: string }>(
+    "SELECT g.branch_id FROM pos_sessions s JOIN pos_registers g ON g.id = s.register_id WHERE s.id = $1", [sessionId],
+  );
+  if (!r.rows[0]) throw notFound("session");
+  return r.rows[0].branch_id;
+}
+
+/** Locks the shift and its till. Only after the caller checked pos.sell in the shift's branch (shiftBranch). */
 async function lockSession(tx: Tx, sessionId: string) {
+  lockOrder(tx, "shift", sessionId, { after: ["pos.sell"] });
   const r = await tx.query<{ status: string; register_id: string; opening_cash: string }>(
     "SELECT status, register_id, opening_cash FROM pos_sessions WHERE id = $1 FOR UPDATE",
     [sessionId],
@@ -278,6 +300,31 @@ export interface SaleResult {
   creditApplied?: number; creditLeft?: number;
 }
 
+/** True when a line asks for a price other than its item's own (needs price.override). Read without a lock. */
+async function changesPrice(tx: Tx, d: z.output<typeof saleSchema>): Promise<boolean> {
+  const asked = d.lines.filter((l) => l.unitPrice !== undefined);
+  if (!asked.length) return false;
+  const r = await tx.query<{ id: string; sale_price: string }>("SELECT id, sale_price FROM items WHERE id = ANY ($1::uuid[])", [asked.map((l) => l.itemId)]);
+  const price = new Map(r.rows.map((i) => [i.id, toMinor(i.sale_price)]));
+  return asked.some((l) => price.has(l.itemId) && l.unitPrice !== price.get(l.itemId));
+}
+
+/**
+ * Every right a sale needs in its till's branch, whatever the screen showed (P2-PERM-01): selling,
+ * creating a debt, taking money now or using the customer's credit (each its own right; holding one
+ * never stands in for another), and changing a price or giving a discount.
+ */
+function requireSaleRights(access: Access, d: z.output<typeof saleSchema>, branchId: string, grant: OneOffGrant | undefined, priceChanged: boolean): void {
+  requirePermission(access, "pos.sell", branchId);
+  if (d.method === "credit") {
+    if (!canOrApproved(access, "sale.credit", branchId, grant)) throw new AppError(403, "credit_not_allowed", "missing permission sale.credit");
+    if (d.paidNow > 0 && !canOrApproved(access, "payment.collect", branchId, grant)) throw new AppError(403, "collect_not_allowed", "missing permission payment.collect");
+  }
+  if (d.useCredit > 0 && !canOrApproved(access, "payment.collect", branchId, grant)) throw new AppError(403, "credit_use_not_allowed", "missing permission payment.collect");
+  if (priceChanged) requirePermission(access, "price.override", branchId);
+  if (d.lines.some((l) => l.discount > 0)) requirePermission(access, "discount.give", branchId);
+}
+
 export async function sell(
   tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>,
   /** A manager's approval of this one sale (modules/approvals). Never from a request. */
@@ -292,6 +339,11 @@ export async function sell(
     ...(onCredit ? { paidNow: d.paidNow, paidMethod: d.paidMethod, dueDate: d.dueDate } : {}),
     ...(d.useCredit > 0 ? { useCredit: d.useCredit } : {}),
   });
+  // The right to sell at this till, in its branch, before any lock: someone without it is refused at
+  // once and never learns an earlier sale from its key (a retry of a sale made with a manager's
+  // approval finds it here without that approval, so only pos.sell is asked before the key).
+  const tillBranch = await shiftBranch(tx, d.sessionId);
+  requirePermission(ctx.access, "pos.sell", tillBranch);
   if (d.idempotencyKey) {
     await lockKey(tx, "pos_sale", d.idempotencyKey);
     const prior = await tx.query<{ id: string; number: string; subtotal: string; discount: string; tax: string; total: string; cost: string; request_hash: string | null; credit_applied: string; customer_id: string | null }>(
@@ -310,8 +362,11 @@ export async function sell(
       };
     }
   }
+  // Every right this sale needs, BEFORE the shared locks (the shift, the customer's credit, the
+  // stock): someone without one is refused at once, never kept waiting behind another sale.
+  // Checked again at the end, on access read again (below).
+  requireSaleRights(ctx.access, d, tillBranch, grant, await changesPrice(tx, d));
   const s = await lockSession(tx, d.sessionId);
-  requirePermission(ctx.access, "pos.sell", s.register.branch_id);
   if (s.status !== "open") throw new AppError(409, "session_closed", "this session is closed");
   const branchId = s.register.branch_id;
   const today = await orgToday(tx);
@@ -384,6 +439,13 @@ export async function sell(
   if (d.useCredit > total) throw new AppError(400, "credit_more_than_sale", "the credit used is more than the sale");
   // What money has to come in now for a sale paid in full: the total less the credit used.
   const tender = onCredit ? 0 : total - d.useCredit;
+
+  // The last check, after every lock and before anything is posted: the member's access read again
+  // now, so a right taken away (or a membership ended) while this sale waited for a lock counts.
+  // Commits after this point are ordered after the sale.
+  const fresh = await currentAccess(tx, ctx.userId);
+  requireSaleRights(fresh, d, branchId, grant, lines.some((l) => l.unitPrice !== l.listPrice));
+  ctx = { ...ctx, access: fresh };
 
   const number = await nextNumber(tx, ctx.orgId, "POS", today);
   // The receipt as printed now; later changes to names or prices do not touch it.
@@ -551,9 +613,11 @@ export async function closeSession(
   tx: Tx, ctx: Ctx, sessionId: string, countedCash: number,
 ): Promise<{ expected: number; counted: number; difference: number }> {
   if (!Number.isSafeInteger(countedCash) || countedCash < 0) throw invalid("counted cash must be zero or more");
+  requirePermission(ctx.access, "pos.sell", await shiftBranch(tx, sessionId)); // before the shift is locked
   const s = await lockSession(tx, sessionId);
-  requirePermission(ctx.access, "pos.sell", s.register.branch_id);
   if (s.status !== "open") throw new AppError(409, "session_closed", "this session is already closed");
+  // Read again after the lock: a right taken away while this waited counts.
+  requirePermission(await currentAccess(tx, ctx.userId), "pos.sell", s.register.branch_id);
   // Opening cash, plus cash sales and cash taken at this till, less cash paid out of it (pos/drawer.ts).
   const expected = await drawerCash(tx, sessionId);
   const difference = countedCash - expected;

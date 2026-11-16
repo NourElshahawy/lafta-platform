@@ -112,7 +112,7 @@ export async function reverseReceipt(tx: Tx, ctx: Ctx, input: z.input<typeof rev
   // The money leaves the place the receipt put it in.
   let sessionId: string | null = null;
   if (rec.method === "cash" && rec.pos_session_id) {
-    lockOrder(tx, "shift", rec.pos_session_id);
+    lockOrder(tx, "shift", rec.pos_session_id, { after: ["receipt.reverse"] });
     const s = await tx.query<{ status: string }>("SELECT status FROM pos_sessions WHERE id = $1 FOR UPDATE", [rec.pos_session_id]);
     if (s.rows[0]?.status !== "open") throw review("the cash went into a till whose shift is closed and counted; the count already settled that drawer");
     sessionId = await takeFromDrawer(tx, rec.pos_session_id, amount);

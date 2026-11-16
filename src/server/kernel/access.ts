@@ -8,7 +8,7 @@
 // member keeps the other branches but no longer passes company-wide checks for
 // that permission (the careful reading while scope-overlap rules are open).
 import type { PoolClient } from "pg";
-import { forbidden } from "./errors";
+import { AppError, forbidden } from "./errors";
 import { permissionPassed } from "./lock-order";
 import type { Permission } from "./permissions";
 
@@ -79,6 +79,16 @@ export async function accessForMembership(tx: PoolClient, membershipId: string):
   return { membershipId, grants, denied, disabledProducts, held };
 }
 
+/**
+ * The member's access read again now, inside the transaction: for the last check of an operation
+ * that waited for a lock, so a right taken away (or a membership ended) while it waited counts.
+ */
+export async function currentAccess(tx: PoolClient, userId: string): Promise<Access> {
+  const a = await loadAccess(tx, userId);
+  if (!a) throw new AppError(403, "not_member", "you are not an active member of this organization");
+  return a;
+}
+
 export async function loadAccess(tx: PoolClient, userId: string): Promise<Access | null> {
   const m = await tx.query<{ id: string }>(
     "SELECT id FROM memberships WHERE org_id = app_current_org() AND user_id = $1 AND status = 'active'",
@@ -94,7 +104,7 @@ export function can(access: Access, permission: Permission, branchId?: string): 
   const g = access.grants.get(permission);
   if (!g) return false;
   const yes = g === "*" || (branchId !== undefined && g.has(branchId));
-  if (yes) permissionPassed(); // the lock-order contract: shared locks come after a passed check
+  if (yes) permissionPassed(permission); // the lock-order contract: shared locks come after a passed check
   return yes;
 }
 
@@ -110,7 +120,7 @@ export interface OneOffGrant { readonly requestId: string; readonly permissions:
 export function canOrApproved(access: Access, permission: Permission, branchId: string, grant?: OneOffGrant): boolean {
   if (can(access, permission, branchId)) return true;
   const approved = grant?.permissions.includes(permission) ?? false;
-  if (approved) permissionPassed();
+  if (approved) permissionPassed(permission);
   return approved;
 }
 
@@ -126,19 +136,19 @@ export function requirePermission(access: Access, permission: Permission, branch
 export function requireToGive(access: Access, permission: Permission, branchId?: string): void {
   const g = access.held.get(permission);
   if (!g || (g !== "*" && (branchId === undefined || !g.has(branchId)))) throw forbidden(permission);
-  permissionPassed();
+  permissionPassed(permission);
 }
 
 /** For organization-wide records (like customers) used from any branch: the permission in at least one branch is enough. */
 export function requireInAnyBranch(access: Access, permission: Permission): void {
   if (!access.grants.has(permission)) throw forbidden(permission);
-  permissionPassed();
+  permissionPassed(permission);
 }
 
 /** The permission in at least one branch, for any one of these permissions. */
 export function requireAnyOf(access: Access, permissions: readonly Permission[]): void {
   if (!permissions.some((p) => access.grants.has(p))) throw forbidden(permissions[0]!);
-  permissionPassed();
+  permissionPassed(...permissions.filter((p) => access.grants.has(p)));
 }
 
 /**
@@ -150,7 +160,7 @@ export function requireAnyOf(access: Access, permissions: readonly Permission[])
 export function branchFilter(access: Access, permission: Permission): string[] | null {
   const g = access.grants.get(permission);
   if (!g) throw forbidden(permission);
-  permissionPassed();
+  permissionPassed(permission);
   return g === "*" ? null : [...g].sort();
 }
 

@@ -71,6 +71,18 @@ describe("the lock-order contract", () => {
     expect(await withUser(null, async (t) => thrown(() => lockOrder(t, "stock", "i:w")))).toBe("ok");
   });
 
+  it("the limit of that rule: any passed check counts, unless the lock names the operation's own right (the till shift names pos.sell)", async () => {
+    const org = await newOrg("محل حد المدقق");
+    const cashier = await addTeamMember(org, "receptionist", org.branchId); // pos.sell and payment.collect
+    // Without `after`, a check of ANOTHER permission is enough for the checker: it cannot tell it is the wrong one.
+    expect(await as(cashier, org.orgId, async (t, ctx) => thrown(() => { requirePermission(ctx.access, "payment.collect", org.branchId); lockOrder(t, "shift", "s"); }))).toBe("ok");
+    // With `after`, only the named right opens the lock: payment.collect does not stand in for pos.sell.
+    expect(await as(cashier, org.orgId, async (t, ctx) => thrown(() => { requirePermission(ctx.access, "payment.collect", org.branchId); lockOrder(t, "shift", "s", { after: ["pos.sell"] }); }))).toBe("lock_order");
+    expect(await as(cashier, org.orgId, async (t, ctx) => thrown(() => { requirePermission(ctx.access, "pos.sell", org.branchId); lockOrder(t, "shift", "s", { after: ["pos.sell"] }); }))).toBe("ok");
+    // It still does not know the branch: pos.sell passed for one branch opens the lock of a shift in any other.
+    // The guard is the service's own check in the shift's branch (tests/pos-permission-lock.test.ts), not this checker.
+  });
+
   it("the opt-out for setup transactions is used by tests and the demo seeder only, never by application code", () => {
     const files: string[] = [];
     const walk = (dir: string) => { for (const f of readdirSync(dir)) { const p = path.join(dir, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx)$/.test(f)) files.push(p); } };

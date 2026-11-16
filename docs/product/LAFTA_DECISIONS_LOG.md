@@ -1620,3 +1620,31 @@ The three findings of round 8 passed. Three acceptance points were left; each wa
 - The authorization-first rule, like the lock order, is checked outside production by the test suite; in production the order is the same code. A permission check that passed for one thing counts for the transaction: the rule catches «no check before the lock», not «a check of the wrong permission».
 - A document row (a return, an order, a till shift) is still locked first in some paths to read its branch; a member without the right can wait behind another person working on that SAME document, then is refused, with nothing written.
 - Branch checks apply when a row is written; old rows of another branch are listed by the report, not changed.
+
+## ERP phase 2 — POS permission before the till shift lock, after the review of `3d448a7` (CONDITIONAL, 2026-11-16)
+
+A1 to A3 passed. One finding was left: `sell` called `lockSession` (the till shift, `FOR UPDATE`) before it checked `pos.sell` and `sale.credit`. Reproduced first by `tests/pos-permission-lock.test.ts`, written to run unchanged on `3d448a7`: 4 tests fail there (`55P03` three times, and a sale that went through after its right was taken away) and pass now; 1 guard test passes on both. No migration.
+
+| Case at `3d448a7` (reproduced) | What the code does now |
+|---|---|
+| A cash sale by a member without `pos.sell` while another transaction holds the shift, with and without a request key: `55P03` after 2 s. | The shift's branch is read without a lock (a shift never changes till, a till never changes branch); `pos.sell` is checked there before the request key's lock and before any shared lock. Refused at once; an earlier sale is never returned to someone without the right. |
+| A sale on credit by a cashier without `sale.credit`, shift held: `55P03`. | Every right the sale needs (`pos.sell`, `sale.credit`, `payment.collect` for paying now or using credit, `price.override`, `discount.give`) is checked by one function, `requireSaleRights`, before the shift, credit and stock locks. Refused at once with `credit_not_allowed`. |
+| Neighbours on the same till: a discount without `discount.give`, closing a shift and opening one without `pos.sell`: `55P03`. | The same: closing reads the shift's branch, opening reads the till's branch, both without a lock, and check first. |
+| `sale.credit` (or `pos.sell`) taken away while the sale waited for the shift: the sale went through on the access read at the start of the transaction. | The last check runs after every lock and before anything is posted, on the member's access read again inside the transaction (`currentAccess`); the rest of the sale uses that access. A right taken away before that point refuses the sale; one taken away after it is ordered after the sale. Closing a shift does the same. |
+
+The approval path is unchanged: a sale run with a manager's approval passes `sale.credit` and `payment.collect` by its one-off grant; a retry of it finds the first sale after `pos.sell` alone, as before.
+
+### Root cause, said plainly
+
+1. **`lockSession` did not go through the lock-order contract.** It took `FOR UPDATE` without `lockOrder`, so the authorization-first rule of the last round never saw it. The audit then looked at the locks the contract reports, not at every `FOR UPDATE` on a shared row.
+2. **The rule asked for «a check», not «the check».** Any passed permission counted. Now a lock can name the operation's own right (`lockOrder(..., { after: [...] })`): the till shift names `pos.sell` for selling and closing, `payment.collect` for a payment into it, and `return.refund`, `invoice.adjust` or `receipt.reverse` for cash leaving it. `tests/lock-order.test.ts` shows both sides: without `after` a check of another permission is accepted; with it, it is not.
+
+### Adjacent paths reviewed
+
+Every lock of a till shift: `sell`, `closeSession`, `openSession` (the till row) fixed here; a payment into a shift (after `payment.collect`), a receipt's reversal (after `receipt.reverse`), money back from a drawer by a return or a correction (after `return.refund` or `invoice.adjust`) already checked first and now name their right. A held sale draft is locked first, but only by the person who saved it.
+
+### What this does not cover, and said
+
+- The lock checker is a development check, not a guard: it runs outside production, and even with `after` it does not know the branch (`pos.sell` passed for branch A opens a shift lock of branch B in the checker). The guard is the service's own check in the shift's branch, and the tests that hold a lock while a member without the right tries.
+- A right taken away after the last check and before COMMIT does not stop that sale; it is ordered after it.
+- Locks that do not name their right still accept any passed check, as before.

@@ -50,7 +50,9 @@ export async function openShiftOfTill(tx: Tx, sessionId: string): Promise<string
 
 /** The same check for a named shift: it must be open and hold the amount. */
 export async function takeFromDrawer(tx: Tx, sessionId: string, amount: number): Promise<string> {
-  lockOrder(tx, "shift", sessionId);
+  // Cash leaves a drawer only for a return's refund, an invoice correction or a receipt's reversal,
+  // each after its own right passed in the till's branch (the callers check it before any lock).
+  lockOrder(tx, "shift", sessionId, { after: ["return.refund", "invoice.adjust", "receipt.reverse"] });
   const s = await tx.query<{ status: string }>("SELECT status FROM pos_sessions WHERE id = $1 FOR UPDATE", [sessionId]);
   if (!s.rows[0]) throw notFound("session");
   if (s.rows[0].status !== "open") throw new AppError(409, "drawer_closed", "this shift is closed and counted; cash cannot leave its drawer");

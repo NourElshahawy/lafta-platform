@@ -173,7 +173,7 @@ export async function recordReceipt(
     if (a.amount > due) throw new AppError(409, "over_allocation", `invoice ${inv.number} is owed ${due}, not ${a.amount}`);
   }
   if (d.posSessionId) {
-    lockOrder(tx, "shift", d.posSessionId);
+    lockOrder(tx, "shift", d.posSessionId, { after: ["payment.collect"] }); // the receipt's own right, checked above
     const s = await tx.query<{ status: string; branch_id: string }>(
       "SELECT s.status, g.branch_id FROM pos_sessions s JOIN pos_registers g ON g.id = s.register_id WHERE s.id = $1 FOR UPDATE OF s", [d.posSessionId],
     );

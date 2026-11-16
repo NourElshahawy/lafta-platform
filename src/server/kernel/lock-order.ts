@@ -89,18 +89,20 @@ export function createdHere(tx: Tx, level: LockLevel, key: string): void {
   if (lockOrderChecked()) of(tx).created.add(`${level}:${key}`);
 }
 
-interface Authz { passed: boolean }
+interface Authz { passed: boolean; permissions: Set<string> }
 const authz = new AsyncLocalStorage<Authz>();
 
 /** Runs a member's work (withOrg): from here, shared locks wait for a passed permission check. */
 export function asMember<T>(fn: () => Promise<T>): Promise<T> {
-  return lockOrderChecked() ? authz.run({ passed: false }, fn) : fn();
+  return lockOrderChecked() ? authz.run({ passed: false, permissions: new Set() }, fn) : fn();
 }
 
-/** A permission check passed in this transaction (called by kernel/access.ts). */
-export function permissionPassed(): void {
+/** A permission check passed in this transaction (called by kernel/access.ts), and which permissions. */
+export function permissionPassed(...permissions: string[]): void {
   const a = authz.getStore();
-  if (a) a.passed = true;
+  if (!a) return;
+  a.passed = true;
+  for (const p of permissions) a.permissions.add(p);
 }
 
 /**
@@ -108,7 +110,15 @@ export function permissionPassed(): void {
  * Throws LockOrderError when one would be taken after a lock of a higher level, or after a higher
  * key of the same level, unless it is already held or was created in this transaction.
  */
-export function lockOrder(tx: Tx, level: LockLevel, keys: string | string[]): void {
+export function lockOrder(
+  tx: Tx, level: LockLevel, keys: string | string[],
+  /**
+   * The operation's own right: the lock waits until one of these permissions passed a check in this
+   * transaction (any passed check is not enough). A development check only, never the guard itself:
+   * the service still checks the right, in the right branch, before it locks.
+   */
+  opts: { after?: readonly string[] } = {},
+): void {
   if (!lockOrderChecked()) return;
   const h = of(tx);
   if (h.setup) return;
@@ -120,6 +130,9 @@ export function lockOrder(tx: Tx, level: LockLevel, keys: string | string[]): vo
     const a = authz.getStore();
     if (a && !a.passed && rank >= RANK.invoice) {
       throw new LockOrderError(`lock order: ${what} taken before any permission check passed; check who may do it first (src/server/kernel/lock-order.ts)`);
+    }
+    if (a && opts.after && !opts.after.some((p) => a.permissions.has(p))) {
+      throw new LockOrderError(`lock order: ${what} taken before ${opts.after.join(" or ")} passed a check; another right does not stand in for it (src/server/kernel/lock-order.ts)`);
     }
     if (level !== "request" && rank < h.maxRank) {
       throw new LockOrderError(`lock order: ${what} taken after ${h.maxWhat}; ${level} comes first (src/server/kernel/lock-order.ts)`);
