@@ -4,6 +4,7 @@
 // active asset, once per asset and month (a unique row refuses a second
 // run). A closed accounting period refuses the posting, and a disposed or
 // fully depreciated asset is skipped.
+import { authorize } from "@/server/kernel/authorize";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchFilter, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
@@ -29,6 +30,7 @@ export const assetSchema = z.object({
 });
 
 export async function createAsset(tx: Tx, ctx: Ctx, input: z.input<typeof assetSchema>): Promise<string> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = assetSchema.parse(input);
   requirePermission(ctx.access, "assets.manage", d.branchId);
   const { idempotencyKey, overdrawReason: _reason, ...what } = d;
@@ -69,6 +71,7 @@ const lastDay = (period: string) => {
 };
 
 export async function runDepreciation(tx: Tx, ctx: Ctx, period: string): Promise<{ assets: number; total: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requirePermission(ctx.access, "assets.manage");
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw invalid("period must look like 2026-11");
   if (period > (await orgToday(tx)).slice(0, 7)) throw invalid("a future month cannot be depreciated");
@@ -109,6 +112,7 @@ export async function runDepreciation(tx: Tx, ctx: Ctx, period: string): Promise
 
 /** Removes an asset from the books; what was not depreciated yet is written off. */
 export async function disposeAsset(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const r = await tx.query<{ branch_id: string; name: string; cost: string; depreciated: string; status: string }>(
     "SELECT branch_id, name, cost, depreciated, status FROM fixed_assets WHERE id = $1 FOR UPDATE",
     [id],

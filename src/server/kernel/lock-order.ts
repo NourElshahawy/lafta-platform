@@ -37,11 +37,18 @@
 // passed in that transaction: checked here the same way, so a path that locks first fails its
 // tests. A document row (level document) may be locked first to read its branch; the request and
 // document levels are not checked.
+//
+// THE AUTHORIZATION POINT COMES BEFORE EVERY LOCK (review of 6e4ab65: a right taken away while an
+// operation waited for a lock). In a member's transaction the first lock is the company's access
+// lock, taken SHARED by authorize() (kernel/authorize.ts), which then reads the member's access;
+// every change of access takes it EXCLUSIVE (migration 0047). Any other lock reported here before
+// authorize() throws, and so does the access lock taken after another lock. Permission checks count
+// for the rule above only once authorize() has run, so they were made on access read under the lock.
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Tx } from "./db";
 
-export type LockLevel = "request" | "document" | "invoice" | "payment" | "transfer" | "shift" | "credit" | "funds" | "stock" | "number";
-const RANK: Record<LockLevel, number> = { request: 10, document: 20, invoice: 30, payment: 35, transfer: 40, shift: 50, credit: 60, funds: 70, stock: 80, number: 90 };
+export type LockLevel = "access" | "request" | "document" | "invoice" | "payment" | "transfer" | "shift" | "credit" | "funds" | "stock" | "number";
+const RANK: Record<LockLevel, number> = { access: 1, request: 10, document: 20, invoice: 30, payment: 35, transfer: 40, shift: 50, credit: 60, funds: 70, stock: 80, number: 90 };
 const UNORDERED_WITHIN = new Set<LockLevel>(["request", "document", "number"]);
 
 /** Advisory lock scopes (lockKey) and their level. A scope not listed is not part of the contract. */
@@ -89,20 +96,26 @@ export function createdHere(tx: Tx, level: LockLevel, key: string): void {
   if (lockOrderChecked()) of(tx).created.add(`${level}:${key}`);
 }
 
-interface Authz { passed: boolean; permissions: Set<string> }
+interface Authz { passed: boolean; permissions: Set<string>; authorized: boolean }
 const authz = new AsyncLocalStorage<Authz>();
 
 /** Runs a member's work (withOrg): from here, shared locks wait for a passed permission check. */
 export function asMember<T>(fn: () => Promise<T>): Promise<T> {
-  return lockOrderChecked() ? authz.run({ passed: false, permissions: new Set() }, fn) : fn();
+  return lockOrderChecked() ? authz.run({ passed: false, permissions: new Set(), authorized: false }, fn) : fn();
 }
 
 /** A permission check passed in this transaction (called by kernel/access.ts), and which permissions. */
 export function permissionPassed(...permissions: string[]): void {
   const a = authz.getStore();
-  if (!a) return;
+  if (!a || !a.authorized) return; // a check on access read before the authorization point does not count
   a.passed = true;
   for (const p of permissions) a.permissions.add(p);
+}
+
+/** This member's transaction passed its authorization point (called by kernel/authorize.ts). */
+export function authorizedHere(): void {
+  const a = authz.getStore();
+  if (a) a.authorized = true;
 }
 
 /**
@@ -128,6 +141,12 @@ export function lockOrder(
     if (at.held.has(key) || h.created.has(`${level}:${key}`)) continue; // held already, or this transaction's own row
     const what = `${level} ${key}`;
     const a = authz.getStore();
+    if (level === "access") {
+      const other = [...h.keys.keys()].find((l) => l !== "access");
+      if (other) throw new LockOrderError(`lock order: ${what} taken after a ${other} lock; the authorization point comes before every lock (src/server/kernel/authorize.ts)`);
+    } else if (a && !a.authorized) {
+      throw new LockOrderError(`lock order: ${what} taken before the authorization point; call authorize(tx, ctx) first (src/server/kernel/authorize.ts)`);
+    }
     if (a && !a.passed && rank >= RANK.invoice) {
       throw new LockOrderError(`lock order: ${what} taken before any permission check passed; check who may do it first (src/server/kernel/lock-order.ts)`);
     }

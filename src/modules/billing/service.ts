@@ -1,5 +1,6 @@
 // Invoices and payments. Each one writes its journal entry in the same
 // transaction, so an invoice without its entry (or the reverse) cannot exist.
+import { authorize } from "@/server/kernel/authorize";
 import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
 import { createdHere, lockOrder } from "@/server/kernel/lock-order";
 import { z } from "zod";
@@ -46,6 +47,7 @@ export interface InvoiceView {
 }
 
 export async function issueInvoiceForBooking(tx: Tx, ctx: Ctx, bookingId: string): Promise<InvoiceView> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const b = await tx.query<{ branch_id: string; customer_id: string; status: string; price: string; tax_bp: number; service: string }>(
     `SELECT b.branch_id, b.customer_id, b.status, b.price, b.tax_bp, s.name AS service
        FROM bookings b JOIN services s ON s.id = b.service_id
@@ -131,6 +133,7 @@ export async function issueInvoiceForSalesOrder(
   ctx: Ctx,
   so: { salesOrderId: string; branchId: string; customerId: string; orderNumber: string; lines: InvoiceLineInput[] },
 ): Promise<InvoiceView> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requirePermission(ctx.access, "invoice.issue", so.branchId);
   if (so.lines.length === 0) throw invalid("an invoice needs at least one line");
   const existing = await tx.query("SELECT 1 FROM invoices WHERE sales_order_id = $1", [so.salesOrderId]);
@@ -200,6 +203,7 @@ export async function openInvoiceForPosSale(
     journalEntryId: string | null; lines: DocLine[]; subtotal: number; discount: number; tax: number; total: number;
   },
 ): Promise<InvoiceView> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   if (sale.total <= 0) throw invalid("nothing is owed on a sale of zero");
   if (sale.dueDate !== null && sale.dueDate < sale.issueDate) throw invalid("the due date cannot be before the sale");
   const { currency } = await orgSettings(tx);
@@ -240,6 +244,7 @@ export async function openInvoiceForPosSale(
 export async function settleInvoiceFromCredit(
   tx: Tx, ctx: Ctx, m: { invoiceId: string; amount: number; date: string; memo: string },
 ): Promise<{ paymentId: string; journalEntryId: string }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   if (!Number.isSafeInteger(m.amount) || m.amount <= 0) throw invalid("the credit used must be above zero");
   lockOrder(tx, "invoice", m.invoiceId);
   const r = await tx.query<{ branch_id: string; total: string; paid: string }>("SELECT branch_id, total, paid FROM invoices WHERE id = $1 FOR UPDATE", [m.invoiceId]);
@@ -483,6 +488,7 @@ export async function recordPayment(
   /** The till shift the money was taken in, and a manager's approval of this one operation (both set by server code, never read from a request). */
   at: { posSessionId?: string; grant?: OneOffGrant } = {},
 ): Promise<{ paymentId: string; invoice: InvoiceView }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = paymentSchema.parse(input);
 
   const hash = requestHash({ invoiceId: d.invoiceId, amount: d.amount, method: d.method });

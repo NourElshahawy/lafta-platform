@@ -12,6 +12,7 @@
 // through (with the payer's reason, when written) and leaves an exception for
 // someone else to review. Whether an overdraft is ever acceptable is an accountant's
 // decision (open), so the policy is a company setting.
+import { authorize } from "@/server/kernel/authorize";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { can, requirePermission } from "@/server/kernel/access";
@@ -37,6 +38,7 @@ export async function getFundsSettings(tx: Tx): Promise<{ overdrawPolicy: Overdr
 export const fundsSettingsSchema = z.object({ overdrawPolicy: z.enum(["with_permission", "never"]) });
 
 export async function updateFundsSettings(tx: Tx, ctx: Ctx, input: z.input<typeof fundsSettingsSchema>) {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requirePermission(ctx.access, "org.manage");
   const d = fundsSettingsSchema.parse(input);
   const before = await getFundsSettings(tx);
@@ -86,6 +88,7 @@ export interface Payout {
  * once cannot both pass on the same balance.
  */
 export async function guardPayout(tx: Tx, ctx: Ctx, p: Payout): Promise<{ exceptionId: string | null }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const code = accountFor(p.method);
   await lockKey(tx, "funds", code);
   const balance = await bookBalance(tx, code);
@@ -143,6 +146,7 @@ export const reviewSchema = z.object({
 
 /** An accountant (or owner) marks an overdraft as accepted or questioned; not the person who made it. */
 export async function reviewBalanceException(tx: Tx, ctx: Ctx, id: string, input: z.input<typeof reviewSchema>): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requirePermission(ctx.access, "journal.approve");
   const d = reviewSchema.parse(input);
   if (!z.uuid().safeParse(id).success) throw notFound("exception");
@@ -171,6 +175,7 @@ export const statementSchema = z.object({
 
 /** The balance printed on the bank statement on that day. A correction is a newer entry. */
 export async function recordBankStatement(tx: Tx, ctx: Ctx, input: z.input<typeof statementSchema>): Promise<string> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requirePermission(ctx.access, "journal.create");
   const d = statementSchema.parse(input);
   if (d.statementDate > (await orgToday(tx))) throw invalid("the statement date is in the future");

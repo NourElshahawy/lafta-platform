@@ -9,6 +9,7 @@
 // Every addition and every use is one row of customer_credit_moves (insert-only). The balance is
 // their sum. A use takes a lock on the customer's credit first, so two sales at once cannot both
 // spend the same credit; the database also refuses a balance below zero.
+import { authorize } from "@/server/kernel/authorize";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { AppError } from "@/server/kernel/errors";
 import { lockKey } from "@/server/kernel/idempotency";
@@ -27,6 +28,7 @@ export async function lockCredit(tx: Tx, customerId: string): Promise<void> {
 
 /** Credit kept from a receipt's excess. The caller has checked the agreement and posted the entry. */
 export async function keepCredit(tx: Tx, ctx: Ctx, m: { customerId: string; branchId: string; amount: number; receiptId: string; journalEntryId: string }): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   await tx.query(
     `INSERT INTO customer_credit_moves (org_id, branch_id, customer_id, amount, kind, receipt_id, journal_entry_id, created_by)
      VALUES ($1, $2, $3, $4, 'kept', $5, $6, $7)`,
@@ -39,6 +41,7 @@ export async function keepCredit(tx: Tx, ctx: Ctx, m: { customerId: string; bran
  * customer has. The caller has checked the permission and posts the entry.
  */
 export async function useCredit(tx: Tx, ctx: Ctx, m: { customerId: string; branchId: string; amount: number; posSaleId: string; journalEntryId: string }): Promise<number> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const balance = await creditBalance(tx, m.customerId);
   if (m.amount > balance) throw new AppError(409, "credit_not_enough", `the customer has ${balance} of credit, not ${m.amount}`);
   await tx.query(

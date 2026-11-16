@@ -3,6 +3,7 @@
 // (through billing, Dr receivables / Cr sales revenue / Cr VAT). Payment is
 // collected with billing's recordPayment, like any invoice. A quote can come
 // from a CRM deal (opportunityId).
+import { authorize } from "@/server/kernel/authorize";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchesFor, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
@@ -34,6 +35,7 @@ export const quoteSchema = z.object({
 });
 
 export async function createQuote(tx: Tx, ctx: Ctx, input: z.input<typeof quoteSchema>): Promise<{ id: string; number: string }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = quoteSchema.parse(input);
   const branchId = await warehouseBranch(tx, d.warehouseId);
   requirePermission(ctx.access, "sales.manage", branchId);
@@ -93,6 +95,7 @@ async function lockSoStock(tx: Tx, ctx: Ctx, id: string, warehouseId: string): P
 
 /** The customer accepted: reserve the stock. Refused when there is not enough available. */
 export async function confirmSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const so = await lockSo(tx, id);
   requirePermission(ctx.access, "sales.manage", so.branch_id);
   if (so.status !== "quote") throw new AppError(409, "bad_transition", `a ${so.status} order cannot be confirmed`);
@@ -105,6 +108,7 @@ export async function confirmSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<v
 }
 
 export async function cancelSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const so = await lockSo(tx, id);
   requirePermission(ctx.access, "sales.manage", so.branch_id);
   if (so.status !== "quote" && so.status !== "confirmed") {
@@ -122,6 +126,7 @@ export async function cancelSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<vo
 
 /** Goods leave the warehouse: stock out at average cost and post the cost of sales. */
 export async function deliverSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<{ cost: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const so = await lockSo(tx, id);
   requirePermission(ctx.access, "sales.manage", so.branch_id);
   if (so.status !== "confirmed") throw new AppError(409, "bad_transition", `a ${so.status} order cannot be delivered`);
@@ -148,6 +153,7 @@ export async function deliverSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<{
 }
 
 export async function invoiceSalesOrder(tx: Tx, ctx: Ctx, id: string): Promise<InvoiceView> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const so = await lockSo(tx, id);
   requirePermission(ctx.access, "sales.manage", so.branch_id);
   if (so.status !== "delivered") throw new AppError(409, "bad_transition", `a ${so.status} order cannot be invoiced`);

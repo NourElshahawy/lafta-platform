@@ -23,6 +23,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { accessForMembership, branchFilter, can, requirePermission, type OneOffGrant } from "@/server/kernel/access";
+import { authorize } from "@/server/kernel/authorize";
 import { audit } from "@/server/kernel/audit";
 import { AppError, notFound } from "@/server/kernel/errors";
 import { requestHash } from "@/server/kernel/idempotency";
@@ -97,6 +98,7 @@ async function raise(
  * The sale is priced as it would be now and checked as far as it can be without recording it.
  */
 export async function requestSaleApproval(tx: Tx, ctx: Ctx, input: z.input<typeof saleSchema>): Promise<{ draftId: string; requestId: string; needs: Need[] }> {
+  await authorize(tx, ctx); // the authorization point, before any lock (kernel/authorize.ts)
   const { idempotencyKey: _key, ...payload } = saleSchema.parse(input);
   const q = await quoteSale(tx, ctx, payload); // needs pos.sell there; the same pricing as the sale
   const onCredit = payload.method === "credit";
@@ -129,6 +131,7 @@ export async function requestSaleApproval(tx: Tx, ctx: Ctx, input: z.input<typeo
 
 /** Asks a manager to approve taking one payment against one invoice (a cashier who may not collect). */
 export async function requestCollectionApproval(tx: Tx, ctx: Ctx, input: { invoiceId: string; amount: number; method: "cash" | "card" | "transfer"; posSessionId?: string | null }): Promise<{ draftId: string; requestId: string; needs: Need[] }> {
+  await authorize(tx, ctx); // the authorization point, before any lock (kernel/authorize.ts)
   if (!z.uuid().safeParse(input.invoiceId).success) throw notFound("invoice");
   const r = await tx.query<{ branch_id: string; customer_id: string; number: string; total: string; paid: string }>(
     "SELECT branch_id, customer_id, number, total, paid FROM invoices WHERE id = $1", [input.invoiceId],
@@ -214,6 +217,7 @@ async function lockRequest(tx: Tx, requestId: string) {
 
 /** A manager approves or rejects, from their own account. One decision per request. */
 export async function decideApproval(tx: Tx, ctx: Ctx, requestId: string, decision: "approve" | "reject", note = ""): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock (kernel/authorize.ts)
   const r = await lockRequest(tx, requestId);
   const problem = approverProblem(ctx, { branchId: r.branch_id, requestedBy: r.requested_by, needs: r.needs });
   if (problem === "self") throw new AppError(403, "self_approval", "nobody approves their own request");
@@ -242,6 +246,7 @@ export type Executed = { kind: "sale"; sale: SaleResult } | { kind: "collection"
  * nothing is posted and the approval is not spent.
  */
 export async function executeApproved(tx: Tx, ctx: Ctx, requestId: string): Promise<Executed> {
+  await authorize(tx, ctx); // the authorization point, before any lock (kernel/authorize.ts)
   const r = await lockRequest(tx, requestId);
   if (r.requested_by !== ctx.userId) throw new AppError(403, "approval_not_yours", "only the person who asked may run it");
   const d = await tx.query<{ kind: "sale" | "collection"; revision: number; status: string; payload: unknown; summary: DraftSummary; result_id: string | null }>(
@@ -295,6 +300,7 @@ export async function executeApproved(tx: Tx, ctx: Ctx, requestId: string): Prom
  * the form can be filled again. Nothing was posted, so nothing is undone.
  */
 export async function reopenDraft(tx: Tx, ctx: Ctx, draftId: string): Promise<{ kind: "sale" | "collection"; payload: unknown }> {
+  await authorize(tx, ctx); // the authorization point, before any lock (kernel/authorize.ts)
   if (!z.uuid().safeParse(draftId).success) throw notFound("draft");
   const d = await tx.query<{ kind: "sale" | "collection"; status: string; payload: unknown; created_by: string }>(
     "SELECT kind, status, payload, created_by FROM operation_drafts WHERE id = $1 FOR UPDATE", [draftId],

@@ -41,6 +41,7 @@ import { can } from "@/server/kernel/access";
 import { audit } from "@/server/kernel/audit";
 import { AppError, forbidden, notFound } from "@/server/kernel/errors";
 import { lockKey } from "@/server/kernel/idempotency";
+import { authorize } from "@/server/kernel/authorize";
 import { quoteSale, saleSchema, sell, type SaleResult } from "./service";
 
 export const DRAFT_HOURS = 24;
@@ -53,6 +54,7 @@ export interface HeldDraft { id: string; revision: number; branchId: string; reg
 interface Row { id: string; branch_id: string; revision: number; status: string; payload: SaleInput; summary: HeldSummary & { registerName?: string }; created_by: string; purpose: string; updated_at: Date; expires_at: Date; expired: boolean; result_id: string | null }
 
 async function lockHeld(tx: Tx, ctx: Ctx, draftId: string): Promise<Row> {
+  await authorize(tx, ctx); // the authorization point, before any lock (kernel/authorize.ts)
   if (!z.uuid().safeParse(draftId).success) throw notFound("draft");
   const r = await tx.query<Row>(
     "SELECT id, branch_id, revision, status, payload, summary, created_by, purpose, updated_at, expires_at, expires_at <= now() AS expired, result_id FROM operation_drafts WHERE id = $1 FOR UPDATE", [draftId],
@@ -88,6 +90,7 @@ async function assertOwnTill(tx: Tx, d: Row, sessionId: unknown): Promise<void> 
  * form started from) the next revision of one. Nothing is sold.
  */
 export async function saveSaleDraft(tx: Tx, ctx: Ctx, input: SaleInput, at: { draftId?: string; revision?: number } = {}): Promise<{ id: string; revision: number; total: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock (kernel/authorize.ts)
   const { idempotencyKey: _key, ...payload } = saleSchema.parse(input);
   // Priced as it would be now, by the sale's own rules: the seller sells at this till, the shift is
   // open, the items exist, and a price or discount they may not give is refused here too.

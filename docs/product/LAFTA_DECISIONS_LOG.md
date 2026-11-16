@@ -1648,3 +1648,44 @@ Every lock of a till shift: `sell`, `closeSession`, `openSession` (the till row)
 - The lock checker is a development check, not a guard: it runs outside production, and even with `after` it does not know the branch (`pos.sell` passed for branch A opens a shift lock of branch B in the checker). The guard is the service's own check in the shift's branch, and the tests that hold a lock while a member without the right tries.
 - A right taken away after the last check and before COMMIT does not stop that sale; it is ordered after it.
 - Locks that do not name their right still accept any passed check, as before.
+
+## ERP phase 2 — one authorization point per operation, coordinated with changes of access in PostgreSQL, after the review of `6e4ab65` (BLOCK, 2026-11-16)
+
+Codex found three more cases of the same class: a right taken away while an operation waited for a lock was still used by it. Checked first: Codex's version, the local head, the pushed branch and the build were all `6e4ab65`. Reproduced by `tests/access-consistency.test.ts`, written to run unchanged on `6e4ab65`: 9 of its 10 tests fail there, and three of them show an operation COMMITTED after the change that removed its right had committed:
+
+| Case at `6e4ab65` | Outcome there |
+|---|---|
+| `sale.credit` taken away while a sale on credit waits for the sale number (after the late re-check of `6e4ab65`) | change committed first, the sale committed after it |
+| the approving manager's `sale.credit` taken away while the approved sale waits for the shift | change first, approved sale after it |
+| the approving manager suspended while the approved sale waits for the stock | change first, approved sale after it |
+| `pos.sell`, `discount.give`, a membership ended, closing and opening a shift, a change written straight to the table | change committed while the operation waited; the operation was refused by the late check only because its wait came before that check |
+
+### The rule (designed first, then built)
+
+**One authorization point per operation, and changes of access excluded from the point to COMMIT.**
+
+- `authorize(tx, ctx)` (`src/server/kernel/authorize.ts`) is the first thing an operation does that moves money or stock, or asks for, decides or runs a manager's approval: it takes the company's access lock **shared** (`pg_advisory_xact_lock_shared`, held to the end of the transaction), then reads the member's access and that the membership is active, into `ctx.access`. Every check after it reads that.
+- Every change of access takes the same lock **exclusive**, in the database: a trigger on each table access is read from (`role_assignments`, `role_permissions`, `permission_exceptions`, `memberships`, `product_directory`; migration 0047), whoever writes it, the app role writing directly included. The key is the one the access services already took.
+- Consequence: a change waits for every operation already past its point (they are ordered before it, and their rights were valid when checked); an operation reaching its point while a change waits or runs waits for it and reads the new access. Whatever an operation waits for after its point (the shift, the stock, a number, the approver's request), no change of access can commit in between. A manager's rights read by an approval are read after the point too.
+- Deadlock-free by order: the access lock is the first lock of the transaction (the lock checker refuses any other lock before `authorize()` in a member's transaction, and the access lock after any other lock), and a change of access takes nothing an operation holds.
+- It replaces the late re-check of `6e4ab65`, which could not cover a wait after it.
+
+Where it is called: every write in POS (sale, shift open and close, till setup, drafts), approvals (ask, decide, run, reopen), billing, collections and credit, receipts' reversal, returns, corrections, inventory, purchasing, sales, manufacturing, treasury, expenses, payroll, assets, ledger approval and period close, documents posting, the store's orders and work orders. The full suite runs under the checker; it found every one of these that locks.
+
+### Root cause, said plainly
+
+1. **There was no defined moment at which access is decided.** Access was read once when the transaction began (`withOrg`), and each fix moved checks around that snapshot (before the lock, then again after the lock). A check placed anywhere still left a wait after it during which a change could commit.
+2. **Changes of access and operations did not coordinate in the database.** Only two service paths took an access lock, exclusive, and no operation took it at all; a direct write took nothing. So no ordering existed between «right removed» and «operation committed».
+3. **Approvals read the approver's rights the same way**, at one point with waits after it.
+
+### Tests
+
+`tests/access-consistency.test.ts` (10): `pos.sell` during the shift wait (with the retry of the request that sold, refused after), `sale.credit` during the number wait, `discount.give` during the stock wait, a membership ended, closing and opening a shift, a direct write to the table, the manager's right and the manager suspended during an approved sale's wait (the next approved sale `approval_revoked`, the used one returns its sale), an operation started while a change is uncommitted (waits, then refused), and a guard that sales do not wait for each other at the point. `tests/lock-order.test.ts` checks the point comes before every lock and that a check made before it does not count. `tests/pos-permission-lock.test.ts` now expects the change to wait for the sale.
+
+### What this does not cover, and said
+
+- A permission exception that expires by TIME (`expires_at`) is not a write: it counts as gone from the first authorization point after the moment.
+- A change of access waits for the authorized operations of its company, normally milliseconds; if one of them waits long for a lock, so does the change, and new operations of the company wait behind a waiting change. Changes of access are rare and done by the owner; the trade is deliberate.
+- Screens and reads do not take the point: what they show is advisory, and the operation decides.
+- The lock checker is a development check; the guarantee is the database locks and the trigger, which run in production.
+- Modules deferred by D-SCOPE (CRM, operations other than work orders, website, portal) write no money and do not take the point.

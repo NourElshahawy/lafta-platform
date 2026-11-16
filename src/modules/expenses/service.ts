@@ -2,6 +2,7 @@
 // receipt. Each one posts Dr the expense account (and VAT on purchases) and
 // Cr the cash box or the bank. Goods bought on a purchase order go through
 // purchasing instead, so stock and supplier balances stay right.
+import { authorize } from "@/server/kernel/authorize";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchesFor, requirePermission, requireInAnyBranch } from "@/server/kernel/access";
@@ -51,6 +52,7 @@ export const expenseSchema = z.object({
 });
 
 export async function recordExpense(tx: Tx, ctx: Ctx, input: z.input<typeof expenseSchema>): Promise<{ id: string; total: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = expenseSchema.parse(input);
   requirePermission(ctx.access, "expense.record", d.branchId);
   const { idempotencyKey, overdrawReason: _reason, ...what } = d;

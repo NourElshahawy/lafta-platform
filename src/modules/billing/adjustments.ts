@@ -46,6 +46,7 @@
 //     not move stock, which does not exist yet.
 // The tax of a `value` correction is the invoice's own tax in proportion to the amount; an
 // invoice whose lines carry different rates needs the accountant (release gate).
+import { authorize } from "@/server/kernel/authorize";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
@@ -121,6 +122,7 @@ async function partsOf(tx: Tx, adjustmentId: string): Promise<BackPart[]> {
 }
 
 export async function adjustInvoice(tx: Tx, ctx: Ctx, input: z.input<typeof adjustmentSchema>): Promise<AdjustmentResult> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = adjustmentSchema.parse(input);
   const hash = requestHash({ invoiceId: d.invoiceId, kind: d.kind, reason: d.reason, amount: d.amount ?? null, backAs: d.backAs ?? null, customerAgreed: d.customerAgreed, transferSent: d.transferSent, transferRef: d.transferRef ?? null });
   if (d.idempotencyKey) {

@@ -112,31 +112,29 @@ describe("POS: the right to sell is checked before the till shift is locked", ()
     expect(await state(s)).toEqual(before);
   });
 
-  it("a right taken away while the sale waits for the shift: the last check in the transaction reads it again and refuses", async () => {
+  it("a right taken away while the sale waits for the shift: the change waits for the sale (ordered before it); the next sale is refused", async () => {
+    // Round of 6e4ab65 read the access again late; that was not enough (a wait after it). Now the sale's
+    // access is read under the access lock and no change can commit before the sale does (tests/access-consistency.test.ts).
     const s = await shop("صلاحية اتسحبت وقت البيع");
     const cashier = await addTeamMember(s.org, "receptionist", s.org.branchId);
     const m = await membershipOf(s, cashier);
     await own(s, (tx, ctx) => addException(tx, ctx, { membershipId: m, permission: "sale.credit", effect: "allow" }));
     const before = await state(s);
-
-    // sale.credit taken away (a deny) while the credit sale waits.
-    let h = holdShift(s);
+    const credit = () => code(as(cashier, s.org.orgId, (tx, ctx) => sell(tx, ctx, { sessionId: s.sessionId, method: "credit", customerId: s.customerId, lines: [{ itemId: s.itemId, qty: 1 }] })));
+    const h = holdShift(s);
     await sleep(250);
-    const credit = code(as(cashier, s.org.orgId, (tx, ctx) => sell(tx, ctx, { sessionId: s.sessionId, method: "credit", customerId: s.customerId, lines: [{ itemId: s.itemId, qty: 1 }] })));
+    const order: string[] = [];
+    const sale = credit().then((c) => { order.push("sale"); return c; });
     await sleep(300);
-    await own(s, (tx, ctx) => addException(tx, ctx, { membershipId: m, permission: "sale.credit", effect: "deny" }));
-    await h.release();
-    expect(await credit).toBe("credit_not_allowed");
-
-    // pos.sell taken away while a cash sale waits.
-    h = holdShift(s);
-    await sleep(250);
-    const cash = code(as(cashier, s.org.orgId, (tx, ctx) => sell(tx, ctx, { sessionId: s.sessionId, method: "cash", lines: [{ itemId: s.itemId, qty: 1 }] })));
+    const change = own(s, (tx, ctx) => addException(tx, ctx, { membershipId: m, permission: "sale.credit", effect: "deny" })).then(() => order.push("change"));
     await sleep(300);
-    await own(s, (tx, ctx) => addException(tx, ctx, { membershipId: m, permission: "pos.sell", effect: "deny" }));
+    expect(order).toEqual([]); // the change waits for the sale that is already past its authorization point
     await h.release();
-    expect(await cash).toBe("forbidden");
-    expect(await state(s)).toEqual(before);
+    await Promise.all([sale, change]);
+    expect(await sale).toBe("ok");
+    expect(order).toEqual(["sale", "change"]);
+    expect(await credit()).toBe("credit_not_allowed");
+    expect((await state(s)).sales).toBe(before.sales + 1);
   });
 
   it("guard: a cashier who holds the rights waits for the shift and then sells, cash and on credit, once each", async () => {

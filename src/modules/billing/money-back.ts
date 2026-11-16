@@ -40,6 +40,7 @@
 // that pays several documents back is NOT built: it needs one bank movement with allocations,
 // a feature of its own. A reference is what a person wrote: evidence, not proof the bank moved
 // the money (matching a bank statement is a separate production gate).
+import { authorize } from "@/server/kernel/authorize";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { requirePermission } from "@/server/kernel/access";
 import { AppError } from "@/server/kernel/errors";
@@ -241,6 +242,7 @@ async function claimTransferRef(tx: Tx, key: string): Promise<void> {
 export async function recordBankTransfer(
   tx: Tx, ctx: Ctx, t: { branchId: string; reference: string; amount: number; refundId?: string; adjustmentId?: string },
 ): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   await tx.query(
     "INSERT INTO bank_refund_transfers (org_id, branch_id, reference, amount, refund_id, adjustment_id, confirmed_by) VALUES ($1, $2, $3, $4, $5, $6, $7)",
     [ctx.orgId, t.branchId, t.reference, t.amount, t.refundId ?? null, t.adjustmentId ?? null, ctx.userId],

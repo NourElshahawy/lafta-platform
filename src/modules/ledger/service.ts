@@ -2,6 +2,7 @@
 // post through a manual entry that a second person approves (decision O-015).
 // The database itself rejects unbalanced entries, edits to posted entries,
 // and postings into a closed period.
+import { authorize } from "@/server/kernel/authorize";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { requirePermission } from "@/server/kernel/access";
@@ -185,6 +186,7 @@ export async function createManualEntry(tx: Tx, ctx: Ctx, input: z.input<typeof 
 }
 
 export async function approveManualEntry(tx: Tx, ctx: Ctx, entryId: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requirePermission(ctx.access, "journal.approve");
   const r = await tx.query<{ status: string; source_type: string; created_by: string }>(
     "SELECT status, source_type, created_by FROM journal_entries WHERE id = $1 FOR UPDATE",
@@ -260,6 +262,7 @@ export async function trialBalance(tx: Tx, ctx: Ctx): Promise<TrialBalanceRow[]>
 }
 
 export async function closePeriod(tx: Tx, ctx: Ctx, startsOn: string, endsOn: string): Promise<string> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requirePermission(ctx.access, "journal.approve");
   const r = await tx.query<{ id: string }>(
     `INSERT INTO accounting_periods (org_id, starts_on, ends_on, closed_at, closed_by)

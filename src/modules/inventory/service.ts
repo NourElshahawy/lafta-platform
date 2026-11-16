@@ -3,6 +3,7 @@
 // qty × average. Every change writes an append-only stock_moves row and
 // updates stock_levels in the same transaction; the database refuses
 // negative stock and reserving more than is on hand.
+import { authorize } from "@/server/kernel/authorize";
 import { randomUUID } from "node:crypto";
 import { ascending, lockOrder } from "@/server/kernel/lock-order";
 import { z } from "zod";
@@ -33,6 +34,7 @@ export const itemSchema = z.object({
 });
 
 export async function createItem(tx: Tx, ctx: Ctx, input: z.input<typeof itemSchema>): Promise<string> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requireInAnyBranch(ctx.access, "inventory.manage");
   const d = itemSchema.parse(input);
   assertQty(d.reorderLevel, d.qtyDecimals, { allowZero: true });
@@ -56,6 +58,7 @@ export async function createItem(tx: Tx, ctx: Ctx, input: z.input<typeof itemSch
  * hold a quantity that would not fit. Old records are never changed.
  */
 export async function setItemDecimals(tx: Tx, ctx: Ctx, itemId: string, decimals: number): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requireInAnyBranch(ctx.access, "inventory.manage");
   if (!z.uuid().safeParse(itemId).success) throw notFound("item");
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > QTY_DECIMALS_MAX) throw invalid("decimals must be 0 to 3");
@@ -92,6 +95,7 @@ export const priceChangeSchema = z.object({
 export async function changeItemPrice(
   tx: Tx, ctx: Ctx, input: z.input<typeof priceChangeSchema>,
 ): Promise<{ oldPrice: number; newPrice: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   // Company-wide, because the price is the same in every branch.
   requirePermission(ctx.access, "price.manage");
   const d = priceChangeSchema.parse(input);
@@ -167,6 +171,7 @@ export async function listItems(tx: Tx, ctx: Ctx): Promise<ItemView[]> {
 export const warehouseSchema = z.object({ name: z.string().trim().min(1).max(120), branchId: z.uuid() });
 
 export async function createWarehouse(tx: Tx, ctx: Ctx, input: z.input<typeof warehouseSchema>): Promise<string> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = warehouseSchema.parse(input);
   requirePermission(ctx.access, "inventory.manage", d.branchId);
   const r = await tx.query<{ id: string }>(
@@ -264,6 +269,7 @@ export async function lockStockLevels(tx: Tx, orgId: string, levels: { itemId: s
 }
 
 export async function stockIn(tx: Tx, ctx: Ctx, itemId: string, warehouseId: string, qty: number, value: number, ref: MoveRef): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   if (!Number.isSafeInteger(value) || value < 0) throw invalid("bad stock value");
   await requireStockItem(tx, itemId, qty);
   await lockLevel(tx, ctx.orgId, itemId, warehouseId);
@@ -282,6 +288,7 @@ export async function stockIn(tx: Tx, ctx: Ctx, itemId: string, warehouseId: str
 export async function stockOut(
   tx: Tx, ctx: Ctx, itemId: string, warehouseId: string, qty: number, ref: MoveRef, fromReserved = false,
 ): Promise<number> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   await requireStockItem(tx, itemId, qty);
   const l = await lockLevel(tx, ctx.orgId, itemId, warehouseId);
   const available = fromReserved ? l.qty : qtySub(l.qty, l.reserved);
@@ -339,6 +346,7 @@ export const transferSchema = z.object({
 
 /** Moves stock between warehouses at its average cost. The books do not change. */
 export async function transferStock(tx: Tx, ctx: Ctx, input: z.input<typeof transferSchema>): Promise<{ transferId: string }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = transferSchema.parse(input);
   if (d.fromWarehouseId === d.toWarehouseId) throw invalid("pick two different warehouses");
   requirePermission(ctx.access, "inventory.manage", await warehouseBranch(tx, d.fromWarehouseId));
@@ -374,6 +382,7 @@ export const countSchema = z.object({
  * one journal entry against "stock count differences".
  */
 export async function countStock(tx: Tx, ctx: Ctx, input: z.input<typeof countSchema>): Promise<{ countId: string; gain: number; loss: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = countSchema.parse(input);
   // Who may count, BEFORE any stock row is locked: a member without the right is refused at once,
   // and never waits behind (or holds up) other work on the same stock.
@@ -480,6 +489,7 @@ export async function inventoryValue(tx: Tx, ctx: Ctx): Promise<number> {
  * it only drives the warning, it moves no stock and no money.
  */
 export async function setReorderLevel(tx: Tx, ctx: Ctx, itemId: string, level: number): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requireInAnyBranch(ctx.access, "inventory.manage");
   if (!z.uuid().safeParse(itemId).success) throw notFound("item");
   const it = await tx.query<{ qty_decimals: number; reorder_level: number }>("SELECT qty_decimals, reorder_level FROM items WHERE id = $1 AND is_active FOR UPDATE", [itemId]);
@@ -508,6 +518,7 @@ export const OPENING_REASON = "رصيد أول المدة";
  * purchase or a count. The warehouse is the given one, or the only one the member may count in.
  */
 export async function addOpeningStock(tx: Tx, ctx: Ctx, input: { itemId: string; qty: number; unitCost: number | null; warehouseId?: string | null }): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   if (!(input.qty > 0)) return;
   if (input.unitCost === null) throw invalid("the stock you already have needs the price you bought it for");
   if (!Number.isSafeInteger(input.unitCost) || input.unitCost < 0) throw invalid("bad unit cost");

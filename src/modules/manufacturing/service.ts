@@ -5,6 +5,7 @@
 // average cost into work in progress (once: a second start is refused).
 // Completing it puts the good units into stock at the material cost; the
 // share of scrapped units goes to "manufacturing scrap".
+import { authorize } from "@/server/kernel/authorize";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchFilter, requireInAnyBranch, requirePermission } from "@/server/kernel/access";
@@ -23,6 +24,7 @@ export const bomSchema = z.object({
 
 /** Saves a new recipe version for the product; earlier versions are archived. */
 export async function createBom(tx: Tx, ctx: Ctx, input: z.input<typeof bomSchema>): Promise<{ id: string; version: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requireInAnyBranch(ctx.access, "manufacturing.manage");
   const d = bomSchema.parse(input);
   if (!(await isStockItem(tx, d.itemId))) throw invalid("the product must be a stock item");
@@ -69,6 +71,7 @@ export async function listBoms(tx: Tx, ctx: Ctx): Promise<BomView[]> {
 export const moSchema = z.object({ bomId: z.uuid(), warehouseId: z.uuid(), qty: z.number().int().positive() });
 
 export async function createManufacturingOrder(tx: Tx, ctx: Ctx, input: z.input<typeof moSchema>): Promise<{ id: string; number: string }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = moSchema.parse(input);
   const branchId = await warehouseBranch(tx, d.warehouseId);
   requirePermission(ctx.access, "manufacturing.manage", branchId);
@@ -106,6 +109,7 @@ async function lockMo(tx: Tx, id: string) {
 
 /** Takes the components out of stock into work in progress. */
 export async function startManufacturingOrder(tx: Tx, ctx: Ctx, id: string): Promise<{ materialCost: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const mo = await lockMo(tx, id);
   requirePermission(ctx.access, "manufacturing.manage", mo.branch_id);
   if (mo.status !== "draft") throw new AppError(409, "bad_transition", `a ${mo.status} order cannot start`);
@@ -140,6 +144,7 @@ export const completeSchema = z.object({ producedQty: z.number().int().nonnegati
 export async function completeManufacturingOrder(
   tx: Tx, ctx: Ctx, id: string, input: z.input<typeof completeSchema>,
 ): Promise<{ goodValue: number; scrapValue: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = completeSchema.parse(input);
   if (d.producedQty + d.scrapQty === 0) throw invalid("enter what was produced or scrapped");
   const mo = await lockMo(tx, id);
@@ -171,6 +176,7 @@ export async function completeManufacturingOrder(
 }
 
 export async function cancelManufacturingOrder(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const mo = await lockMo(tx, id);
   requirePermission(ctx.access, "manufacturing.manage", mo.branch_id);
   if (mo.status !== "draft") throw new AppError(409, "bad_transition", "only an order that has not started can be cancelled");

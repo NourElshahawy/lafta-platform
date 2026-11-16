@@ -7,7 +7,8 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
-import { branchesFor, can, canOrApproved, currentAccess, requirePermission, type Access, type OneOffGrant } from "@/server/kernel/access";
+import { branchesFor, can, canOrApproved, requirePermission, type Access, type OneOffGrant } from "@/server/kernel/access";
+import { authorize } from "@/server/kernel/authorize";
 import { createdHere, lockOrder } from "@/server/kernel/lock-order";
 import { audit } from "@/server/kernel/audit";
 import { AppError, forbidden, invalid, notFound } from "@/server/kernel/errors";
@@ -28,6 +29,7 @@ import { drawerCash } from "./drawer";
 export const registerSchema = z.object({ name: z.string().trim().min(1).max(80), warehouseId: z.uuid() });
 
 export async function createRegister(tx: Tx, ctx: Ctx, input: z.input<typeof registerSchema>): Promise<string> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = registerSchema.parse(input);
   const branchId = await warehouseBranch(tx, d.warehouseId);
   requirePermission(ctx.access, "pos.manage", branchId);
@@ -62,6 +64,7 @@ export const posSetupSchema = z.object({
  * branches.manage and counts against the plan like any branch.
  */
 export async function setupPointOfSale(tx: Tx, ctx: Ctx, input: z.input<typeof posSetupSchema>): Promise<{ registerId: string; createdPlace: boolean }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = posSetupSchema.parse(input);
   let warehouseId = d.warehouseId;
   let createdPlace = false;
@@ -188,6 +191,7 @@ async function registerOf(tx: Tx, registerId: string) {
 
 export async function openSession(tx: Tx, ctx: Ctx, registerId: string, openingCash: number): Promise<string> {
   if (!Number.isSafeInteger(openingCash) || openingCash < 0) throw invalid("opening cash must be zero or more");
+  await authorize(tx, ctx); // the authorization point, before any lock (kernel/authorize.ts)
   // Who may open it, from the till's branch read without a lock (a till never changes branch),
   // before the till is locked: someone without the right is refused at once, never kept waiting.
   const till = await tx.query<{ branch_id: string }>("SELECT branch_id FROM pos_registers WHERE id = $1 AND is_active", [registerId]);
@@ -331,6 +335,9 @@ export async function sell(
   grant?: OneOffGrant,
 ): Promise<SaleResult> {
   const d = saleSchema.parse(input);
+  // The authorization point, before any lock and any check: every right below is read here, and no
+  // change of access can commit until this sale has (kernel/authorize.ts).
+  await authorize(tx, ctx);
   const onCredit = d.method === "credit";
   if (!onCredit && (d.paidNow !== 0 || d.dueDate !== null)) throw invalid("a first payment and a due date belong to a sale on credit");
   // The terms are part of what a retried request must repeat exactly (a cash sale's hash is unchanged).
@@ -440,12 +447,10 @@ export async function sell(
   // What money has to come in now for a sale paid in full: the total less the credit used.
   const tender = onCredit ? 0 : total - d.useCredit;
 
-  // The last check, after every lock and before anything is posted: the member's access read again
-  // now, so a right taken away (or a membership ended) while this sale waited for a lock counts.
-  // Commits after this point are ordered after the sale.
-  const fresh = await currentAccess(tx, ctx.userId);
-  requireSaleRights(fresh, d, branchId, grant, lines.some((l) => l.unitPrice !== l.listPrice));
-  ctx = { ...ctx, access: fresh };
+  // The prices as they were actually read under the stock locks: a line priced differently from its
+  // item needs price.override (on the access read at the authorization point, still valid: no change
+  // of access can commit before this sale does).
+  requireSaleRights(ctx.access, d, branchId, grant, lines.some((l) => l.unitPrice !== l.listPrice));
 
   const number = await nextNumber(tx, ctx.orgId, "POS", today);
   // The receipt as printed now; later changes to names or prices do not touch it.
@@ -613,11 +618,10 @@ export async function closeSession(
   tx: Tx, ctx: Ctx, sessionId: string, countedCash: number,
 ): Promise<{ expected: number; counted: number; difference: number }> {
   if (!Number.isSafeInteger(countedCash) || countedCash < 0) throw invalid("counted cash must be zero or more");
+  await authorize(tx, ctx); // the authorization point, before any lock (kernel/authorize.ts)
   requirePermission(ctx.access, "pos.sell", await shiftBranch(tx, sessionId)); // before the shift is locked
   const s = await lockSession(tx, sessionId);
   if (s.status !== "open") throw new AppError(409, "session_closed", "this session is already closed");
-  // Read again after the lock: a right taken away while this waited counts.
-  requirePermission(await currentAccess(tx, ctx.userId), "pos.sell", s.register.branch_id);
   // Opening cash, plus cash sales and cash taken at this till, less cash paid out of it (pos/drawer.ts).
   const expected = await drawerCash(tx, sessionId);
   const difference = countedCash - expected;

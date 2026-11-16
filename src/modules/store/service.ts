@@ -15,6 +15,7 @@
 //                        or the bank transfer).
 //   placed or confirmed → cancelled: the reservation is released.
 // The delivery fee is a service item, so it is on the invoice like any line.
+import { authorize } from "@/server/kernel/authorize";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { qtySub } from "@/server/kernel/quantity";
@@ -437,6 +438,7 @@ async function lockOrder(tx: Tx, ctx: Ctx, id: string) {
 const wrongStep = (from: OrderStatus, to: string) => new AppError(409, "bad_transition", `a ${from} order cannot be ${to}`);
 
 export async function confirmOrder(tx: Tx, ctx: Ctx, id: string): Promise<{ salesOrderNumber: string }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const o = await lockOrder(tx, ctx, id);
   if (o.status !== "placed") throw wrongStep(o.status, "confirmed");
   const lines = await tx.query<{ item_id: string; qty: number; unit_price: string; tax_bp: number }>(
@@ -456,6 +458,7 @@ export async function confirmOrder(tx: Tx, ctx: Ctx, id: string): Promise<{ sale
 }
 
 export async function shipOrder(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const o = await lockOrder(tx, ctx, id);
   if (o.status !== "confirmed") throw wrongStep(o.status, "shipped");
   await deliverSalesOrder(tx, ctx, o.sales_order_id!);
@@ -465,6 +468,7 @@ export async function shipOrder(tx: Tx, ctx: Ctx, id: string): Promise<void> {
 
 /** The customer received it and paid: invoice and payment. */
 export async function markDelivered(tx: Tx, ctx: Ctx, id: string): Promise<{ invoiceNumber: string }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const o = await lockOrder(tx, ctx, id);
   if (o.status !== "shipped") throw wrongStep(o.status, "delivered");
   const invoice = await invoiceSalesOrder(tx, ctx, o.sales_order_id!);
@@ -479,6 +483,7 @@ export async function markDelivered(tx: Tx, ctx: Ctx, id: string): Promise<{ inv
 }
 
 export async function cancelOrder(tx: Tx, ctx: Ctx, id: string, reason: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const o = await lockOrder(tx, ctx, id);
   if (!reason.trim()) throw new AppError(400, "reason_required", "say why the order is cancelled");
   if (o.status === "placed") {

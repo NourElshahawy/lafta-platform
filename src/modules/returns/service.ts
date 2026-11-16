@@ -26,6 +26,7 @@
 //   when posting is switched on is the proposal documented in the README:
 //   the original price, discount, tax and cost, in proportion, as new
 //   reversing entries. Posted entries are never edited.
+import { authorize } from "@/server/kernel/authorize";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchesFor, can, requirePermission } from "@/server/kernel/access";
@@ -92,6 +93,7 @@ export const settingsSchema = z.object({
  * not enough (audit P0-2). The database refuses it too.
  */
 export async function updateReturnSettings(tx: Tx, ctx: Ctx, input: z.input<typeof settingsSchema>): Promise<ReturnSettings> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requirePermission(ctx.access, "org.manage");
   const d = settingsSchema.parse(input);
   const before = await getReturnSettings(tx);
@@ -299,6 +301,7 @@ export const createReturnSchema = z.object({
 });
 
 export async function createReturn(tx: Tx, ctx: Ctx, input: z.input<typeof createReturnSchema>): Promise<{ id: string; number: string; total: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = createReturnSchema.parse(input);
   const hash = requestHash({ kind: d.kind, sourceId: d.sourceId, reason: d.reason, lines: d.lines });
   if (d.idempotencyKey) {
@@ -386,6 +389,7 @@ function step(from: ReturnStatus[], to: string, status: ReturnStatus) {
 
 /** The person who made the return sends it for review. */
 export async function submitReturn(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const x = await lockReturn(tx, id);
   requirePermission(ctx.access, CREATE_PERMISSION[x.kind], x.branch_id);
   step(["draft"], "submitted", x.status);
@@ -394,6 +398,7 @@ export async function submitReturn(tx: Tx, ctx: Ctx, id: string): Promise<void> 
 }
 
 export async function approveReturn(tx: Tx, ctx: Ctx, id: string, note = ""): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const x = await lockReturn(tx, id);
   requirePermission(ctx.access, "return.approve", x.branch_id);
   step(["pending_review"], "approved", x.status);
@@ -402,6 +407,7 @@ export async function approveReturn(tx: Tx, ctx: Ctx, id: string, note = ""): Pr
 }
 
 export async function rejectReturn(tx: Tx, ctx: Ctx, id: string, note: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const x = await lockReturn(tx, id);
   requirePermission(ctx.access, "return.approve", x.branch_id);
   step(["pending_review", "approved"], "rejected", x.status);
@@ -412,6 +418,7 @@ export async function rejectReturn(tx: Tx, ctx: Ctx, id: string, note: string): 
 
 /** The maker withdraws a return that was not approved yet. */
 export async function cancelReturn(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const x = await lockReturn(tx, id);
   if (x.created_by !== ctx.userId) requirePermission(ctx.access, "return.approve", x.branch_id);
   else requirePermission(ctx.access, CREATE_PERMISSION[x.kind], x.branch_id);
@@ -422,6 +429,7 @@ export async function cancelReturn(tx: Tx, ctx: Ctx, id: string): Promise<void> 
 
 /** After checking an item: sellable goes back to stock, damaged does not. */
 export async function setLineCondition(tx: Tx, ctx: Ctx, id: string, lineId: string, condition: Condition): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const x = await lockReturn(tx, id);
   requirePermission(ctx.access, "return.approve", x.branch_id);
   if (x.kind === "supplier") throw invalid("supplier returns have no item condition");
@@ -438,6 +446,7 @@ export async function setLineCondition(tx: Tx, ctx: Ctx, id: string, lineId: str
  * return policy has posting switched off.
  */
 export async function postReturn(tx: Tx, ctx: Ctx, id: string): Promise<{ noteNumber: string; total: number; cost: number; /** The part that settled what was still owed on the invoice. */ settled: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const x = await lockReturn(tx, id);
   requirePermission(ctx.access, "return.approve", x.branch_id);
   const settings = await getReturnSettings(tx);
@@ -611,6 +620,7 @@ const auditParts = (plan: PlanPart[]) => plan.map((p) => ({
  * a till, refuses the whole refund before anything is written.
  */
 export async function refundReturn(tx: Tx, ctx: Ctx, id: string, input: z.input<typeof refundSchema>): Promise<{ id: string; amount: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = refundSchema.parse(input);
   const hash = requestHash({ id, amount: d.amount, method: d.method ?? null, transferSent: d.transferSent, transferRef: d.transferRef ?? null });
   if (d.idempotencyKey) {
@@ -713,6 +723,7 @@ export const RETURN_CREDIT_CONSENT_AR = "العميل وافق إن المبلغ
  * Dr مستحق للعملاء عن مرتجعات / Cr رصيد مشتريات للعملاء. No money moves.
  */
 export async function creditReturnToCustomer(tx: Tx, ctx: Ctx, id: string, input: { amount: number; customerAgreed: boolean }): Promise<{ amount: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const amount = z.number().int().positive().parse(input.amount);
   const x = await lockReturn(tx, id);
   requirePermission(ctx.access, "return.refund", x.branch_id);

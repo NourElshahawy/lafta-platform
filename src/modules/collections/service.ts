@@ -22,6 +22,7 @@
 // agreed then (slice C, credit.ts), after every invoice of theirs in that branch is paid in full.
 // Without the agreement the excess is not taken at all: the receipt is for what is owed, and the
 // rest goes back to the customer on the spot. Nobody can turn collected money into credit later.
+import { authorize } from "@/server/kernel/authorize";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
@@ -119,6 +120,7 @@ export async function recordReceipt(
   /** A manager's approval of this one receipt (modules/approvals). Never from a request. */
   grant?: OneOffGrant,
 ): Promise<ReceiptResult> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = receiptSchema.parse(input);
   const byInvoice = (a: Allocation, b: Allocation) => (a.invoiceId < b.invoiceId ? -1 : a.invoiceId > b.invoiceId ? 1 : 0);
   const split = [...d.allocations].sort(byInvoice);

@@ -10,6 +10,7 @@
 // - Incidents are always classified (operational, safety or security).
 // - Maintenance work orders request spare parts; parts leave stock only when
 //   someone with inventory.manage issues them (Dr maintenance / Cr inventory).
+import { authorize } from "@/server/kernel/authorize";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { accessForMembership, branchesFor, can, requirePermission } from "@/server/kernel/access";
@@ -582,6 +583,7 @@ export const workOrderSchema = z.object({
 });
 
 export async function createWorkOrder(tx: Tx, ctx: Ctx, input: z.input<typeof workOrderSchema>): Promise<{ id: string; number: string }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = workOrderSchema.parse(input);
   const a = await tx.query<{ branch_id: string }>("SELECT branch_id FROM ops_assets WHERE id = $1", [d.assetId]);
   if (!a.rows[0]) throw notFound("asset");
@@ -607,6 +609,7 @@ async function lockWorkOrder(tx: Tx, id: string) {
 
 /** The technician asks for a part. Nothing leaves stock yet. */
 export async function requestPart(tx: Tx, ctx: Ctx, workOrderId: string, input: { itemId: string; warehouseId: string; qty: number }): Promise<string> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const wo = await lockWorkOrder(tx, workOrderId);
   requirePermission(ctx.access, "ops.work", wo.branch_id);
   if (wo.status === "done" || wo.status === "cancelled") throw new AppError(409, "closed", "this work order is closed");
@@ -621,6 +624,7 @@ export async function requestPart(tx: Tx, ctx: Ctx, workOrderId: string, input: 
 
 /** Store keeper issues the part: stock out at average cost, Dr maintenance / Cr inventory. Once only. */
 export async function issuePart(tx: Tx, ctx: Ctx, partId: string): Promise<{ cost: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const r = await tx.query<{ status: string; work_order_id: string; item_id: string; warehouse_id: string; qty: number }>(
     "SELECT status, work_order_id, item_id, warehouse_id, qty FROM work_order_parts WHERE id = $1 FOR UPDATE", [partId],
   );
@@ -647,6 +651,7 @@ export async function issuePart(tx: Tx, ctx: Ctx, partId: string): Promise<{ cos
 export async function setWorkOrderStatus(
   tx: Tx, ctx: Ctx, id: string, status: "in_progress" | "done" | "cancelled", opts: { laborMinutes?: number; notes?: string } = {},
 ): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const wo = await lockWorkOrder(tx, id);
   requirePermission(ctx.access, status === "cancelled" ? "ops.manage" : "ops.work", wo.branch_id);
   if (wo.status === "done" || wo.status === "cancelled") throw new AppError(409, "closed", "this work order is closed");

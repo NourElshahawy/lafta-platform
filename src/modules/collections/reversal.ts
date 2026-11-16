@@ -27,6 +27,7 @@
 //     (app_payment_reversal_guard, migration 0044);
 //   - cash that is no longer there: the till's drawer, or the company's cash or bank in the
 //     books, holds less than the receipt.
+import { authorize } from "@/server/kernel/authorize";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
@@ -55,6 +56,7 @@ export interface ReversalResult { id: string; number: string; receiptNumber: str
 const review = (why: string) => new AppError(409, "reversal_needs_review", why);
 
 export async function reverseReceipt(tx: Tx, ctx: Ctx, input: z.input<typeof reversalSchema>): Promise<ReversalResult> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = reversalSchema.parse(input);
   // The receipt and who may reverse it, BEFORE any lock (a receipt never changes): a member
   // without the right is refused at once and never waits behind a reversal in progress.

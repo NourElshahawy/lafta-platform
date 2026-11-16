@@ -3,6 +3,7 @@
 // received not billed) → supplier bill for what was received (Dr goods
 // received not billed + input VAT / Cr suppliers) → supplier payment
 // (Dr suppliers / Cr cash or bank). A partial receipt leaves the order open.
+import { authorize } from "@/server/kernel/authorize";
 import { assertSameRequest, lockKey, requestHash } from "@/server/kernel/idempotency";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
@@ -25,6 +26,7 @@ export const supplierSchema = z.object({
 });
 
 export async function createSupplier(tx: Tx, ctx: Ctx, input: z.input<typeof supplierSchema>): Promise<string> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requireInAnyBranch(ctx.access, "purchase.manage");
   const d = supplierSchema.parse(input);
   const r = await tx.query<{ id: string }>(
@@ -65,6 +67,7 @@ export const poSchema = z.object({
 });
 
 export async function createPurchaseOrder(tx: Tx, ctx: Ctx, input: z.input<typeof poSchema>): Promise<{ id: string; number: string }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = poSchema.parse(input);
   const branchId = await warehouseBranch(tx, d.warehouseId);
   requirePermission(ctx.access, "purchase.manage", branchId);
@@ -103,6 +106,7 @@ async function lockPo(tx: Tx, id: string) {
 }
 
 export async function approvePurchaseOrder(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const po = await lockPo(tx, id);
   requirePermission(ctx.access, "purchase.approve", po.branch_id);
   if (po.status !== "draft") throw new AppError(409, "bad_transition", `a ${po.status} order cannot be approved`);
@@ -111,6 +115,7 @@ export async function approvePurchaseOrder(tx: Tx, ctx: Ctx, id: string): Promis
 }
 
 export async function cancelPurchaseOrder(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const po = await lockPo(tx, id);
   requirePermission(ctx.access, "purchase.manage", po.branch_id);
   if (po.status !== "draft" && po.status !== "approved") {
@@ -129,6 +134,7 @@ export const receiveSchema = z.object({
 export async function receivePurchaseOrder(
   tx: Tx, ctx: Ctx, poId: string, input: z.input<typeof receiveSchema>,
 ): Promise<{ receiptId: string; number: string; value: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = receiveSchema.parse(input);
   const hash = requestHash({ poId, lines: d.lines });
   if (d.idempotencyKey) {
@@ -257,6 +263,7 @@ export const normRef = (ref: string) => ref.replace(/\s/g, "").toUpperCase();
 
 /** Records the supplier's invoice for goods already received, at the order's prices. */
 export async function createVendorBill(tx: Tx, ctx: Ctx, poId: string, input: z.input<typeof billSchema>): Promise<{ id: string; total: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = billSchema.parse(input);
   const po = await lockPo(tx, poId);
   requirePermission(ctx.access, "purchase.manage", po.branch_id);
@@ -326,6 +333,7 @@ export const supplierPaymentSchema = z.object({
 });
 
 export async function paySupplier(tx: Tx, ctx: Ctx, input: z.input<typeof supplierPaymentSchema>): Promise<string> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = supplierPaymentSchema.parse(input);
   const hash = requestHash({ billId: d.billId, amount: d.amount, method: d.method });
   if (d.idempotencyKey) {

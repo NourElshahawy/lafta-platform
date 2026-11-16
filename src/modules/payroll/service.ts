@@ -11,6 +11,7 @@
 // whole company. Someone who holds it in some branches only can add and see
 // the employees of those branches, and nothing of a run. Whether payroll
 // should be split per branch is an open question (Q-PAY-01).
+import { authorize } from "@/server/kernel/authorize";
 import { z } from "zod";
 import type { Ctx, Tx } from "@/server/kernel/db";
 import { branchFilter, requirePermission } from "@/server/kernel/access";
@@ -30,6 +31,7 @@ export const employeeSchema = z.object({
 });
 
 export async function createEmployee(tx: Tx, ctx: Ctx, input: z.input<typeof employeeSchema>): Promise<string> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = employeeSchema.parse(input);
   requirePermission(ctx.access, "payroll.manage", d.branchId);
   const r = await tx.query<{ id: string }>(
@@ -58,6 +60,7 @@ export function lineAmounts(l: { baseSalary: number; daysWorked: number; allowan
 }
 
 export async function createPayrollRun(tx: Tx, ctx: Ctx, period: string): Promise<string> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requirePermission(ctx.access, "payroll.manage");
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw invalid("period must look like 2026-11");
   const exists = await tx.query("SELECT 1 FROM payroll_runs WHERE period = $1", [period]);
@@ -84,6 +87,7 @@ export const lineUpdateSchema = z.object({
 });
 
 export async function updatePayrollLine(tx: Tx, ctx: Ctx, lineId: string, input: z.input<typeof lineUpdateSchema>): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requirePermission(ctx.access, "payroll.manage");
   const d = lineUpdateSchema.parse(input);
   const r = await tx.query<{ status: string }>(
@@ -150,6 +154,7 @@ async function lockRun(tx: Tx, runId: string) {
 
 /** Checks the run (no negative pay, someone on it) and posts the salary expense. */
 export async function approvePayrollRun(tx: Tx, ctx: Ctx, runId: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requirePermission(ctx.access, "payroll.approve");
   const run = await lockRun(tx, runId);
   if (run.status !== "draft") throw new AppError(409, "bad_transition", `a ${run.status} payroll cannot be approved`);
@@ -175,6 +180,7 @@ export async function approvePayrollRun(tx: Tx, ctx: Ctx, runId: string): Promis
 }
 
 export async function payPayrollRun(tx: Tx, ctx: Ctx, runId: string, method: "cash" | "transfer", opts: { overdrawReason?: string } = {}): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requirePermission(ctx.access, "payroll.manage");
   const run = await lockRun(tx, runId);
   if (run.status !== "approved") throw new AppError(409, "bad_transition", `a ${run.status} payroll cannot be paid`);

@@ -11,6 +11,7 @@
 // the engine completed (even with missing fields), nothing for the same file
 // again in this company, typing by hand, or an engine that failed or never
 // ran. The units live in ocr_usage; usage() in plans counts them.
+import { authorize } from "@/server/kernel/authorize";
 import { createHash } from "node:crypto";
 import { assertWithinPlan } from "@/modules/plans/service";
 import { z } from "zod";
@@ -68,6 +69,7 @@ export interface Upload { id: string; duplicate: boolean }
 export async function uploadDocument(
   tx: Tx, ctx: Ctx, input: { branchId: string; fileName: string; content: Buffer },
 ): Promise<Upload> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   requirePermission(ctx.access, "expense.record", input.branchId);
   if (input.content.length === 0) throw invalid("the file is empty");
   if (input.content.length > MAX_FILE_BYTES) throw new AppError(413, "too_large", "the file is bigger than 5 MB");
@@ -216,6 +218,7 @@ export const postDocumentSchema = expenseSchema.omit({ branchId: true });
 
 /** A person checked the fields: records the expense and links it to the document. */
 export async function postDocument(tx: Tx, ctx: Ctx, id: string, input: z.input<typeof postDocumentSchema>): Promise<{ expenseId: string; total: number }> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = await lockDoc(tx, ctx, id);
   if (d.status === "posted" || d.status === "discarded") throw new AppError(409, "bad_transition", "this document is already done");
   const e = await recordExpense(tx, ctx, { ...postDocumentSchema.parse(input), branchId: d.branch_id });
@@ -228,6 +231,7 @@ export async function postDocument(tx: Tx, ctx: Ctx, id: string, input: z.input<
 }
 
 export async function discardDocument(tx: Tx, ctx: Ctx, id: string): Promise<void> {
+  await authorize(tx, ctx); // the authorization point, before any lock and any check (kernel/authorize.ts)
   const d = await lockDoc(tx, ctx, id);
   if (d.status === "posted" || d.status === "discarded") throw new AppError(409, "bad_transition", "this document is already done");
   await tx.query("UPDATE ai_documents SET status = 'discarded', reviewed_by = $2, reviewed_at = now() WHERE id = $1", [id, ctx.userId]);
