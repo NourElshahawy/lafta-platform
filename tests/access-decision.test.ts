@@ -149,10 +149,23 @@ describe("2: whoever changes access is decided at the change's own point, under 
 
   it("switching a product off: a second owner's org.manage taken away while the switch waits: refused", async () => {
     const s = await shop("مالك فقد الإدارة وقت إيقاف نظام");
+    // Another company has switched booking off: the directory is readable across companies (its read
+    // policy is USING (true), by design), so every check below is limited to THIS company's rows.
+    const other = await newOrg("شركة تانية قفلت الحجز");
+    await as(other.owner, other.orgId, (tx, ctx) => setProductEnabled(tx, ctx, { product: "booking", enabled: false }));
+    // This company records booking as switched ON (a row to compare; with no row a product is on by default).
+    await own(s, (tx, ctx) => setProductEnabled(tx, ctx, { product: "booking", enabled: true }));
     const owner2 = await addTeamMember(s.org, "owner");
     const m2 = await membershipOf(s, owner2);
+    const mine = () => rows(s, "SELECT product, enabled, changed_by, changed_at FROM product_directory WHERE org_id = $1 ORDER BY product", [s.org.orgId]);
+    const before = await mine();
+    expect(before.length).toBeGreaterThan(0); // the company's own rows are there to compare
     expect(await lostWhileWaiting(s, m2, "org.manage", owner2, (tx, ctx) => setProductEnabled(tx, ctx, { product: "booking", enabled: false }))).toBe("forbidden");
-    expect(await rows(s, "SELECT count(*)::int AS n FROM product_directory WHERE product = 'booking' AND NOT enabled")).toEqual([{ n: 0 }]);
+    // The refused switch changed none of this company's rows, and booking is not switched off here;
+    // the other company's own switch stays as it was.
+    expect(await mine()).toEqual(before);
+    expect(await rows(s, "SELECT count(*)::int AS n FROM product_directory WHERE org_id = $1 AND product = 'booking' AND NOT enabled", [s.org.orgId])).toEqual([{ n: 0 }]);
+    expect(await rows(s, "SELECT count(*)::int AS n FROM product_directory WHERE org_id = $1 AND product = 'booking' AND NOT enabled", [other.orgId])).toEqual([{ n: 1 }]);
   });
 });
 
