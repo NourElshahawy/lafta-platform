@@ -12,8 +12,11 @@ A person who may add items, customers or suppliers uploads a CSV or XLSX file (`
 
 | Step | Function | What it guarantees |
 |---|---|---|
-| upload | `createBatch` | The file is read OUTSIDE any transaction (`files.ts`), the limits checked again in the service; rows kept as read (cells with their Excel type). |
-| map | `setMapping` | Columns chosen by the person; suggested from Arabic and English header names. Frozen once the first row is imported. |
+| inspect | `inspectImportFile` | Outside any transaction. A CSV's encoding is certain only by a BOM, or valid UTF-8 that does not look double-encoded (`looksBroken`), or the person's forced choice; a workbook's sheet only when exactly ONE sheet has data. Otherwise the choice waits for the person. |
+| choose | `createPendingBatch`, `confirmFileChoice` | A batch in status `choosing` keeps the raw file (5 MB at most, migration 0050) with each option's real first rows (UTF-8 and Windows-1256 for a CSV, every sheet by its real name for a workbook, empty or unreadable sheets closed). The person's choice is read again from the kept bytes (their SHA-256 must match), then the raw file is dropped (the database refuses `raw` outside `choosing`). Values are never repaired: a wrong encoding is shown broken, not fixed. |
+| upload | `createBatch` | The file is read OUTSIDE any transaction (`files.ts`), the limits checked again in the service; rows kept as read (cells with their Excel type). The kind is only SUGGESTED (`suggestKind`). |
+| kind | `setMapping(…, kind)` | The kind (items, customers, suppliers) is suggested from the column names only when ONE kind has signals (a name or a phone says nothing); otherwise it is empty and the person chooses. A suggestion the person may not import is not offered. Nothing is checked, reviewed or imported until the person confirms the kind (`kind_confirmed`; 409 `import_kind`; the database refuses a checked batch without it). A changed kind first shows that kind's fields and resets the rows to `pending`. |
+| map | `setMapping` | Columns chosen by the person (in the same step as the kind); suggested from Arabic and English header names. Frozen once the first row is imported. |
 | check | `checkBatch` | Every row gets a state: `invalid`, `conflict`, `new`, `possible`, `existing`, `unchanged`. |
 | review | `reviewRows` | create / update / skip / later per row; bulk only for «create every new row», «skip every existing», «skip every refused». Possible matches: same (a candidate offered) / different / later. |
 | import | `importChunk` | At most 100 decided rows per transaction (call again until nothing remains). Each row re-checked at that moment and applied whole or not at all. |
@@ -48,5 +51,5 @@ A code or a phone from an Excel number cell is refused (leading zeros may alread
 
 - Legacy formats other than CSV/XLSX (old `.xls` is refused with a message), vendor connectors, backups (DEFERRED).
 - A manual item, customer or supplier created on its screen at the same moment as an import is not covered by the import's name locks: a duplicate by name is possible (codes are protected by the database).
-- The raw file is not kept; its rows are, with no retention or deletion rule yet (Q-P3-RETENTION-01).
+- The raw file is kept only while the person chooses an encoding or a sheet, and dropped at that choice (a batch left in `choosing` keeps it: no clean-up yet, Q-P3-RETENTION-01); its rows are kept, with no retention or deletion rule yet (Q-P3-RETENTION-01).
 - The cashier does not sell by barcode; units are labels only.

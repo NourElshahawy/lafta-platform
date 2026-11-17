@@ -1756,4 +1756,12 @@ Source: the founder's phase 3 handoff package (`01_DECISIONS_AND_SCOPE.md`, `02_
 
 Built as PROPOSED defaults (not founder decisions; each has an open question): a SKU and a barcode share one code space (Q-P3-CODES-01); a unit is a label with no conversion (Q-P3-UNIT-01); a batch belongs to the person who uploaded it (Q-P3-OWNER-01); the import rights are the screens' own rights (Q-P3-PERM-01); limits and wait times (Q-P3-LIMITS-01); rows kept with no retention rule (Q-P3-RETENTION-01); fields an import may update (Q-P3-FIELDS-01).
 
+Founder direction of 2026-11-17, before owner acceptance (built on the same branch):
+
+| ID | Status | Direction |
+|---|---|---|
+| P3-IMPORT-UX-001 | CONFIRMED (founder direction 2026-11-17) | The kind of a file is suggested from its column names; when unclear or conflicting the person is asked; the person can change it before the import; a guess alone is never relied on. Built: `suggestKind`, the kind confirmed in the mapping step (`kind_confirmed`). Signals and wording: PROPOSED (Q-P3-KIND-01). |
+| P3-IMPORT-UX-002 | CONFIRMED (founder direction 2026-11-17) | Encoding and sheet go under «إعدادات متقدمة»; a CSV's encoding is detected safely, and when not certain or the letters look broken the choice is shown with a real preview; a workbook with several sheets shows their real names and the first is not assumed; values are never changed silently. Built: `inspectImportFile`, status `choosing` (migration 0050). Detection rules: PROPOSED (Q-P3-ENCODING-01). |
+| P3-FORM-LAYOUT-001 | CONFIRMED (founder direction 2026-11-17) | Forms take the full width with no narrow `max-width` and no sideways scroll; a button never presses on or overlaps a field: it gets its own row when space narrows; one spacing system for forms. Built in `globals.css`; checked by `scripts/browser/form-layout.mjs` at desktop, tablet, phone and zoom 125%/150%. |
+
 Nothing of wave 2 is built. No deployment, no merge.
