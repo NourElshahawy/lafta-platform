@@ -21,7 +21,8 @@ import { AppError, notFound } from "@/server/kernel/errors";
 import { lockKey, requestHash } from "@/server/kernel/idempotency";
 import { lockOrder } from "@/server/kernel/lock-order";
 import { createItem, changeItemPrice } from "@/modules/inventory/service";
-import { createCustomer, CUSTOMER_WRITERS } from "@/modules/catalog/service";
+import { createCustomer } from "@/modules/catalog/service";
+import type { Permission } from "@/server/kernel/permissions";
 import { createSupplier } from "@/modules/purchasing/service";
 import { vatStatus } from "@/modules/tax/status";
 import { IMPORT_LIMITS, type Cell, type ParsedFile } from "./files";
@@ -44,10 +45,17 @@ interface BatchRow {
 
 const notYours = () => notFound("import");
 
+/**
+ * Who may import customers: whoever manages sales (sales.manage: the owner, an admin, a branch manager).
+ * Adding ONE customer at the counter or the front desk is open to more people (CUSTOMER_WRITERS); bringing
+ * a whole file of them is not, and a cashier's or a receptionist's menu stays as it was (PROPOSED, Q-P3-PERM-01).
+ */
+export const IMPORT_CUSTOMER_WRITERS: readonly Permission[] = ["sales.manage"];
+
 /** The right to create (and update) this kind of record, as the screens require it. */
 function requireWrite(ctx: Ctx, kind: ImportKind): void {
   if (kind === "items") requireInAnyBranch(ctx.access, "inventory.manage");
-  else if (kind === "customers") requireAnyOf(ctx.access, CUSTOMER_WRITERS);
+  else if (kind === "customers") requireAnyOf(ctx.access, IMPORT_CUSTOMER_WRITERS);
   else requireInAnyBranch(ctx.access, "purchase.manage");
 }
 

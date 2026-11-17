@@ -309,7 +309,7 @@ describe("A11/A25: two imports updating the same records in opposite orders", ()
 });
 
 describe("A12/A13/A14/A21/A22: who may do it, whose batch it is, and what changed meanwhile", () => {
-  it("A12: another member's batch is not found; without the right nothing starts; a cashier may import customers but not items", async () => {
+  it("A12: another member's batch is not found; without the right nothing starts; a cashier imports nothing; a branch manager may import customers", async () => {
     const org = await newOrg("صلاحيات الاستيراد");
     const admin = await addTeamMember(org, "admin");
     const cashier = await addTeamMember(org, "receptionist", org.branchId);
@@ -322,7 +322,9 @@ describe("A12/A13/A14/A21/A22: who may do it, whose batch it is, and what change
       () => as(admin, org.orgId, (tx, ctx) => batchReportCsv(tx, ctx, id)), () => as(admin, org.orgId, (tx, ctx) => setMapping(tx, ctx, id, ITEM_MAP)),
     ]) expect(await code(op())).toBe("not_found");
     expect(await code(upload(org, cashier, "items", ITEM_HEAD + "x,,1,,,,\n"))).toBe("forbidden");
-    expect(await code(upload(org, cashier, "customers", "الاسم\nعميل\n"))).toBe("ok");
+    expect(await code(upload(org, cashier, "customers", "الاسم\nعميل\n"))).toBe("forbidden"); // one customer at the counter, never a file (Q-P3-PERM-01)
+    const manager = await addTeamMember(org, "branch_manager", org.branchId); // sales.manage
+    expect(await code(upload(org, manager, "customers", "الاسم\nعميل\n"))).toBe("ok");
     expect(await code(upload(org, accountant, "customers", "الاسم\nعميل\n"))).toBe("forbidden");
     expect(await code(as(provider, org.orgId, (tx, ctx) => myBatches(tx, ctx)))).toBe("forbidden");
     expect(await code(upload(org, provider, "suppliers", "الاسم\nمورد\n"))).toBe("forbidden");

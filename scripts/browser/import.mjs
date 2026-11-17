@@ -150,11 +150,12 @@ try {
   await submit(`[...document.querySelectorAll('form')].find((f) => f.querySelector('input[name=batchId]') && /نفّذ|كمّل/.test(f.innerText)).requestSubmit()`);
   check('after «different» both rows are added as new customers', /اتنفّذ 2 سطر/.test((await flash()).ok || ''), JSON.stringify(await flash()));
 
-  // ---- the cashier: customers only
+  // ---- the cashier: no import (one customer at the counter, never a file: Q-P3-PERM-01)
   await signIn(A.cashier);
+  await go('/app/erp/pos');
+  check('the cashier\'s menu offers no import', !(await p.eval(`!![...document.querySelectorAll('a')].find((a) => a.getAttribute('href') === '/app/erp/import')`)));
   await go('/app/erp/import');
-  const kinds = await p.eval(`[...document.querySelectorAll('select[name=kind] option')].map((o) => o.value)`);
-  check('the cashier may import customers only (as on the customers screen), not items or suppliers', kinds.join() === 'customers', kinds.join());
+  check('the import page tells the cashier it needs a right, in place (no error screen)', /الاستيراد محتاج صلاحية/.test(await text()));
   await go(`/app/erp/import/${itemsBatch}`);
   check('the cashier does not see the owner\'s import', /مش موجود، أو مش من ملفاتك/.test(await text()));
 
