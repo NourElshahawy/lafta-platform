@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { withOrg } from "@/server/kernel/db";
 import { can } from "@/server/kernel/access";
-import { itemPriceHistory, listItems } from "@/modules/inventory/service";
+import { itemBarcodes, itemPriceHistory, listItems } from "@/modules/inventory/service";
 import { getOrganization } from "@/modules/orgs/service";
 import { Flash } from "../../../flash";
 import { errorMessage, money, requireSession } from "../../../lib";
@@ -17,6 +17,7 @@ export default async function ItemPricePage({ params, searchParams }: { params: 
     d = await withOrg(user.id, org.id, async (tx, ctx) => ({
       item: (await listItems(tx, ctx)).find((i) => i.id === itemId) ?? null,
       history: await itemPriceHistory(tx, ctx, itemId),
+      barcodes: await itemBarcodes(tx, ctx, itemId),
       canPrice: can(ctx.access, "price.manage"),
       canManage: ctx.access.grants.has("inventory.manage"),
       tz: (await getOrganization(tx)).timezone,
@@ -56,6 +57,13 @@ export default async function ItemPricePage({ params, searchParams }: { params: 
           <button type="submit" className="secondary">احفظ</button>
           <p className="muted small">الحد الأقصى 3 أرقام عشرية مؤقتًا لحد ما يتحدد عدد الكسور لكل وحدة. المستندات القديمة مش بتتغير.</p>
         </form>
+      )}
+      {d.barcodes.length > 0 && (
+        <>
+          <h3>الباركود</h3>
+          <ul>{d.barcodes.map((b) => <li key={b.barcode}><bdi dir="ltr">{b.barcode}</bdi> · {b.unit}</li>)}</ul>
+          <p className="muted small">كل باركود بتاع الصنف ده بس جوه الشركة. الوحدة اسم بس: مفيش تحويل بين الوحدات ولا سعر مختلف ليها لحد ما يتقرر.</p>
+        </>
       )}
       <h3>تاريخ السعر</h3>
       {d.history.length === 0 ? <p className="muted">مفيش تغييرات متسجّلة.</p> : (

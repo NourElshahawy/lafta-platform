@@ -113,6 +113,17 @@ export async function changeItemPrice(
   return { oldPrice, newPrice: d.newPrice };
 }
 
+/**
+ * The barcodes of an item (ERP phase 3, P3-DATA-IMPORT-007): each one the item's alone in the company,
+ * with the selling or packaging unit it is printed on. A unit is a label: no conversion is stored.
+ */
+export async function itemBarcodes(tx: Tx, ctx: Ctx, itemId: string): Promise<{ barcode: string; unit: string }[]> {
+  requireInAnyBranch(ctx.access, "inventory.view");
+  if (!z.uuid().safeParse(itemId).success) throw notFound("item");
+  const r = await tx.query<{ barcode: string; unit: string }>("SELECT barcode, unit FROM item_barcodes WHERE item_id = $1 ORDER BY created_at, id", [itemId]);
+  return r.rows;
+}
+
 export interface PriceChangeView { oldPrice: number | null; newPrice: number; reason: string; changedBy: string; changedAt: string }
 
 export async function itemPriceHistory(tx: Tx, ctx: Ctx, itemId: string): Promise<PriceChangeView[]> {

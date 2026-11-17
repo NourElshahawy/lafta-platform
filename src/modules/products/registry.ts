@@ -71,6 +71,8 @@ export const SYSTEMS: readonly SystemInfo[] = [
       { labelAr: "الأصناف", href: "/app/erp/items", permission: "inventory.view", groupAr: "الأصناف والمخزون" },
       { labelAr: "المخزون", href: "/app/erp/stock", permission: "inventory.view", groupAr: "الأصناف والمخزون" },
       { labelAr: "التصنيع", href: "/app/erp/manufacturing", permission: "manufacturing.manage", groupAr: "الأصناف والمخزون" },
+      // Whoever may add items, suppliers or customers (the same rights as their own screens; CUSTOMER_WRITERS).
+      { labelAr: "استيراد من ملف", href: "/app/erp/import", permission: ["inventory.manage", "purchase.manage", "booking.manage", "crm.manage", "pos.sell", "sales.manage"], groupAr: "الأصناف والمخزون" },
       { labelAr: "المشتريات", href: "/app/erp/purchases", permission: "purchase.manage", groupAr: "المشتريات والموردون" },
       { labelAr: "الخزنة والبنك", href: "/app/erp/treasury", permission: "journal.view", groupAr: "الحسابات والخزنة" },
       { labelAr: "المرتبات", href: "/app/erp/payroll", permission: "payroll.manage", groupAr: "الحسابات والخزنة" },
