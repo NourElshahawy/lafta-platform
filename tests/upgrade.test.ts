@@ -15,6 +15,35 @@ const dbName = upgradeDbName("test"); // dropped and rebuilt: derived from the i
 const ownerUrl = `postgres://lafta_owner:lafta_owner@${host}:${port}/${dbName}`;
 const superUrl = adminUrl.replace(/\/[^/]*$/, `/${dbName}`);
 
+describe("upgrading a database with import batches (phase 3)", () => {
+  it("0050: import batches made before it had their kind chosen by the person, so they count as confirmed (checked or not)", async () => {
+    const su2 = new Client({ connectionString: superUrl });
+    await bootstrap({ adminUrl, dbName, ownerPassword: "lafta_owner", appPassword: "lafta_app", reset: true });
+    await migrate(ownerUrl, () => {}, "0049_import_wave1.sql");
+    await su2.connect();
+    try {
+      const orgId = (await su2.query<{ id: string }>("INSERT INTO organizations (name, business_type) VALUES ('استيراد قديم', 'retail') RETURNING id")).rows[0]!.id;
+      const userId = (await su2.query<{ id: string }>("INSERT INTO users (email, name) VALUES ('old-import@example.com', 'قديم') RETURNING id")).rows[0]!.id;
+      const batch = (status: string) => su2.query<{ id: string }>(
+        `INSERT INTO import_batches (org_id, kind, created_by, file_name, file_sha256, file_bytes, file_format, header, row_count, status, checked_at)
+         VALUES ($1, 'customers', $2, 'old.csv', repeat('a', 64), 10, 'csv', '["الاسم"]', 1, $3, CASE WHEN $3 = 'checked' THEN now() END) RETURNING id`,
+        [orgId, userId, status],
+      ).then((r) => r.rows[0]!.id);
+      const checked = await batch("checked");
+      const uploaded = await batch("uploaded");
+
+      await migrate(ownerUrl, () => {});
+
+      const rows = await su2.query<{ id: string; kind_confirmed: boolean; status: string }>("SELECT id, kind_confirmed, status FROM import_batches WHERE org_id = $1", [orgId]);
+      expect(Object.fromEntries(rows.rows.map((r) => [r.id, [r.status, r.kind_confirmed]]))).toEqual({ [checked]: ["checked", true], [uploaded]: ["uploaded", true] });
+      // FORCE is back after the backfill.
+      expect((await su2.query("SELECT relforcerowsecurity FROM pg_class WHERE relname = 'import_batches'")).rows).toEqual([{ relforcerowsecurity: true }]);
+    } finally {
+      await su2.end();
+    }
+  });
+});
+
 describe("upgrading an existing database", () => {
   const su = new Client({ connectionString: superUrl });
   afterAll(() => su.end());
@@ -69,4 +98,5 @@ describe("upgrading an existing database", () => {
     // Old business types are still valid.
     expect((await su.query("SELECT business_type FROM organizations WHERE id = $1", [orgId])).rows[0]).toEqual({ business_type: "salon" });
   });
+
 });

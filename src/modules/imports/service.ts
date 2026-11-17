@@ -25,9 +25,9 @@ import { createCustomer } from "@/modules/catalog/service";
 import type { Permission } from "@/server/kernel/permissions";
 import { createSupplier } from "@/modules/purchasing/service";
 import { vatStatus } from "@/modules/tax/status";
-import { IMPORT_LIMITS, type Cell, type ParsedFile } from "./files";
+import { IMPORT_LIMITS, type Cell, type Inspection, type ParsedFile } from "./files";
 import {
-  checkMapping, FIELDS, IMPORT_KINDS, nameKey, phoneKey, readRow, suggestMapping, wave2Columns,
+  checkMapping, FIELDS, IMPORT_KINDS, nameKey, phoneKey, readRow, suggestKind, suggestMapping, wave2Columns,
   type CustomerData, type ImportKind, type Issue, type ItemData, type Mapping, type RowData, type SupplierData,
 } from "./fields";
 
@@ -39,9 +39,12 @@ export type Decision = "create" | "update" | "skip" | "later";
 export type Candidate = { id: string } | { row: number };
 
 interface BatchRow {
-  id: string; kind: ImportKind; created_by: string; file_name: string; file_sha256: string; file_format: string; sheet: string | null; encoding: string | null;
-  header: string[]; row_count: number; mapping: Mapping | null; status: "uploaded" | "checked"; created_at: Date; checked_at: Date | null; started_at: Date | null;
+  id: string; kind: ImportKind | null; suggested_kind: ImportKind | null; kind_confirmed: boolean; created_by: string; file_name: string; file_sha256: string; file_format: string;
+  sheet: string | null; encoding: string | null; header: string[]; row_count: number; mapping: Mapping | null; status: "choosing" | "uploaded" | "checked";
+  created_at: Date; checked_at: Date | null; started_at: Date | null; choices: Inspection | null;
 }
+const BATCH_COLUMNS = `id, kind, suggested_kind, kind_confirmed, created_by, file_name, file_sha256, file_format, sheet, encoding, header, row_count, mapping, status,
+  created_at, checked_at, started_at, choices`;
 
 const notYours = () => notFound("import");
 
@@ -64,13 +67,24 @@ export function importableKinds(ctx: Ctx): ImportKind[] {
   return IMPORT_KINDS.filter((k) => { try { requireWrite(ctx, k); return true; } catch { return false; } });
 }
 
+/** A batch whose kind is chosen needs that kind's right; one not chosen yet, the right to import something. */
+function requireBatchRight(ctx: Ctx, b: { kind: ImportKind | null }): void {
+  if (b.kind) requireWrite(ctx, b.kind);
+  else if (!importableKinds(ctx).length) requireWrite(ctx, "items");
+}
+
+type ReadyBatch = BatchRow & { kind: ImportKind };
+/** A batch whose kind the person confirmed (the database refuses a checked batch without one). */
+function ready(b: BatchRow): ReadyBatch {
+  if (!b.kind || !b.kind_confirmed) throw new AppError(409, "import_kind", "اختار نوع البيانات وأكّد مطابقة الأعمدة الأول.");
+  return b as ReadyBatch;
+}
+
 /** The batch, locked, if it is the caller's own. Another person's batch, or another company's, is not found. */
 async function ownBatch(tx: Tx, ctx: Ctx, batchId: string, lock: boolean): Promise<BatchRow> {
   if (!/^[0-9a-f-]{36}$/i.test(batchId)) throw notYours();
   if (lock) lockOrder(tx, "document", `import:${batchId}`);
-  const r = await tx.query<BatchRow>(
-    `SELECT id, kind, created_by, file_name, file_sha256, file_format, sheet, encoding, header, row_count, mapping, status, created_at, checked_at, started_at
-       FROM import_batches WHERE id = $1 ${lock ? "FOR UPDATE" : ""}`, [batchId]);
+  const r = await tx.query<BatchRow>(`SELECT ${BATCH_COLUMNS} FROM import_batches WHERE id = $1 ${lock ? "FOR UPDATE" : ""}`, [batchId]);
   const b = r.rows[0];
   if (!b || b.created_by !== ctx.userId) throw notYours();
   return b;
@@ -78,57 +92,154 @@ async function ownBatch(tx: Tx, ctx: Ctx, batchId: string, lock: boolean): Promi
 
 // ---------------------------------------------------------------- upload
 
-export interface NewBatch { kind: ImportKind; fileName: string; content: Buffer; parsed: ParsedFile }
+/**
+ * The kind a file is given at upload: the suggestion from its column names when it is one the person
+ * may import, otherwise none. It is a SUGGESTION: nothing is checked until the person confirms it or
+ * picks another in the mapping step (setMapping), so a guess alone never decides where data goes.
+ */
+function kindAtUpload(ctx: Ctx, header: string[], explicit: ImportKind | null): { kind: ImportKind | null; suggested: ImportKind | null } {
+  const allowed = importableKinds(ctx);
+  if (!allowed.length) requireWrite(ctx, "items");
+  if (explicit) { requireWrite(ctx, explicit); return { kind: explicit, suggested: suggestKind(header).kind }; }
+  const suggested = suggestKind(header).kind;
+  return { kind: suggested && allowed.includes(suggested) ? suggested : null, suggested };
+}
 
-export async function createBatch(tx: Tx, ctx: Ctx, input: NewBatch): Promise<{ id: string; sameFileAs: string | null }> {
-  await authorize(tx, ctx);
-  if (!IMPORT_KINDS.includes(input.kind)) throw new AppError(400, "invalid", "اختار نوع البيانات: أصناف أو عملاء أو موردين.");
-  requireWrite(ctx, input.kind);
-  const p = input.parsed;
+function checkParsed(content: Buffer, p: ParsedFile): void {
   // The parsed shape is checked again here: the service never trusts its caller for the limits.
-  if (input.content.length === 0 || input.content.length > IMPORT_LIMITS.fileBytes) throw new AppError(400, "file_too_big", "الملف أكبر من 5 ميجا.");
+  if (content.length === 0 || content.length > IMPORT_LIMITS.fileBytes) throw new AppError(400, "file_too_big", "الملف أكبر من 5 ميجا.");
   if (p.header.length === 0 || p.header.length > IMPORT_LIMITS.columns || p.rows.length > IMPORT_LIMITS.rows) throw new AppError(400, "file_too_big", "الملف أكبر من المسموح.");
   if (p.rows.length === 0) throw new AppError(400, "file_empty", "الملف فيه أسماء الأعمدة بس، من غير أي سطر بيانات.");
   for (const r of p.rows) for (const c of r.cells) if (c && c[1].length > IMPORT_LIMITS.cellChars) throw new AppError(400, "file_too_big", `خانة طويلة جدًا في السطر ${r.rowNo}.`);
-  const fileName = (input.fileName || "ملف").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 200) || "ملف";
-  const sha = createHash("sha256").update(input.content).digest("hex");
-  const same = await tx.query<{ id: string }>(
-    "SELECT id FROM import_batches WHERE file_sha256 = $1 AND kind = $2 AND created_by = $3 ORDER BY created_at DESC LIMIT 1", [sha, input.kind, ctx.userId]);
-  const b = await tx.query<{ id: string }>(
-    `INSERT INTO import_batches (org_id, kind, created_by, file_name, file_sha256, file_bytes, file_format, sheet, encoding, header, row_count, mapping)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
-    [ctx.orgId, input.kind, ctx.userId, fileName, sha, input.content.length, p.format, p.sheet, p.encoding, JSON.stringify(p.header), p.rows.length,
-      JSON.stringify(suggestMapping(input.kind, p.header))],
-  );
-  const id = b.rows[0]!.id;
+}
+
+async function insertRows(tx: Tx, ctx: Ctx, batchId: string, p: ParsedFile): Promise<void> {
   for (let i = 0; i < p.rows.length; i += 500) {
     const part = p.rows.slice(i, i + 500);
     await tx.query(
       `INSERT INTO import_rows (org_id, batch_id, row_no, cells)
        SELECT $1, $2, n, c FROM unnest($3::int[], $4::jsonb[]) AS t(n, c)`,
-      [ctx.orgId, id, part.map((r) => r.rowNo), part.map((r) => JSON.stringify(r.cells))],
+      [ctx.orgId, batchId, part.map((r) => r.rowNo), part.map((r) => JSON.stringify(r.cells))],
     );
   }
-  await audit(tx, ctx, "import.upload", "import_batch", id, { kind: input.kind, rows: p.rows.length, format: p.format, sha256: sha });
-  return { id, sameFileAs: same.rows[0]?.id ?? null };
 }
 
-// ---------------------------------------------------------------- mapping
+const cleanName = (n: string) => (n || "ملف").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 200) || "ملف";
+const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
-export async function setMapping(tx: Tx, ctx: Ctx, batchId: string, mapping: Mapping): Promise<void> {
+async function sameFile(tx: Tx, ctx: Ctx, sha: string): Promise<string | null> {
+  const r = await tx.query<{ id: string }>("SELECT id FROM import_batches WHERE file_sha256 = $1 AND created_by = $2 ORDER BY created_at DESC LIMIT 1", [sha, ctx.userId]);
+  return r.rows[0]?.id ?? null;
+}
+
+/** `kind` is for an explicit choice (tests, a future API); the screens upload without one and the kind is suggested. */
+export interface NewBatch { kind?: ImportKind | null; fileName: string; content: Buffer; parsed: ParsedFile }
+
+export async function createBatch(tx: Tx, ctx: Ctx, input: NewBatch): Promise<{ id: string; sameFileAs: string | null; kind: ImportKind | null; suggested: ImportKind | null }> {
+  await authorize(tx, ctx);
+  if (input.kind && !IMPORT_KINDS.includes(input.kind)) throw new AppError(400, "invalid", "نوع البيانات لازم يكون أصناف أو عملاء أو موردين.");
+  const p = input.parsed;
+  checkParsed(input.content, p);
+  const { kind, suggested } = kindAtUpload(ctx, p.header, input.kind ?? null);
+  const sha = sha256(input.content);
+  const sameFileAs = await sameFile(tx, ctx, sha);
+  const b = await tx.query<{ id: string }>(
+    `INSERT INTO import_batches (org_id, kind, suggested_kind, created_by, file_name, file_sha256, file_bytes, file_format, sheet, encoding, header, row_count, mapping)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+    [ctx.orgId, kind, suggested, ctx.userId, cleanName(input.fileName), sha, input.content.length, p.format, p.sheet, p.encoding, JSON.stringify(p.header), p.rows.length,
+      JSON.stringify(kind ? suggestMapping(kind, p.header) : {})],
+  );
+  const id = b.rows[0]!.id;
+  await insertRows(tx, ctx, id, p);
+  await audit(tx, ctx, "import.upload", "import_batch", id, { kind, suggested, rows: p.rows.length, format: p.format, sha256: sha });
+  return { id, sameFileAs, kind, suggested };
+}
+
+/**
+ * A file that needs a choice before it can be read (an uncertain CSV encoding, a workbook with more than
+ * one sheet holding data): kept as uploaded, with each option's real first rows, until the person chooses.
+ */
+export async function createPendingBatch(tx: Tx, ctx: Ctx, input: { fileName: string; content: Buffer; inspection: Inspection }): Promise<{ id: string }> {
+  await authorize(tx, ctx);
+  if (!importableKinds(ctx).length) requireWrite(ctx, "items");
+  if (input.content.length === 0 || input.content.length > IMPORT_LIMITS.fileBytes) throw new AppError(400, "file_too_big", "الملف أكبر من 5 ميجا.");
+  if (!input.inspection.needsChoice) throw new AppError(400, "invalid", "الملف ده مش محتاج اختيار.");
+  const sha = sha256(input.content);
+  const b = await tx.query<{ id: string }>(
+    `INSERT INTO import_batches (org_id, created_by, file_name, file_sha256, file_bytes, file_format, header, row_count, status, raw, choices)
+     VALUES ($1, $2, $3, $4, $5, $6, '[]', 0, 'choosing', $7, $8) RETURNING id`,
+    [ctx.orgId, ctx.userId, cleanName(input.fileName), sha, input.content.length, input.inspection.format, input.content, JSON.stringify(input.inspection)],
+  );
+  await audit(tx, ctx, "import.upload_pending", "import_batch", b.rows[0]!.id, { format: input.inspection.format, sha256: sha });
+  return { id: b.rows[0]!.id };
+}
+
+/** The kept file of a batch waiting for a choice (read outside any lock by the caller, which parses it). */
+export async function pendingFile(tx: Tx, ctx: Ctx, batchId: string): Promise<{ content: Buffer; fileName: string; choices: Inspection }> {
+  const b = await ownBatch(tx, ctx, batchId, false);
+  requireBatchRight(ctx, b);
+  if (b.status !== "choosing") throw new AppError(409, "import_chosen", "الملف ده اتقرا خلاص.");
+  const r = await tx.query<{ raw: Buffer }>("SELECT raw FROM import_batches WHERE id = $1", [b.id]);
+  return { content: r.rows[0]!.raw, fileName: b.file_name, choices: b.choices! };
+}
+
+/** Reads the kept file with the person's choice (parsed by the caller), stores its rows and drops the file. */
+export async function confirmFileChoice(tx: Tx, ctx: Ctx, batchId: string, input: { content: Buffer; parsed: ParsedFile }): Promise<{ kind: ImportKind | null; suggested: ImportKind | null }> {
   await authorize(tx, ctx);
   const b = await ownBatch(tx, ctx, batchId, true);
-  requireWrite(ctx, b.kind);
-  if (b.started_at) throw new AppError(409, "import_started", "الاستيراد بدأ من الملف ده، فمطابقة الأعمدة اتقفلت. لو محتاج تغيّرها ارفع الملف تاني.");
-  const clean: Mapping = {};
-  for (const [k, v] of Object.entries(mapping)) if (Number.isInteger(v) && v >= 0) clean[k] = v;
-  const problems = checkMapping(b.kind, b.header, clean);
-  if (problems.length) throw new AppError(400, "import_mapping", problems.map((p) => p.ar).join(" "));
-  await tx.query("UPDATE import_batches SET mapping = $2, status = 'uploaded', checked_at = NULL WHERE id = $1", [b.id, JSON.stringify(clean)]);
+  requireBatchRight(ctx, b);
+  if (b.status !== "choosing") throw new AppError(409, "import_chosen", "الملف ده اتقرا خلاص.");
+  if (sha256(input.content) !== b.file_sha256) throw new AppError(409, "import_file_changed", "الملف اتغيّر. ارفعه تاني.");
+  const p = input.parsed;
+  checkParsed(input.content, p);
+  const opts = b.choices;
+  if (p.format === "xlsx" && !opts?.sheets?.options.some((o) => o.name === p.sheet && !o.error && o.rows > 0)) throw new AppError(400, "invalid", "اختار شيت من الشيتات اللي فيها بيانات.");
+  if (p.format === "csv" && !["utf-8", "windows-1256", "utf-16le", "utf-16be"].includes(p.encoding ?? "")) throw new AppError(400, "invalid", "اختار ترميز.");
+  const { kind, suggested } = kindAtUpload(ctx, p.header, null);
   await tx.query(
+    `UPDATE import_batches SET kind = $2, suggested_kind = $3, header = $4, row_count = $5, sheet = $6, encoding = $7, mapping = $8,
+            status = 'uploaded', raw = NULL, choices = NULL WHERE id = $1`,
+    [b.id, kind, suggested, JSON.stringify(p.header), p.rows.length, p.sheet, p.encoding, JSON.stringify(kind ? suggestMapping(kind, p.header) : {})],
+  );
+  await insertRows(tx, ctx, b.id, p);
+  await audit(tx, ctx, "import.file_choice", "import_batch", b.id, { sheet: p.sheet, encoding: p.encoding, rows: p.rows.length, kind, suggested });
+  return { kind, suggested };
+}
+
+// ---------------------------------------------------------------- kind and mapping
+
+/**
+ * Confirms the kind and saves the mapping. A kind different from the batch's present one (or the first
+ * one chosen) is set, the columns are suggested again for it and NOTHING is checked: the person sees
+ * that kind's fields first (`kindChanged`). The same kind is confirmed with the mapping given.
+ */
+export async function setMapping(tx: Tx, ctx: Ctx, batchId: string, mapping: Mapping, kind?: ImportKind): Promise<{ kindChanged: boolean }> {
+  await authorize(tx, ctx);
+  const b = await ownBatch(tx, ctx, batchId, true);
+  if (b.status === "choosing") throw new AppError(409, "import_choosing", "اختار الترميز أو الشيت الأول.");
+  if (b.started_at) throw new AppError(409, "import_started", "الاستيراد بدأ من الملف ده، فمطابقة الأعمدة اتقفلت. لو محتاج تغيّرها ارفع الملف تاني.");
+  if (kind !== undefined && !IMPORT_KINDS.includes(kind)) throw new AppError(400, "invalid", "اختار نوع البيانات: أصناف أو عملاء أو موردين.");
+  const target = kind ?? b.kind;
+  if (!target) throw new AppError(400, "import_kind", "اختار نوع البيانات اللي في الملف: أصناف أو عملاء أو موردين.");
+  requireWrite(ctx, target);
+  const resetRows = () => tx.query(
     `UPDATE import_rows SET data = NULL, state = 'pending', issues = '[]', match_id = NULL, candidates = '[]', snapshot = NULL,
             decision = NULL, decided_by = NULL, decided_at = NULL WHERE batch_id = $1`, [b.id]);
-  await audit(tx, ctx, "import.mapping", "import_batch", b.id, { mapping: clean });
+  if (target !== b.kind) {
+    await tx.query("UPDATE import_batches SET kind = $2, kind_confirmed = true, mapping = $3, status = 'uploaded', checked_at = NULL WHERE id = $1",
+      [b.id, target, JSON.stringify(suggestMapping(target, b.header))]);
+    await resetRows();
+    await audit(tx, ctx, "import.kind", "import_batch", b.id, { from: b.kind, to: target, suggested: b.suggested_kind });
+    return { kindChanged: true };
+  }
+  const clean: Mapping = {};
+  for (const [k, v] of Object.entries(mapping)) if (Number.isInteger(v) && v >= 0) clean[k] = v;
+  const problems = checkMapping(target, b.header, clean);
+  if (problems.length) throw new AppError(400, "import_mapping", problems.map((p) => p.ar).join(" "));
+  await tx.query("UPDATE import_batches SET mapping = $2, kind_confirmed = true, status = 'uploaded', checked_at = NULL WHERE id = $1", [b.id, JSON.stringify(clean)]);
+  await resetRows();
+  await audit(tx, ctx, "import.mapping", "import_batch", b.id, { kind: target, mapping: clean });
+  return { kindChanged: false };
 }
 
 // ---------------------------------------------------------------- what the company already has
@@ -337,7 +448,7 @@ async function writeRows(tx: Tx, rows: { id: string; data: RowData | null; state
 
 export async function checkBatch(tx: Tx, ctx: Ctx, batchId: string): Promise<Record<RowState, number>> {
   await authorize(tx, ctx);
-  const b = await ownBatch(tx, ctx, batchId, true);
+  const b = ready(await ownBatch(tx, ctx, batchId, true));
   requireWrite(ctx, b.kind);
   if (b.started_at) throw new AppError(409, "import_started", "الاستيراد بدأ من الملف ده، فالفحص اتقفل. صلّح الباقي وارفعه في ملف جديد.");
   const mapping = b.mapping ?? {};
@@ -392,7 +503,7 @@ const ALLOWED: Record<Decision, RowState[]> = {
 
 export async function reviewRows(tx: Tx, ctx: Ctx, batchId: string, a: ReviewAction): Promise<number> {
   await authorize(tx, ctx);
-  const b = await ownBatch(tx, ctx, batchId, true);
+  const b = ready(await ownBatch(tx, ctx, batchId, true));
   requireWrite(ctx, b.kind);
   if (b.status !== "checked") throw new AppError(409, "import_not_checked", "افحص الملف الأول.");
   const decide = async (ids: string[] | null, states: RowState[], decision: Decision): Promise<number> => {
@@ -469,7 +580,7 @@ class RowRefused extends Error {
 const changed = (ar: string): Issue => ({ field: null, code: "changed_since_review", ar });
 
 /** A fresh index limited to what this chunk needs is not worth the complexity: the whole index is read once per chunk, under the identity locks. */
-async function applyRow(tx: Tx, ctx: Ctx, b: BatchRow, row: StoredRow, ix: Index): Promise<{ state: RowState; resultId: string | null }> {
+async function applyRow(tx: Tx, ctx: Ctx, b: ReadyBatch, row: StoredRow, ix: Index): Promise<{ state: RowState; resultId: string | null }> {
   if (row.decision === "skip") return { state: "skipped", resultId: null };
   const data = row.data!;
   const reason = `استيراد من ملف «${b.file_name}» سطر ${row.row_no}`;
@@ -560,7 +671,7 @@ async function applyRow(tx: Tx, ctx: Ctx, b: BatchRow, row: StoredRow, ix: Index
  */
 export async function importChunk(tx: Tx, ctx: Ctx, batchId: string): Promise<{ done: number; remaining: number; refused: number }> {
   await authorize(tx, ctx);
-  const b = await ownBatch(tx, ctx, batchId, true);
+  const b = ready(await ownBatch(tx, ctx, batchId, true));
   requireWrite(ctx, b.kind);
   if (b.status !== "checked") throw new AppError(409, "import_not_checked", "افحص الملف الأول.");
   const rows = (await tx.query<StoredRow>(
@@ -611,7 +722,7 @@ export async function importChunk(tx: Tx, ctx: Ctx, batchId: string): Promise<{ 
 // ---------------------------------------------------------------- reading
 
 export interface BatchSummary {
-  id: string; kind: ImportKind; fileName: string; format: string; sheet: string | null; encoding: string | null; rowCount: number; status: string;
+  id: string; kind: ImportKind | null; suggestedKind: ImportKind | null; kindConfirmed: boolean; fileName: string; format: string; sheet: string | null; encoding: string | null; rowCount: number; status: string;
   createdAt: string; checkedAt: string | null; startedAt: string | null; counts: Record<string, number>; decided: Record<string, number>;
   /** Rows decided (create, update, skip) and not applied yet. */
   toRun: number;
@@ -631,7 +742,7 @@ async function countsOf(tx: Tx, batchId: string): Promise<{ counts: Record<strin
 }
 
 const summary = (b: BatchRow, c: { counts: Record<string, number>; decided: Record<string, number>; toRun: number }): BatchSummary => ({
-  id: b.id, kind: b.kind, fileName: b.file_name, format: b.file_format, sheet: b.sheet, encoding: b.encoding, rowCount: b.row_count, status: b.status,
+  id: b.id, kind: b.kind, suggestedKind: b.suggested_kind, kindConfirmed: b.kind_confirmed, fileName: b.file_name, format: b.file_format, sheet: b.sheet, encoding: b.encoding, rowCount: b.row_count, status: b.status,
   createdAt: b.created_at.toISOString(), checkedAt: b.checked_at?.toISOString() ?? null, startedAt: b.started_at?.toISOString() ?? null, ...c,
 });
 
@@ -640,9 +751,11 @@ export async function myBatches(tx: Tx, ctx: Ctx): Promise<BatchSummary[]> {
   const kinds = importableKinds(ctx);
   if (!kinds.length) requireWrite(ctx, "items");
   const r = await tx.query<BatchRow>(
-    `SELECT id, kind, created_by, file_name, file_sha256, file_format, sheet, encoding, header, row_count, mapping, status, created_at, checked_at, started_at
-       FROM import_batches WHERE created_by = $1 ORDER BY created_at DESC LIMIT 50`, [ctx.userId]);
-  return Promise.all(r.rows.map(async (b) => summary(b, await countsOf(tx, b.id))));
+    `SELECT ${BATCH_COLUMNS} FROM import_batches WHERE created_by = $1 ORDER BY created_at DESC LIMIT 50`, [ctx.userId]);
+  // One query at a time: a transaction is one connection.
+  const out: BatchSummary[] = [];
+  for (const b of r.rows) out.push(summary(b, await countsOf(tx, b.id)));
+  return out;
 }
 
 export interface RowView {
@@ -653,6 +766,8 @@ export interface RowView {
 export interface BatchView extends BatchSummary {
   header: string[]; mapping: Mapping; fields: { key: string; ar: string; required: boolean }[]; ignoredColumns: string[]; vatRegistered: boolean;
   rows: RowView[]; shown: RowState | "decided" | null; total: number;
+  /** Kinds this person may import, the signals of each in the column names, and (while choosing) the file options. */
+  kinds: ImportKind[]; kindSignals: Record<ImportKind, string[]>; choices: Inspection | null;
 }
 
 const nameOfRecord = async (tx: Tx, kind: ImportKind, ids: string[]): Promise<Map<string, string>> => {
@@ -665,7 +780,7 @@ const nameOfRecord = async (tx: Tx, kind: ImportKind, ids: string[]): Promise<Ma
 
 export async function batchView(tx: Tx, ctx: Ctx, batchId: string, show: RowState | "decided" | null, limit = 200): Promise<BatchView> {
   const b = await ownBatch(tx, ctx, batchId, false);
-  requireWrite(ctx, b.kind);
+  requireBatchRight(ctx, b);
   const c = await countsOf(tx, b.id);
   const ix = { vatRegistered: (await vatStatus(tx)) === "registered" };
   const where = show === "decided" ? "AND decision IN ('create', 'update', 'skip') AND done_at IS NULL" : show ? "AND state = $2" : "";
@@ -674,18 +789,19 @@ export async function batchView(tx: Tx, ctx: Ctx, batchId: string, show: RowStat
       show === "decided" ? [b.id] : [b.id, show])).rows
     : [];
   const ids = [...new Set(rows.flatMap((r) => [r.match_id, ...r.candidates.filter((x): x is { id: string } => "id" in x).map((x) => x.id)]).filter((x): x is string => !!x))];
-  const names = await nameOfRecord(tx, b.kind, ids);
+  const names = b.kind ? await nameOfRecord(tx, b.kind, ids) : new Map<string, string>();
   const view: RowView[] = rows.map((r) => ({
     id: r.id, rowNo: r.row_no, state: r.state, decision: r.decision, issues: r.issues, data: r.data,
     cells: (r.cells as Cell[]).map((x) => (x ? (x[0] === "f" ? "(معادلة)" : x[1]) : "")),
     matchName: r.match_id ? names.get(r.match_id) ?? null : null,
-    changes: r.snapshot && r.data && (r.state === "existing" || r.state === "unchanged") ? changesOf(b.kind, r.snapshot, r.data, ix.vatRegistered).changes : [],
+    changes: b.kind && r.snapshot && r.data && (r.state === "existing" || r.state === "unchanged") ? changesOf(b.kind, r.snapshot, r.data, ix.vatRegistered).changes : [],
     candidates: r.candidates.map((x) => ("id" in x ? { key: x.id, label: names.get(x.id) ?? "سجل موجود", candidate: x } : { key: `row-${x.row}`, label: `السطر ${x.row} في نفس الملف`, candidate: x })),
   }));
   return {
-    ...summary(b, c), header: b.header, mapping: b.mapping ?? {}, fields: FIELDS[b.kind].map((f) => ({ key: f.key, ar: f.ar, required: !!f.required })),
+    ...summary(b, c), header: b.header, mapping: b.mapping ?? {}, fields: b.kind ? FIELDS[b.kind].map((f) => ({ key: f.key, ar: f.ar, required: !!f.required })) : [],
     ignoredColumns: wave2Columns(b.header).filter((h) => !Object.values(b.mapping ?? {}).includes(b.header.indexOf(h))), vatRegistered: ix.vatRegistered,
     rows: view, shown: show, total: show === "decided" ? c.toRun : show ? c.counts[show] ?? 0 : 0,
+    kinds: importableKinds(ctx), kindSignals: suggestKind(b.header).signals, choices: b.status === "choosing" ? b.choices : null,
   };
 }
 
@@ -706,7 +822,7 @@ export function csvCell(v: unknown): string {
 
 export async function batchReportCsv(tx: Tx, ctx: Ctx, batchId: string): Promise<{ fileName: string; csv: string }> {
   const b = await ownBatch(tx, ctx, batchId, false);
-  requireWrite(ctx, b.kind);
+  requireBatchRight(ctx, b);
   const rows = (await tx.query<StoredRow & { result_id: string | null }>(
     "SELECT id, row_no, cells, state, issues, decision, result_id FROM import_rows WHERE batch_id = $1 ORDER BY row_no", [b.id])).rows;
   const lines = [["السطر في الملف", "النتيجة", "القرار", "الملاحظات", ...b.header].map(csvCell).join(",")];

@@ -86,6 +86,10 @@ function detectDelimiter(text: string): string {
 export function readCsv(buf: Buffer, enc: CsvEncoding = "auto"): ParsedFile {
   if (buf.length > IMPORT_LIMITS.fileBytes) throw tooBig("الملف أكبر من 5 ميجا. قسّمه لأكتر من ملف.");
   const { text, encoding } = decode(buf, enc);
+  return parseCsvText(text, encoding);
+}
+
+function parseCsvText(text: string, encoding: string): ParsedFile {
   if (text.includes("\u0000")) throw new AppError(400, "file_unreadable", "ده مش ملف نصي (CSV). ارفع ملف CSV أو Excel (.xlsx).");
   const delimiter = detectDelimiter(text);
   const raw: { rowNo: number; cells: Cell[] }[] = [];
@@ -246,4 +250,82 @@ export function readImportFile(buf: Buffer, opts: { encoding?: CsvEncoding; shee
     throw new AppError(400, "file_format", "ده ملف Excel قديم (.xls). افتحه في Excel واحفظه كـ«Excel Workbook (.xlsx)» أو كـCSV.");
   }
   return readCsv(buf, opts.encoding ?? "auto");
+}
+
+// ---------------------------------------------------------------- inspection before reading (encoding, sheet)
+
+/** First rows of an option, as text, for the person to see before choosing (header + 4 rows, short cells). */
+export type Preview = string[][];
+export interface EncodingOption { encoding: "utf-8" | "windows-1256"; preview: Preview; broken: boolean; error: string | null }
+export interface SheetOption { name: string; rows: number; preview: Preview; error: string | null }
+export interface Inspection {
+  format: "csv" | "xlsx";
+  /** CSV: certain when the file says so (a BOM), the person chose, or it reads cleanly as UTF-8; otherwise the person chooses. */
+  encoding: { certain: boolean; chosen: string | null; options: EncodingOption[] } | null;
+  /** XLSX: every sheet; chosen only when exactly ONE has data (never «the first one» among several). */
+  sheets: { chosen: string | null; options: SheetOption[] } | null;
+  needsChoice: boolean;
+}
+
+const previewOf = (p: ParsedFile): Preview =>
+  [p.header, ...p.rows.slice(0, 4).map((r) => r.cells.map((c) => (c ? (c[0] === "f" ? "(معادلة)" : c[1]) : "")))].map((r) => r.slice(0, 12).map((v) => v.slice(0, 60)));
+
+/**
+ * Signs that a text was decoded with the wrong encoding: the replacement character, C1 control
+ * characters, or Arabic UTF-8 read as Windows-1252/1256 («Ø§Ù„», «ط§ظ„»). Never repaired: shown.
+ */
+export function looksBroken(text: string): boolean {
+  if (text.includes("�") || /[\u0080-\u009f]/.test(text)) return true;
+  const latin = text.match(/[ØÙ][ -¿‘-„Œ-Ÿˆ˜†-‰€]/g)?.length ?? 0;
+  const arabic = text.match(/[طظ][ -¿‘-„Œ-ƒˆ˜†-‰€پچژگکھ]/g)?.length ?? 0;
+  return latin >= 2 || arabic >= 2;
+}
+
+export function inspectCsv(buf: Buffer, forced: CsvEncoding = "auto"): Inspection {
+  if (buf.length > IMPORT_LIMITS.fileBytes) throw tooBig("الملف أكبر من 5 ميجا. قسّمه لأكتر من ملف.");
+  const bom = (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) || (buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff);
+  if (bom || forced !== "auto") {
+    const p = readCsv(buf, forced); // the file's own mark, or the person's explicit choice
+    return { format: "csv", encoding: { certain: true, chosen: p.encoding, options: [] }, sheets: null, needsChoice: false };
+  }
+  const option = (encoding: EncodingOption["encoding"]): EncodingOption => {
+    const text = new TextDecoder(encoding, { fatal: false }).decode(buf);
+    try {
+      return { encoding, preview: previewOf(parseCsvText(text, encoding)), broken: looksBroken(text), error: null };
+    } catch (e) {
+      return { encoding, preview: [], broken: true, error: (e as Error).message };
+    }
+  };
+  let utf8Valid = true;
+  try { new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { utf8Valid = false; }
+  const utf8 = option("utf-8");
+  if (utf8Valid && utf8.error) throw new AppError(400, "file_unreadable", utf8.error);
+  if (utf8Valid && !utf8.broken) return { format: "csv", encoding: { certain: true, chosen: "utf-8", options: [] }, sheets: null, needsChoice: false };
+  return { format: "csv", encoding: { certain: false, chosen: null, options: [utf8, option("windows-1256")] }, sheets: null, needsChoice: true };
+}
+
+export function inspectXlsx(buf: Buffer): Inspection {
+  if (buf.length > IMPORT_LIMITS.fileBytes) throw tooBig("الملف أكبر من 5 ميجا. قسّمه لأكتر من ملف.");
+  const zip = new ZipReader(buf);
+  const options: SheetOption[] = sheetPaths(zip).map(({ name }) => {
+    try {
+      const p = readXlsx(buf, name);
+      return { name, rows: p.rows.length, preview: previewOf(p), error: null };
+    } catch (e) {
+      return { name, rows: 0, preview: [], error: (e as Error).message };
+    }
+  });
+  const usable = options.filter((o) => !o.error && o.rows > 0);
+  if (!usable.length) throw new AppError(400, "file_empty", options.find((o) => o.error)?.error ?? "مفيش ولا شيت في الملف فيه أسماء أعمدة وبيانات.");
+  return { format: "xlsx", encoding: null, sheets: { chosen: usable.length === 1 ? usable[0]!.name : null, options }, needsChoice: usable.length > 1 };
+}
+
+/** What a file needs before it can be read: by its own bytes (a ZIP is XLSX), never by its name. */
+export function inspectImportFile(buf: Buffer, forced: CsvEncoding = "auto"): Inspection {
+  if (buf.length === 0) throw new AppError(400, "file_empty", "الملف فاضي.");
+  if (buf.length >= 4 && buf.readUInt32LE(0) === 0x04034b50) return inspectXlsx(buf);
+  if (buf.length >= 8 && buf.readUInt32LE(0) === 0xe011cfd0) {
+    throw new AppError(400, "file_format", "ده ملف Excel قديم (.xls). افتحه في Excel واحفظه كـ«Excel Workbook (.xlsx)» أو كـCSV.");
+  }
+  return inspectCsv(buf, forced);
 }

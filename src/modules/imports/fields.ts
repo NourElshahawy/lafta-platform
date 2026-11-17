@@ -236,3 +236,32 @@ export function checkMapping(kind: ImportKind, header: string[], mapping: Mappin
   for (const f of FIELDS[kind]) if (f.required && mapping[f.key] === undefined) out.push(issue(f.key, "required_column", `لازم تختار عمود «${f.ar}».`));
   return out;
 }
+
+// ---------------------------------------------------------------- which kind of records a file holds
+
+const KIND_WORDS: Record<ImportKind, RegExp> = {
+  items: /(صنف|اصناف|منتج|بضاعه|سلعه|item|product|sku|barcode|باركود)/i,
+  customers: /(عميل|عملاء|زبون|زباين|customer|client)/i,
+  suppliers: /(مورد|موردين|supplier|vendor)/i,
+};
+const GENERIC = new Set(["الاسم", "اسم", "name", "التليفون", "تليفون", "الموبايل", "موبايل", "هاتف", "phone", "mobile", "tel"].map(nameKey));
+
+/**
+ * A SUGGESTION of what the file holds, from its column names only (PROPOSED, Q-P3-KIND-01): the
+ * person confirms it or picks another before anything is checked. A name or a phone column says
+ * nothing (every kind has them); a kind's own fields (a price, a barcode, an e-mail, a tax id) and
+ * words like «صنف», «عميل», «مورد» do. No signal, or signals of two kinds: no suggestion.
+ */
+export function suggestKind(header: string[]): { kind: ImportKind | null; signals: Record<ImportKind, string[]> } {
+  const signals: Record<ImportKind, string[]> = { items: [], customers: [], suppliers: [] };
+  for (const h of header) {
+    const k = nameKey(h);
+    if (!k || GENERIC.has(k)) continue;
+    for (const kind of IMPORT_KINDS) {
+      const own = FIELDS[kind].some((f) => f.key !== "name" && f.key !== "phone" && f.synonyms.some((s) => nameKey(s) === k));
+      if (own || KIND_WORDS[kind].test(k)) signals[kind].push(h);
+    }
+  }
+  const strong = IMPORT_KINDS.filter((k) => signals[k].length > 0);
+  return { kind: strong.length === 1 ? strong[0]! : null, signals };
+}
