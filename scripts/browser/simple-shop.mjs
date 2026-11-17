@@ -227,10 +227,13 @@ try {
   }
   await check('an ERP-only shop sees no booking wording on its dashboard, customers, settings, team roles, integrations, items, cashier or stock pages', leaks.length === 0, leaks.join(' ; '));
 
-  // ---- items: no import is offered while there is none; required fields speak Arabic
+  // ---- items: an import is offered only where it exists (phase 3 wave 1: /app/erp/import); required fields speak Arabic
   await go('/app/erp/items');
   const emptyText = await p.eval(`document.querySelector('.ws-main, main').innerText`);
-  await check('the empty items page does not offer an import that does not exist', !/استورد|استيراد|من ملف/.test(emptyText));
+  const importLinks = await p.eval(`[...document.querySelectorAll('a')].filter((a) => /استورد|استيراد|من ملف/.test(a.textContent)).map((a) => a.getAttribute('href'))`);
+  const importPage = importLinks.length ? await p.eval(`fetch('/app/erp/import').then(async (r) => ({ status: r.status, ok: !/مش قادرين نعرض الصفحة دي|Application error/.test(await r.text()) }))`) : null;
+  await check('the items page offers no import that does not exist: any «استيراد» is a link to the working import page',
+    importLinks.every((h) => h === '/app/erp/import') && (!/استورد|استيراد|من ملف/.test(emptyText) || importLinks.length > 0) && (!importPage || (importPage.status === 200 && importPage.ok)), JSON.stringify({ importLinks, importPage }));
   const ITEM = `document.querySelector('form.item-form')`;
   await p.eval(`${ITEM}.querySelector('button[type=submit]').click()`); await sleep(300);
   const req = await p.eval(`(() => { const f = ${ITEM}; return { stayed: location.pathname === '/app/erp/items' && !location.search, name: f.elements.name.validationMessage, price: f.elements.salePrice.validationMessage }; })()`);

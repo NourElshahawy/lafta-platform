@@ -155,9 +155,12 @@ try {
   await go('/app/erp/pos');
   check('the cashier\'s menu offers no import', !(await p.eval(`!![...document.querySelectorAll('a')].find((a) => a.getAttribute('href') === '/app/erp/import')`)));
   await go('/app/erp/import');
-  check('the import page tells the cashier it needs a right, in place (no error screen)', /الاستيراد محتاج صلاحية/.test(await text()));
+  const closed = await text();
+  // Said in place: the ERP frame closes a page of a section the member may not open, or the page says it itself.
+  check('the import page tells the cashier it needs a right, in place (no error screen)', /محتاجة صلاحية مش عندك|الاستيراد محتاج صلاحية/.test(closed) && !/مش قادرين نعرض الصفحة دي|Application error|Internal Server Error/.test(closed));
   await go(`/app/erp/import/${itemsBatch}`);
-  check('the cashier does not see the owner\'s import', /مش موجود، أو مش من ملفاتك/.test(await text()));
+  const theirs = await text();
+  check('the cashier does not see the owner\'s import', /مش موجود، أو مش من ملفاتك|محتاجة صلاحية مش عندك/.test(theirs) && !/أصناف\.csv/.test(theirs) && !/مش قادرين نعرض الصفحة دي/.test(theirs));
 
   // ---- another company: nothing
   await signIn(B);
