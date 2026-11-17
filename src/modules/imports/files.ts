@@ -312,6 +312,8 @@ export function inspectXlsx(buf: Buffer): Inspection {
       const p = readXlsx(buf, name);
       return { name, rows: p.rows.length, preview: previewOf(p), error: null };
     } catch (e) {
+      // An empty sheet is not an unreadable one: shown as «فاضي», closed all the same.
+      if ((e as { code?: string }).code === "file_empty") return { name, rows: 0, preview: [], error: null };
       return { name, rows: 0, preview: [], error: (e as Error).message };
     }
   });

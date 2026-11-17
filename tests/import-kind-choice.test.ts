@@ -91,6 +91,7 @@ describe("how a file is read", () => {
     expect(two.sheets!.options.map((o) => [o.name, o.rows])).toEqual([["أصناف", 1], ["عملاء", 2]]);
     const one = inspectXlsx(xlsx([{ name: "ملاحظات", rows: [] }, { name: "الأصناف", rows: [["الاسم"], ["شاي"]] }]));
     expect([one.needsChoice, one.sheets!.chosen]).toEqual([false, "الأصناف"]);
+    expect(one.sheets!.options[0]).toMatchObject({ name: "ملاحظات", rows: 0, error: null }); // empty, not «unreadable»
     expect(codeOf(() => inspectXlsx(xlsx([{ name: "فاضي", rows: [] }])))).toBe("file_empty");
   });
 
