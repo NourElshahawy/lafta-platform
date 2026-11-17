@@ -45,15 +45,23 @@ await attempt('two systems', async () => {
   await go(p, '/signup?activity=salon');
   const hint = await text(p);
   check('sign-up names only systems the platform offers', !/CRM|المتجر|التشغيل|دليل لفتة/.test(hint.split('\n').filter((l) => l.includes('الأنظمة') || l.includes('أول')).join(' ')), hint.split('\n').find((l) => l.includes('الحجوزات')) || '');
+  // Since phase 1 the systems are chosen on the sign-up form itself (only those the platform offers),
+  // and sign-up lands on /app; the catalog is then reviewed at /app/settings/systems.
+  const offeredAtSignup = await p.eval(`[...document.querySelectorAll('form input[name=product]')].map((i) => i.value).sort().join()`);
+  check('the sign-up form offers Booking and the ERP only', offeredAtSignup === 'booking,erp', offeredAtSignup);
+  await p.eval(`(() => { document.querySelectorAll('form input[name=product]').forEach((i) => { if (!i.checked) i.click(); }); })()`);
+  await sleep(300);
   await p.eval(`(() => { const f = document.querySelector('form'); window.__set(f.elements.name, 'صاحبة صالون'); window.__set(f.elements.email, ${JSON.stringify(owner.email)}); window.__set(f.elements.password, ${JSON.stringify(owner.password)}); window.__set(f.elements.orgName, 'صالون النظامين (شركة تجريبية)'); f.requestSubmit(); })()`);
-  await p.waitFor(`location.pathname === '/app/settings/systems'`, 25000); await sleep(1200); await p.eval(HELP);
+  await p.waitFor(`location.pathname === '/app'`, 25000); await sleep(1200);
+  await go(p, '/app/settings/systems'); await sleep(800); await p.eval(HELP);
   const cat = await p.eval(`({ boxes: [...document.querySelectorAll('input[name=product]')].map((i) => i.value).sort(), states: [...document.querySelectorAll('.catalog-item')].map((c) => c.innerText.replace(/\\s+/g, ' ')) })`);
-  const deferred = cat.states.filter((s) => s.includes('مؤجّل على المنصة'));
   check('the catalog offers Booking and the ERP only', cat.boxes.join() === 'booking,erp', cat.boxes.join());
-  check('CRM, operations, store, website, directory and analytics are listed as deferred, never selectable', deferred.length >= 6 && ['العملاء (CRM)', 'التشغيل', 'المتجر الإلكتروني', 'الموقع وبوابة العميل', 'دليل لفتة', 'التحليلات'].every((n) => deferred.some((s) => s.includes(n))), `${deferred.length} deferred`);
+  // Since phase 1 (dabc77a) the page lists only what can be chosen: a deferred system is neither shown nor selectable there.
+  const DEFERRED = ['العملاء (CRM)', 'التشغيل', 'المتجر الإلكتروني', 'الموقع وبوابة العميل', 'دليل لفتة', 'التحليلات'];
+  check('CRM, operations, store, website, directory and analytics are not offered in the catalog', cat.states.length === 2 && !cat.states.some((s) => DEFERRED.some((n) => s.includes(n))), `${cat.states.length} items`);
   await shot(p, '01-catalog-two-systems');
-  await p.eval(`(() => { document.querySelectorAll('input[name=product]').forEach((i) => { i.checked = true; }); [...document.querySelectorAll('form')].find((f) => f.querySelector('input[name=product]')).requestSubmit(); })()`);
-  await p.waitFor(`location.pathname === '/app'`, 25000); await sleep(1200); await p.eval(HELP);
+  check('both systems chosen at sign-up are on in the catalog', await p.eval(`[...document.querySelectorAll('input[name=product]')].every((i) => i.checked)`));
+  await go(p, '/app'); await sleep(1200); await p.eval(HELP);
 
   // ---- the daily menu: the two systems and the shared customers page
   const nav = await p.eval(`[...document.querySelectorAll('.rail a, nav a')].map((a) => a.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean)`);
