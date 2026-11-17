@@ -7,7 +7,19 @@ import { batchView, ROW_STATE_AR, type BatchView, type Change, type RowState, ty
 import { KIND_AR, type ItemData } from "@/modules/imports/fields";
 import { Flash } from "../../../flash";
 import { ifAllowed, money, requireSession } from "../../../lib";
-import { importAction, mapAndCheckAction, reviewAction } from "../actions";
+import { chooseFileAction, importAction, mapAndCheckAction, reviewAction } from "../actions";
+
+/** The real first rows of a file option (a sheet, an encoding), exactly as they would be read. */
+function Preview({ rows }: { rows: string[][] }) {
+  if (!rows.length) return null;
+  return (
+    <div className="table-wrap">
+      <table className="table preview-table">
+        <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => (i === 0 ? <th key={j}>{c}</th> : <td key={j}>{c}</td>))}</tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
 
 const TABS: (RowState | "decided")[] = ["possible", "existing", "new", "conflict", "invalid", "unchanged", "decided", "imported", "updated", "skipped"];
 const TAB_AR: Record<string, string> = { ...ROW_STATE_AR, possible: "متشابه", existing: "موجود وفيه فروق", new: "جديد", conflict: "تعارض", invalid: "بيانات غلط", unchanged: "موجود من غير فروق", decided: "اتقرر ومستني التنفيذ", imported: "اتضاف", updated: "اتحدّث", skipped: "اتخطّى" };
@@ -62,17 +74,66 @@ export default async function ImportBatchPage({ params, searchParams }: { params
       <p><Link href="/app/erp/import">← كل الملفات</Link></p>
       <div className="section-head">
         <h2>{v.fileName}</h2>
-        <span className="muted">{KIND_AR[v.kind]} · {v.rowCount.toLocaleString("ar-EG")} سطر · {v.format === "xlsx" ? `Excel${v.sheet ? ` (شيت «${v.sheet}»)` : ""}` : `CSV${v.encoding ? ` (${v.encoding})` : ""}`}</span>
+        <span className="muted">{v.kind ? KIND_AR[v.kind] : "النوع لسه ماتحددش"} · {v.rowCount.toLocaleString("ar-EG")} سطر · {v.format === "xlsx" ? `Excel${v.sheet ? ` (شيت «${v.sheet}»)` : ""}` : `CSV${v.encoding ? ` (${v.encoding})` : ""}`}</span>
       </div>
+
+      {v.status === "choosing" && v.choices && (
+        <form action={chooseFileAction} className="card">
+          <input type="hidden" name="batchId" value={v.id} />
+          {v.choices.sheets && (
+            <>
+              <h3>اختار الشيت</h3>
+              <p className="muted">الملف فيه أكتر من شيت فيه بيانات، ومش هنفترض إن الأول هو المطلوب. ده أول كام سطر من كل شيت.</p>
+              {v.choices.sheets.options.map((o) => (
+                <fieldset key={o.name} className="choice-option" disabled={!!o.error || o.rows === 0}>
+                  <label className="check"><input type="radio" name="sheet" value={o.name} required /> <strong>{o.name}</strong> <span className="muted">· {o.error ? "مش مقروء" : o.rows === 0 ? "فاضي" : `${o.rows.toLocaleString("ar-EG")} سطر`}</span></label>
+                  {o.error && <p className="muted small">{o.error}</p>}
+                  <Preview rows={o.preview} />
+                </fieldset>
+              ))}
+            </>
+          )}
+          {v.choices.encoding && (
+            <>
+              <h3>اختار ترميز الملف</h3>
+              <p className="muted">مش متأكدين من ترميز الملف. بص على أول السطور بكل ترميز واختار اللي الحروف العربي فيه مقروءة. الأحرف مش بتتصلّح من نفسها: لو الاتنين شكلهم غلط، احفظ الملف من Excel كـ«CSV UTF-8» وارفعه تاني.</p>
+              {v.choices.encoding.options.map((o) => (
+                <fieldset key={o.encoding} className="choice-option" disabled={!!o.error}>
+                  <label className="check"><input type="radio" name="encoding" value={o.encoding} required /> <strong>{o.encoding === "utf-8" ? "UTF-8" : "ويندوز عربي (1256)"}</strong>{o.broken && <span className="state disabled"> الحروف شكلها مش سليمة</span>}</label>
+                  {o.error && <p className="muted small">{o.error}</p>}
+                  <Preview rows={o.preview} />
+                </fieldset>
+              ))}
+            </>
+          )}
+          <div className="form-actions"><button type="submit">اقرا الملف باختياري</button></div>
+        </form>
+      )}
+
       {v.ignoredColumns.length > 0 && (
         <p className="flash error" role="status">الأعمدة دي شكلها كميات أو أرصدة أو مديونيات، ومش هتتقرا خالص في الاستيراد ده: {v.ignoredColumns.map((c) => `«${c}»`).join("، ")}. الأرصدة الافتتاحية والمديونيات ليها خطوة لوحدها بعدين.</p>
       )}
 
+      {v.status !== "choosing" && (
       <form action={mapAndCheckAction} className="card">
-        <h3>١. مطابقة الأعمدة</h3>
-        {frozen && <p className="muted">الاستيراد بدأ من الملف ده، فالمطابقة اتقفلت. لو محتاج تغيّرها ارفع الملف تاني.</p>}
+        <h3>١. نوع البيانات ومطابقة الأعمدة</h3>
+        {frozen && <p className="muted">الاستيراد بدأ من الملف ده، فالنوع والمطابقة اتقفلوا. لو محتاج تغيّرهم ارفع الملف تاني.</p>}
         <input type="hidden" name="batchId" value={v.id} />
         <div className="field-grid">
+          <label className="wide">الملف ده فيه
+            <select name="kind" required defaultValue={v.kind ?? ""} disabled={frozen}>
+              <option value="" disabled>اختار: أصناف أو عملاء أو موردين</option>
+              {v.kinds.map((k) => <option key={k} value={k}>{KIND_AR[k]}</option>)}
+            </select>
+          </label>
+        </div>
+        {!frozen && (
+          <p className="muted small">
+            {v.kindConfirmed ? "النوع ده انت أكّدته." : v.kind && v.kind === v.suggestedKind ? `ده اقتراح من أسماء الأعمدة (${v.kindSignals[v.kind].slice(0, 4).map((h) => `«${h}»`).join("، ")}). أكّده بـ«احفظ وافحص»، أو غيّره.` : v.suggestedKind && !v.kinds.includes(v.suggestedKind) ? `الأعمدة شكلها ${KIND_AR[v.suggestedKind]}، ودي مش من صلاحياتك.` : "ماقدرناش نعرف النوع من أسماء الأعمدة (أو فيها علامات لأكتر من نوع). اختاره بنفسك."}
+            {" "}لو غيّرت النوع، هنعرض خانات النوع الجديد الأول، ومفيش حاجة بتتفحص قبل ما تراجعها.
+          </p>
+        )}
+        {v.kind && <div className="field-grid">
           {v.fields.filter((f) => v.kind !== "items" || f.key !== "taxPercent" || v.vatRegistered).map((f) => (
             <label key={f.key}>{f.ar}{f.required ? " *" : ""}
               <select name={`map.${f.key}`} defaultValue={v.mapping[f.key] !== undefined ? String(v.mapping[f.key]) : ""} disabled={frozen}>
@@ -81,10 +142,11 @@ export default async function ImportBatchPage({ params, searchParams }: { params
               </select>
             </label>
           ))}
-        </div>
+        </div>}
         {v.kind === "items" && <p className="muted small">كل باركود ليه وحدة (قطعة، كرتونة...). الوحدة اسم بس: مفيش تحويل بين الكرتونة والقطعة، ومفيش سعر ولا مخزون بيتغيّر بسببها. لو مفيش وحدة للباركود، بياخد وحدة الصنف.</p>}
-        {!frozen && <button type="submit">{v.status === "checked" ? "احفظ وافحص تاني" : "احفظ وافحص الملف"}</button>}
+        {!frozen && <div className="form-actions"><button type="submit">{v.kind ? (v.status === "checked" ? "احفظ وافحص تاني" : "احفظ وافحص الملف") : "استخدم النوع ده"}</button></div>}
       </form>
+      )}
 
       {v.status === "checked" && (
         <>

@@ -33,25 +33,24 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
       <form action={uploadImportAction} className="card">
         <h3>ملف جديد</h3>
         <div className="field-grid">
-          <label>نوع البيانات
-            <select name="kind" required defaultValue={d.kinds[0]}>
-              {d.kinds.map((k) => <option key={k} value={k}>{KIND_AR[k]}</option>)}
-            </select>
-          </label>
           <label className="wide">الملف (.xlsx أو .csv، لحد 5 ميجا و{IMPORT_LIMITS.rows.toLocaleString("ar-EG")} سطر)
             <input name="file" type="file" required accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
           </label>
         </div>
+        <p className="muted small">
+          هنعرف من أسماء الأعمدة إذا كان الملف {d.kinds.map((k) => KIND_AR[k]).join(" أو ")}، وانت تأكد النوع أو تغيّره قبل أي فحص.
+          لو الملف فيه أكتر من شيت، أو مش متأكدين من ترميزه، هنوريك أول السطور وتختار.
+        </p>
         <details className="more-fields">
-          <summary>اختيارات الملف (الترميز، الشيت)</summary>
+          <summary>إعدادات متقدمة</summary>
           <div className="field-grid">
             <label>ترميز ملف CSV
               <select name="encoding" defaultValue="auto">
-                <option value="auto">تلقائي (UTF-8)</option>
+                <option value="auto">تلقائي (ولو مش متأكدين هنسألك)</option>
+                <option value="utf-8">UTF-8</option>
                 <option value="windows-1256">ويندوز عربي (1256)</option>
               </select>
             </label>
-            <label>اسم الشيت في ملف Excel (لو مش الأول)<input name="sheet" maxLength={100} /></label>
           </div>
         </details>
         <p className="muted small">أول سطر في الملف لازم يكون أسماء الأعمدة. خلّي أعمدة الأكواد والباركود والتليفون «نص» (Text) في Excel علشان الأصفار اللي على الشمال ماتضيعش.</p>
@@ -70,7 +69,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
                 return (
                   <tr key={b.id}>
                     <td><Link href={`/app/erp/import/${b.id}`}>{b.fileName}</Link></td>
-                    <td>{KIND_AR[b.kind]}</td>
+                    <td>{b.kind ? KIND_AR[b.kind] : b.status === "choosing" ? "مستني اختيار الشيت أو الترميز" : "لسه ماتحددش"}</td>
                     <td>{b.rowCount.toLocaleString("ar-EG")}</td>
                     <td>{(c.imported ?? 0).toLocaleString("ar-EG")}</td>
                     <td>{(c.updated ?? 0).toLocaleString("ar-EG")}</td>
