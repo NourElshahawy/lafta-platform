@@ -24,7 +24,7 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
       <Flash {...flash} />
       <h2>الأصول الثابتة</h2>
       {d.assets.length === 0 ? <p className="muted">مفيش أصول. مثال: كرسي أسنان، جهاز، عربية.</p> : (
-        <table className="table">
+        <div className="table-wrap"><table className="table">
           <thead><tr><th>الأصل</th><th>الفرع</th><th>التكلفة</th><th>اتهلك</th><th>القيمة الدفترية</th><th>الإهلاك الشهري</th><th></th></tr></thead>
           <tbody>
             {d.assets.map((a) => (
@@ -35,7 +35,7 @@ export default async function AssetsPage({ searchParams }: { searchParams: Promi
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       <form action={depreciateAction} className="inline-form">
         <label>إهلاك شهر<input name="period" type="month" defaultValue={d.today.slice(0, 7)} required /></label>

@@ -85,7 +85,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
       <h2>آخر الرسايل للعملاء</h2>
       {d.outbox.length === 0 ? <p className="muted">لسه مفيش رسايل اتبعتت.</p> : (
         <div style={{ overflowX: "auto" }}>
-          <table className="table">
+          <div className="table-wrap"><table className="table">
             <thead><tr><th>النوع</th><th>الرقم</th><th>الحالة</th><th>محاولات</th><th>التاريخ</th></tr></thead>
             <tbody>
               {d.outbox.map((m) => (
@@ -98,7 +98,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
     </>

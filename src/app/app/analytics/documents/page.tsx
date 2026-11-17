@@ -52,7 +52,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
         <div className="card stat"><div className="label">مصروفات الشهر ده</div><div className="value">{money(d.summary.monthExpenses)}</div></div>
       </div>
 
-      <form action={uploadDocumentAction} className="card stack" style={{ maxWidth: 560, marginTop: 16 }}>
+      <form action={uploadDocumentAction} className="card stack" style={{ marginTop: 16 }}>
         <label>صورة الفاتورة أو PDF (لحد 5 ميجا)
           <input type="file" name="file" required accept="image/jpeg,image/png,image/webp,application/pdf" capture="environment" />
         </label>
@@ -62,7 +62,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
 
       <h2>الملفات</h2>
       {d.docs.length === 0 ? <p className="muted">لسه مارفعتش أي فاتورة.</p> : (
-        <table className="table">
+        <div className="table-wrap"><table className="table">
           <thead><tr><th>الملف</th><th>المورد</th><th>الإجمالي</th><th>الحالة</th></tr></thead>
           <tbody>
             {d.docs.map((x) => (
@@ -74,15 +74,15 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
 
       <h2>سجّل مصروف من غير ملف</h2>
-      <form action={recordExpenseAction} className="card" style={{ maxWidth: 620 }}>
+      <form action={recordExpenseAction} className="card">
         <input type="hidden" name="formKey" value={randomUUID()} />
         {branchSelect}
         <label>التاريخ<input type="date" name="date" required max={d.today} defaultValue={d.today} /></label>
-        <label>اتدفع لمين<input name="supplierName" required maxLength={120} placeholder="مثال: صاحب المحل، شركة الكهرباء" /></label>
+        <label>اتدفع لمين<input name="supplierName" required maxLength={120} placeholder="مثال: شركة الكهرباء" /></label>
         <label>رقم الإيصال (اختياري)<input name="supplierRef" maxLength={60} /></label>
         <label>نوع المصروف
           <select name="accountCode" defaultValue="5101">{d.accounts.map((a) => <option key={a.code} value={a.code}>{a.nameAr}</option>)}</select>
@@ -97,7 +97,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
 
       <h2>آخر المصروفات</h2>
       {d.expenses.length === 0 ? <p className="muted">مفيش مصروفات متسجّلة.</p> : (
-        <table className="table">
+        <div className="table-wrap"><table className="table">
           <thead><tr><th>التاريخ</th><th>اتدفع لـ</th><th>النوع</th><th>الإجمالي</th></tr></thead>
           <tbody>
             {d.expenses.map((x) => (
@@ -109,7 +109,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </>
   );

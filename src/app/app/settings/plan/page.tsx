@@ -58,7 +58,7 @@ export default async function PlanPage() {
       <h2>الباقات</h2>
       <p className="muted">كل الباقات فيها كل أنظمة لفتة. الفرق في عدد الفروع والناس وعدد الفواتير اللي تتقري في الشهر (الأرقام دي لسه مقترحة). عشان تغيّر باقتك كلّم فريق لفتة.</p>
       <div style={{ overflowX: "auto" }}>
-        <table className="table">
+        <div className="table-wrap"><table className="table">
           <thead><tr><th>الباقة</th><th>الفروع</th><th>الناس</th><th>قراءات فواتير في الشهر</th><th>السعر</th></tr></thead>
           <tbody>
             {Object.values(PLANS).filter((p) => p.key !== "trial").map((p) => (
@@ -69,7 +69,7 @@ export default async function PlanPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </>
   );

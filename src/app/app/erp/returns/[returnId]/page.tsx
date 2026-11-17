@@ -47,7 +47,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
         <h2>{RETURN_KIND_AR[r.kind]} <bdi dir="ltr">{r.number}</bdi> <span className="badge">{RETURN_STATUS_AR[r.status]}</span></h2>
         <p>عن <bdi dir="ltr">{r.sourceNumber}</bdi>{r.partyName ? ` · ${r.partyName}` : ""} · عمله {r.createdBy}{r.approvedBy ? ` · اعتمده ${r.approvedBy}` : ""}</p>
         <p>السبب: {r.reason}{r.reviewNote ? ` · ملاحظة المراجعة: ${r.reviewNote}` : ""}</p>
-        <table className="table">
+        <div className="table-wrap"><table className="table">
           <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>قبل الضريبة</th><th>الضريبة</th>{r.kind !== "supplier" && <th>الحالة</th>}</tr></thead>
           <tbody>
             {r.lines.map((l) => (
@@ -70,7 +70,7 @@ export default async function ReturnPage({ params, searchParams }: { params: Pro
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         <p><strong>الإجمالي: {money(r.total)}</strong>{r.status === "posted" ? ` · اترد ${money(r.refunded)} · المتبقي ${money(left)}` : " (تقديري لحد الترحيل)"}</p>
         {r.status === "posted" && r.kind !== "supplier" && (r.settled > 0 || r.credited > 0) && (
           <p className="small" role="status">

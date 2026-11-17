@@ -67,7 +67,7 @@ export default async function ItemPricePage({ params, searchParams }: { params: 
       )}
       <h3>تاريخ السعر</h3>
       {d.history.length === 0 ? <p className="muted">مفيش تغييرات متسجّلة.</p> : (
-        <table className="table">
+        <div className="table-wrap"><table className="table">
           <thead><tr><th>إمتى</th><th>كان</th><th>بقى</th><th>مين</th><th>السبب</th></tr></thead>
           <tbody>
             {d.history.map((h, i) => (
@@ -80,7 +80,7 @@ export default async function ItemPricePage({ params, searchParams }: { params: 
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </>
   );

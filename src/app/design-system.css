@@ -550,7 +550,7 @@ html::-webkit-scrollbar-corner { background: var(--gs-track); }
 .app img, .app iframe, .app video { max-width: 100%; }
 /* Form items may shrink below their content's natural width; a file field's natural width was what
    pushed the expenses page sideways at 320px. */
-.stack > *, form.card > *, .inline-form > * { min-width: 0; }
+.stack > *, .inline-form > * { min-width: 0; }
 input[type="file"] { width: 100%; max-width: 100%; min-width: 0; }
 @media (max-width: 380px) {
   .figures, .action-row { grid-template-columns: 1fr; }
@@ -665,12 +665,7 @@ details.more-fields > summary { cursor: pointer; font-size: 14px; font-weight: 6
 details.more-fields[open] > summary { margin-bottom: 12px; color: var(--ink); }
 details.more-fields > * + * { margin-top: 12px; }
 details.more-fields .field-grid { margin-top: 0; }
-form.card.item-form { display: grid; gap: 14px; max-width: none; margin-bottom: 20px; }
-.item-form h3 { margin: 0; }
-.item-form > button[type="submit"] { justify-self: start; min-width: 180px; }
-.field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; }
-.field-grid > label.wide { grid-column: 1 / -1; }
-.field-grid input, .field-grid select { width: 100%; }
+/* form.card.item-form and .field-grid: see «Forms: one layout system» at the end of this file. */
 .vat-question { display: grid; gap: 10px; max-width: 860px; margin: 0 0 18px; }
 .vat-question h3, .vat-question p { margin: 0; }
 .vat-question.needs-answer { border-color: var(--lime-line); background: var(--lime-tint); }
@@ -689,7 +684,7 @@ main.page > * + .card, main.page > * + section, .ws-main > section > * + .card, 
 .ws-main > h2, .ws-main > h3, .ws-main > section > h3 { margin: 26px 0 10px; }
 .ws-main > h2:first-child { margin-top: 8px; }
 /* The cashier's sale form: customer, items (one line at a time), total, confirm. */
-.sale-form { display: grid; gap: 16px; max-width: 900px; }
+.sale-form { display: grid; gap: 16px; }
 .sale-customer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; }
 .sale-customer select { width: 100%; }
 .sale-customer .new-customer { align-self: stretch; }
@@ -761,3 +756,123 @@ input[aria-invalid="true"] { border-color: var(--danger); background: var(--dang
 .doc-reversed { border: 2px solid var(--danger); color: var(--danger); border-radius: var(--radius-control); padding: 8px 12px; margin: 0 0 12px; }
 .adjust-invoice form + form, .adjust-invoice .adjust-value { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--lime-line); }
 .back-choice { border: 1px solid var(--lime-line); border-radius: var(--radius-control); padding: 8px 12px; display: grid; gap: 6px; }
+
+/* ==================================================================
+   Forms: one layout system (founder direction 2026-11-17, second review). Every form of the app takes
+   one of four shapes, and nothing else sets a form's width, columns or gaps:
+     1. form.card (and .field-grid inside a form)  a form of its own: fields in even columns, then the actions
+     2. form.inline-form (not a card)              a short line: a filter, or a field or two and a button
+     3. form.row, form.pay                         a form inside a list, a table or a document: compact, wraps
+     4. .sale-form, .collect-form                  the cashier's and the collection's own grids (below their rules)
+   Rules that hold for all of them:
+     - a form uses the width it is given (no max-width of its own); a long field never pushes into its
+       neighbour (min-width: 0 down the chain, a select no wider than its box, its text cut with «…»);
+     - the buttons stand in their own row under the fields, at their own width, with the same gaps;
+     - fields beside each other share one bottom line; on a phone each field takes the whole line.
+   scripts/browser/erp-layout.mjs measures every form of every ERP page against these rules.
+   ================================================================== */
+:root { --form-gap: 14px; --form-row-gap: 16px; --form-actions-gap: 12px; --form-col: 210px; --form-field-min: 150px; }
+
+/* A field inside its label: the label's text above, the field the label's full width and never wider. */
+label { min-width: 0; }
+label > input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), label > select, label > textarea { width: 100%; min-width: 0; max-width: 100%; }
+select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+
+/* 1. A form card, and a grid of fields. The number of columns follows the number of fields (so two fields
+   share the row instead of leaving half of it empty), and drops on a narrow screen (each column at least
+   --form-col). A heading, a note, a group, a table or a button takes a whole row. */
+form.card, .field-grid {
+  --cols: 1;
+  display: grid; align-items: end; width: 100%; max-width: none;
+  gap: var(--form-row-gap) var(--form-gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(var(--form-col), (100% - (var(--cols) - 1) * var(--form-gap)) / var(--cols))), 1fr));
+}
+form.card:has(> label ~ label), .field-grid:has(> label ~ label) { --cols: 2; }
+form.card:has(> label ~ label ~ label), .field-grid:has(> label ~ label ~ label) { --cols: 3; }
+form.card:has(> label ~ label ~ label ~ label), .field-grid:has(> label ~ label ~ label ~ label) { --cols: 4; }
+/* five or six fields: three and three (or two) read better than four and one */
+form.card:has(> label ~ label ~ label ~ label ~ label):not(:has(> label ~ label ~ label ~ label ~ label ~ label ~ label)),
+.field-grid:has(> label ~ label ~ label ~ label ~ label):not(:has(> label ~ label ~ label ~ label ~ label ~ label ~ label)) { --cols: 3; }
+/* nine fields: three rows of three */
+form.card:has(> label ~ label ~ label ~ label ~ label ~ label ~ label ~ label ~ label):not(:has(> label ~ label ~ label ~ label ~ label ~ label ~ label ~ label ~ label ~ label)), .field-grid:has(> label ~ label ~ label ~ label ~ label ~ label ~ label ~ label ~ label):not(:has(> label ~ label ~ label ~ label ~ label ~ label ~ label ~ label ~ label ~ label)) { --cols: 3; }
+form.card > *, .field-grid > * { min-width: 0; margin: 0; }
+form.card > :not(label), form.card > label.wide, form.card > label.check, form.card > label.row,
+.field-grid > :not(label), .field-grid > label.wide, .field-grid > label.check, .field-grid > label.row { grid-column: 1 / -1; }
+form.card > h2, form.card > h3, form.card > h4 { margin: 0; }
+form.card > button, form.card > a.button { justify-self: start; min-width: 180px; }
+form.card.item-form { margin-bottom: 20px; }
+/* The actions of a form, when there are several: one row, the same gaps. */
+.form-actions { display: flex; flex-wrap: wrap; gap: var(--form-actions-gap); align-items: center; grid-column: 1 / -1; }
+.form-actions > button, .form-actions > a.button { min-width: 180px; }
+
+/* 2. A short line: a filter (dates, a search) or a field or two and its button. The fields keep a
+   comfortable width instead of stretching across the page; the button sits on their bottom line. */
+form.inline-form:not(.card) { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--form-row-gap) var(--form-actions-gap); margin: 12px 0 0; max-width: none; }
+form.inline-form:not(.card) > label { flex: 0 1 240px; display: grid; gap: 6px; }
+form.inline-form:not(.card) > input:not([type="hidden"]), form.inline-form:not(.card) > select { flex: 0 1 240px; min-width: 0; }
+form.inline-form:not(.card) > button, form.inline-form:not(.card) > a.button { flex: none; min-width: 120px; }
+form.inline-form:not(.card) > .full, form.inline-form:not(.card) > p { flex: 1 1 100%; margin: 0; }
+.row-actions form.inline-form { margin: 0; }
+
+/* 3. A form inside a list, a table row or a document (approve, receive, pay, refund...): compact,
+   the same gaps, its fields at least --form-field-min wide, wrapping before anything is cut. */
+form.row, form.pay { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px var(--form-actions-gap); margin: 0; }
+form.row > label, form.pay > label { flex: 1 1 var(--form-col); display: grid; gap: 6px; }
+form.row > input:not([type="hidden"]), form.row > select, form.pay > input:not([type="hidden"]), form.pay > select { flex: 1 1 var(--form-col); min-width: 0; width: auto; }
+form.row > button, form.pay > button, form.row > a.button, form.pay > a.button { flex: none; }
+form.row > p, form.pay > p, form.row > .full, form.pay > .full { flex: 1 1 100%; margin: 0; }
+/* A row of fields inside a form (a purchase order's lines): a name gets more room than a number. */
+form .row { gap: 10px var(--form-gap); align-items: flex-end; }
+form .row > label { flex: 1 1 var(--form-col); display: grid; gap: 6px; }
+form .row > select { flex: 2 1 var(--form-col); min-width: 0; }
+form .row > input:not([type="hidden"]) { flex: 1 1 var(--form-field-min); min-width: 0; }
+
+/* 4. The cashier's sale form and the collection form keep their own grids (above); they set no width of their own. */
+
+/* A phone: every field of a form on its own line, a button at least half the width. */
+@media (max-width: 560px) {
+  form.inline-form:not(.card) > label, form.inline-form:not(.card) > input:not([type="hidden"]), form.inline-form:not(.card) > select,
+  form.row > label, form.pay > label, form.row > input:not([type="hidden"]), form.pay > input:not([type="hidden"]), form.row > select, form.pay > select { flex: 1 1 100%; }
+  form.card > button, form.card > a.button, .form-actions > button, .form-actions > a.button { min-width: min(100%, 180px); }
+}
+
+/* Tables (same review): a word in a cell never breaks between its letters («overflow-wrap: anywhere» of the
+   page is for long codes and links, not for table columns); a table wider than its place scrolls inside its
+   own .table-wrap frame, never the page; every table of the ERP pages sits in one. */
+.app .table th, .app .table td { overflow-wrap: break-word; word-break: normal; }
+.table-wrap { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+.table-wrap > .table { min-width: 100%; }
+.table td > input:not([type="checkbox"]):not([type="radio"]), .table td > select { min-width: 110px; }
+@media print { .table-wrap { overflow: visible; } }
+
+/* Blocks that follow a short form (a filter above its table) keep the page's gap. */
+form.inline-form:not(.card) + *, form.row + .table-wrap, form.pay + .table-wrap { margin-top: 16px; }
+/* A sentence field (a reason, a note) of a short form takes a whole line, at a width that reads well. */
+form.inline-form:not(.card) > label.full { flex: 1 1 100%; max-width: 720px; }
+/* A form after a table, or a table after a form: the page's gap between them. */
+.table-wrap + form, form + .table-wrap, .table-wrap + details, details + .table-wrap { margin-top: 18px; }
+
+/* A table you fill in (a return's lines, a payment split over invoices): on a phone each row is a block and
+   each cell carries its column's name, so no field is cut at the edge of a scrolling frame. */
+@media (max-width: 560px) {
+  .table.form-lines, .table.form-lines tbody, .table.form-lines tr, .table.form-lines td { display: block; width: 100%; }
+  .table.form-lines thead { display: none; }
+  .table.form-lines tr { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 14px 12px; border-bottom: 1px solid var(--line); }
+  .table.form-lines td { border: 0; padding: 0; min-width: 0; }
+  .table.form-lines td:first-child, .table.form-lines td:has(> input, > select) { grid-column: 1 / -1; }
+  .table.form-lines td[data-label]::before { content: attr(data-label); display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); margin-bottom: 4px; }
+  .table.form-lines td > input, .table.form-lines td > select { width: 100%; max-width: none; }
+}
+
+/* A table on a screen narrower than its content: each cell keeps a readable width (a date or a document
+   number on two lines at most) and the table scrolls inside its frame, instead of every cell being
+   squeezed onto four lines. Headings never wrap inside a word. A fillable table's note (its caption) takes
+   the whole width when the rows become blocks. */
+.table th { overflow-wrap: normal; }
+@media (max-width: 900px) {
+  .table-wrap > .table:not(.form-lines) th, .table-wrap > .table:not(.form-lines) td { min-width: 8.5em; }
+  .table-wrap > .table:not(.form-lines) th:has(> a:only-child), .table-wrap > .table:not(.form-lines) td:has(> a:only-child) { min-width: 0; white-space: nowrap; }
+}
+@media (max-width: 560px) {
+  .table.form-lines caption { display: block; width: 100%; text-align: start; padding: 0 0 8px; }
+}

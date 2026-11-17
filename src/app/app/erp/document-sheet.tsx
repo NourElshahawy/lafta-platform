@@ -53,7 +53,7 @@ export function DocumentSheet({ doc, rebuilt, children, brand }: {
           <><dt>طريقة الدفع</dt><dd>{doc.method ? METHOD[doc.method] ?? doc.method : "آجل (على حساب العميل)"}</dd></>
         )}
       </dl>
-      <table className="table doc-lines">
+      <div className="table-wrap"><table className="table doc-lines">
         <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th></tr></thead>
         <tbody>
           {doc.lines.map((l, i) => (
@@ -67,7 +67,7 @@ export function DocumentSheet({ doc, rebuilt, children, brand }: {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       <dl className="doc-totals">
         <dt>قبل الضريبة</dt><dd>{money(doc.subtotal)}</dd>
         {doc.discount > 0 && <><dt>الخصم{doc.customerDiscountBp ? ` (منه خصم العميل الثابت ${percent(doc.customerDiscountBp)})` : ""}</dt><dd>- {money(doc.discount)}</dd></>}

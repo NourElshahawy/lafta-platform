@@ -141,6 +141,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
             <label>العميل<select name="customerId" required>{d.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             <label>من مخزن<select name="warehouseId" required>{d.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
           </div>
+          <p className="muted small">الأصناف: الصنف والكمية والسعر. سيب السعر فاضي علشان ياخد سعر الصنف.</p>
           {[0, 1, 2, 3].map((i) => (
             <div className="row" key={i}>
               <select name={`item_${i}`} aria-label={`الصنف ${i + 1}`} required={i === 0} defaultValue="">
@@ -148,7 +149,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                 {d.items.map((it) => <option key={it.id} value={it.id}>{it.name} ({money(it.salePrice)})</option>)}
               </select>
               <input name={`qty_${i}`} type="text" data-number="" inputMode="decimal" min={0.001} step="any" placeholder="الكمية" aria-label="الكمية" />
-              <input name={`price_${i}`} type="text" data-number="" inputMode="decimal" min={0} step="0.01" placeholder="السعر (فاضي = سعر الصنف)" aria-label="سعر الوحدة" />
+              <input name={`price_${i}`} type="text" data-number="" inputMode="decimal" min={0} step="0.01" placeholder="السعر" aria-label="سعر الوحدة (فاضي = سعر الصنف)" />
             </div>
           ))}
           <button type="submit">اعمل عرض السعر</button>

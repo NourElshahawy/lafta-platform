@@ -30,7 +30,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
       )}
       <p className="muted small">المرتجع بيبدأ من المستند الأصلي: إيصال الكاشير، أو فاتورة أمر البيع، أو أمر الشراء (للمورد).</p>
       {d.returns.length === 0 ? <p className="muted">مفيش مرتجعات لسه.</p> : (
-        <table className="table">
+        <div className="table-wrap"><table className="table">
           <thead><tr><th>الرقم</th><th>النوع</th><th>عن</th><th>العميل / المورد</th><th>الحالة</th><th>المبلغ</th><th>اترد</th></tr></thead>
           <tbody>
             {d.returns.map((r) => (
@@ -41,7 +41,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Prom
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       {d.canSettings && (
         <form action={returnSettingsAction} className="card stack">

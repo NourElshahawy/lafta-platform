@@ -57,7 +57,7 @@ export default async function CollectionReceiptPage({ params, searchParams }: { 
           <dt>استلم</dt><dd>{r.collector}</dd>
           <dt>طريقة الدفع</dt><dd>{METHOD[r.method] ?? r.method}</dd>
         </dl>
-        <table className="table doc-lines">
+        <div className="table-wrap"><table className="table doc-lines">
           <thead><tr><th>الفاتورة</th><th>إجمالي الفاتورة</th><th>من الإيصال ده</th><th>المتسوّي عليها لحد دلوقتي (فلوس وإشعارات)</th><th>الباقي عليها</th></tr></thead>
           <tbody>
             {r.lines.map((l) => (
@@ -68,7 +68,7 @@ export default async function CollectionReceiptPage({ params, searchParams }: { 
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         <dl className="doc-totals">
           <dt><strong>المبلغ المستلم</strong></dt><dd><strong>{money(r.amount)}</strong></dd>
           {r.creditKept > 0 && (

@@ -77,7 +77,7 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
 
       <h3>مدفوعات عدّت الرصيد</h3>
       {d.exceptions.length === 0 ? <p className="muted">مفيش.</p> : (
-        <table className="table">
+        <div className="table-wrap"><table className="table">
           <thead><tr><th>اليوم</th><th>من</th><th>النوع</th><th>المبلغ</th><th>الرصيد قبلها</th><th>السبب</th><th>مين</th><th>الحالة</th><th></th></tr></thead>
           <tbody>
             {d.exceptions.map((x) => (
@@ -98,7 +98,7 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
 
       {d.canEnter && (

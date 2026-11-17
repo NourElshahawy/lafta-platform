@@ -100,7 +100,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
                 {d.items.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
               </select>
               <input name={`qty_${i}`} type="text" data-number="" inputMode="decimal" min={0.001} step="any" placeholder="الكمية" aria-label="الكمية" />
-              <input name={`cost_${i}`} type="text" data-number="" inputMode="decimal" min={0} step="0.01" placeholder="سعر الوحدة بالجنيه" aria-label="سعر الوحدة" />
+              <input name={`cost_${i}`} type="text" data-number="" inputMode="decimal" min={0} step="0.01" placeholder="سعر الوحدة" aria-label="سعر الوحدة بالجنيه" />
             </div>
           ))}
           <button type="submit">اعمل أمر الشراء</button>

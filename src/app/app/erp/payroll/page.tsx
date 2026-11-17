@@ -40,7 +40,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
         <section key={r.id} className="card stack">
           <div className="booking-head"><strong>{r.period}</strong><span className="badge">{STATUS_AR[r.status]}</span>
             <span>الإجمالي {money(r.gross)} · الخصومات {money(r.deductions)} · الصافي {money(r.net)}</span></div>
-          <table className="table">
+          <div className="table-wrap"><table className="table">
             <thead><tr><th>الموظف</th><th>الأساسي</th><th>أيام</th><th>بدلات</th><th>خصومات</th><th>الصافي</th>{r.status === "draft" && <th></th>}</tr></thead>
             <tbody>
               {r.lines.map((l) => r.status === "draft" ? (
@@ -61,7 +61,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
                 <tr key={l.id}><td>{l.employeeName}</td><td>{money(l.baseSalary)}</td><td>{l.daysWorked}</td><td>{money(l.allowances)}</td><td>{money(l.deductions)}</td><td>{money(l.net)}</td></tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <div className="row">
             {r.status === "draft" && d.canApprove && (
               <form action={approveRunAction}><input type="hidden" name="runId" value={r.id} /><button>اعتمد الكشف</button></form>

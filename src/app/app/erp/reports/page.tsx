@@ -14,14 +14,14 @@ function Lines({ rows }: { rows: StatementLine[] }) {
 function Ageing({ rows, empty }: { rows: AgeingRow[]; empty: string }) {
   if (rows.length === 0) return <p className="muted">{empty}</p>;
   return (
-    <table className="table">
+    <div className="table-wrap"><table className="table">
       <thead><tr><th>الاسم</th><th>لحد 30 يوم</th><th>31-60</th><th>61-90</th><th>أكتر من 90</th><th>الإجمالي</th></tr></thead>
       <tbody>
         {rows.map((r) => (
           <tr key={r.partyId}><td>{r.name}</td><td>{money(r.current)}</td><td>{money(r.d31to60)}</td><td>{money(r.d61to90)}</td><td>{money(r.over90)}</td><td><strong>{money(r.total)}</strong></td></tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }
 
@@ -53,7 +53,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <label>إلى<input name="to" type="date" defaultValue={d.to} /></label>
         <button type="submit" className="secondary">اعرض</button>
       </form>
-      <table className="table">
+      <div className="table-wrap"><table className="table">
         <tbody>
           <tr><th colSpan={2}>الإيرادات</th></tr>
           <Lines rows={d.pl.revenue} />
@@ -61,10 +61,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <Lines rows={d.pl.expenses} />
           <tr><th>صافي الربح</th><th>{money(d.pl.netIncome)}</th></tr>
         </tbody>
-      </table>
+      </table></div>
 
       <h2>الميزانية النهاردة</h2>
-      <table className="table">
+      <div className="table-wrap"><table className="table">
         <tbody>
           <tr><th colSpan={2}>الأصول</th></tr>
           <Lines rows={d.bs.assets} />
@@ -76,7 +76,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <tr><td>أرباح الفترة</td><td>{money(d.bs.currentEarnings)}</td></tr>
           <tr><th>إجمالي الالتزامات وحقوق الملكية</th><th>{money(d.bs.totalLiabilitiesAndEquity)}</th></tr>
         </tbody>
-      </table>
+      </table></div>
       <p className="muted small">{d.bs.totalAssets === d.bs.totalLiabilitiesAndEquity ? "الميزانية متوازنة." : "الميزانية مش متوازنة، راجع المحاسب."}</p>
 
       <h2 id="receivables">ليك عند العملاء</h2>
@@ -85,10 +85,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <Ageing rows={d.ap} empty="مفيش فلوس عليك للموردين." />
 
       <h2>ميزان المراجعة</h2>
-      <table className="table">
+      <div className="table-wrap"><table className="table">
         <thead><tr><th>الحساب</th><th>مدين</th><th>دائن</th></tr></thead>
         <tbody>{d.tb.filter((r) => r.debit || r.credit).map((r) => <tr key={r.code}><td>{r.code} {r.nameAr}</td><td>{money(r.debit)}</td><td>{money(r.credit)}</td></tr>)}</tbody>
-      </table>
+      </table></div>
     </>
   );
 }

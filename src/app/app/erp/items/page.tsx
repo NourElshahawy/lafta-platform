@@ -59,7 +59,12 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
               <datalist id="unit-ideas"><option value="قطعة" /><option value="علبة" /><option value="متر" /><option value="كيلو" /><option value="لفة" /><option value="كرتونة" /></datalist>
               <label>الكود أو الباركود<input name="sku" dir="ltr" maxLength={60} /></label>
               <label>نبّهني لما يوصل لـ (حد الطلب)<input name="reorderLevel" type="text" data-number="" inputMode="decimal" min={0} step="any" placeholder="0" /></label>
-              <label>بيتباع بكسور؟
+              <label>النوع
+                <select name="kind" defaultValue="stock"><option value="stock">بضاعة لها مخزون</option><option value="service">خدمة (من غير مخزون)</option></select>
+              </label>
+              {d.registered && <label>ضريبة القيمة المضافة على الصنف %<input name="taxPercent" type="text" data-number="" inputMode="decimal" min={0} max={100} step="0.01" defaultValue={d.defaultTax} /></label>}
+              {/* a question whose answers are sentences takes a whole row, after the fields that pair up */}
+              <label className="wide">بيتباع بكسور؟
                 <select name="qtyDecimals" defaultValue="0">
                   <option value="0">لا، بالوحدة الكاملة (قطعة، علبة)</option>
                   <option value="1">أيوه، رقم عشري واحد (2.5 متر)</option>
@@ -67,10 +72,6 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
                   <option value="3">أيوه، 3 أرقام عشرية (1.125 كيلو)</option>
                 </select>
               </label>
-              <label>النوع
-                <select name="kind" defaultValue="stock"><option value="stock">بضاعة لها مخزون</option><option value="service">خدمة (من غير مخزون)</option></select>
-              </label>
-              {d.registered && <label>ضريبة القيمة المضافة على الصنف %<input name="taxPercent" type="text" data-number="" inputMode="decimal" min={0} max={100} step="0.01" defaultValue={d.defaultTax} /></label>}
             </div>
             <p className="muted small">الوحدة هي اللي بتعدّ بيها الصنف وانت بتبيعه: قطعة، علبة، متر. لو مش متأكد سيبها «قطعة».</p>
           </details>

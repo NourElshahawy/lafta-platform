@@ -63,7 +63,7 @@ export function AllocationForm({ customerId, branchId, branchName, invoices, dra
           </select>
         </label>
         {method === "cash" && drawers.length > 0 && (
-          <label>الكاش دخل فين؟
+          <label className="wide">الكاش دخل فين؟
             <select name="posSessionId" defaultValue={drawers.length === 1 ? drawers[0]!.sessionId : ""}>
               <option value="">خزنة المحل (مش درج كاشير)</option>
               {drawers.map((d) => <option key={d.sessionId} value={d.sessionId}>درج {d.registerName} (الوردية المفتوحة)</option>)}
@@ -73,21 +73,21 @@ export function AllocationForm({ customerId, branchId, branchName, invoices, dra
       </div>
 
       <div className="table-wrap">
-        <table className="table collect-table">
+        <table className="table collect-table form-lines">
           <caption className="small muted">التوزيع المقترح: الفاتورة اللي ميعادها أقرب الأول، ولو مفيش ميعاد بيتحسب من تاريخ الفاتورة. تقدر تغيّر أي رقم قبل التأكيد.</caption>
           <thead><tr><th>الفاتورة</th><th>تاريخها</th><th>ميعاد السداد</th><th>الباقي عليها</th><th>من الدفعة دي (جنيه)</th><th>هيفضل</th></tr></thead>
           <tbody>
             {parts.map(({ i, p }) => (
               <tr key={i.id}>
-                <td><bdi dir="ltr">{i.number}</bdi> <span className="muted small">{i.source}</span></td>
-                <td><bdi dir="ltr">{i.issueDate}</bdi></td>
-                <td>{i.dueDate ? <bdi dir="ltr">{i.dueDate}</bdi> : <span className="muted">من غير ميعاد</span>}</td>
-                <td>{pounds(i.due)}</td>
-                <td>
+                <td data-label="الفاتورة"><bdi dir="ltr">{i.number}</bdi> <span className="muted small">{i.source}</span></td>
+                <td data-label="تاريخها"><bdi dir="ltr">{i.issueDate}</bdi></td>
+                <td data-label="ميعاد السداد">{i.dueDate ? <bdi dir="ltr">{i.dueDate}</bdi> : <span className="muted">من غير ميعاد</span>}</td>
+                <td data-label="الباقي عليها">{pounds(i.due)}</td>
+                <td data-label="من الدفعة دي (جنيه)">
                   <input name={`alloc_${i.id}`} type="text" data-number="" inputMode="decimal" min={0} max={i.due / 100} step="0.01" aria-label={`من الدفعة لفاتورة ${i.number}`}
                     value={split[i.id] ?? ""} placeholder="0" onChange={(e) => { setEdited(true); setSplit((s) => ({ ...s, [i.id]: e.target.value })); }} />
                 </td>
-                <td>{Number.isNaN(p) ? "—" : p > i.due ? <span className="error">أكتر من الباقي</span> : pounds(i.due - p)}</td>
+                <td data-label="هيفضل">{Number.isNaN(p) ? "—" : p > i.due ? <span className="error">أكتر من الباقي</span> : pounds(i.due - p)}</td>
               </tr>
             ))}
           </tbody>
