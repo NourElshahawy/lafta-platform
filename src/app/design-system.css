@@ -665,7 +665,7 @@ details.more-fields > summary { cursor: pointer; font-size: 14px; font-weight: 6
 details.more-fields[open] > summary { margin-bottom: 12px; color: var(--ink); }
 details.more-fields > * + * { margin-top: 12px; }
 details.more-fields .field-grid { margin-top: 0; }
-form.card.item-form { display: grid; gap: 14px; max-width: 860px; margin-bottom: 20px; }
+form.card.item-form { display: grid; gap: 14px; max-width: none; margin-bottom: 20px; }
 .item-form h3 { margin: 0; }
 .item-form > button[type="submit"] { justify-self: start; min-width: 180px; }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; }
