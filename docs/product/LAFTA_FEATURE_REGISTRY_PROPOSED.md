@@ -221,3 +221,12 @@ Decision status and implementation status are separate columns. IDs were checked
 | erp-money-consistency | Commit-time checks of every money document and the report of old rows | CONFIRMED | ACCEPTED | Old rows listed, never changed |
 | platform-access-decision-point | One decision point per transaction for operations and changes of access | CONFIRMED (phase 2 acceptance); wait limit PROPOSED (Q-ACCESS-WAIT-01) | ACCEPTED | `kernel/authorize.ts`, migrations 0047–0048 |
 | erp-bank-recon, erp-card-refund, erp-offline, erp-eta | Bank reconciliation, card refunds, offline branches, ETA | DEFERRED / production gates | NOT IMPLEMENTED | Listed so nobody takes them as built |
+
+## ERP phase 3, wave 1 (built 2026-11-17, waiting for review)
+
+| Feature ID | Capability | Decision status | Implementation status | Notes |
+|---|---|---|---|---|
+| erp-import-master-data | Items, customers and suppliers from CSV/XLSX: map, check, review, approve, partial import, report, correction by a new file | CONFIRMED (P3-DATA-IMPORT-001..006) | BUILT, not reviewed | `/app/erp/import`; no stock, balance or ledger |
+| erp-item-barcodes | Several barcodes per item, each one item's in the company, each with its unit label | CONFIRMED (P3-DATA-IMPORT-007); unit semantics OPEN (Q-P3-UNIT-01) | BUILT (data and item page) | Not used by the cashier yet |
+| erp-import-wave2 | Opening quantities, customer and supplier debts | DEFERRED (P3-DATA-IMPORT-002) | NOT IMPLEMENTED | Separate acceptance |
+| erp-import-legacy-adapters | Vendor-specific exports, backups, direct connections | DEFERRED | NOT IMPLEMENTED | |

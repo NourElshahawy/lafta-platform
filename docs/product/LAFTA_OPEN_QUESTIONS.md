@@ -279,3 +279,17 @@ Legal and tax points are release gates for a qualified accountant or lawyer, not
 | Q-DEMO-01 | OPEN (founder) | Which company is the viewing demo for phase 3, and in which database. | `lafta_acceptance_demo` has no company today (one user). Nothing is created or reset without the founder's word. |
 | Q-NAVALUX-01 | OPEN (founder) | When the founder's Navalux company (port 3400, Phase 1 code, its own database) moves to the merged code. | It stays on Phase 1 code and its 29 migrations. A copy upgraded to 48 kept every money figure. |
 | Q-CLEANUP-01 | OPEN (founder) | Which QA databases, worktrees, branches and logs are deleted. | Nothing is deleted; the inventory of 2026-11-16 waits for the founder's list. |
+
+## ERP phase 3, wave 1 — import (2026-11-17)
+
+| ID | Status | Question | What the code does until it is decided |
+|---|---|---|---|
+| Q-P3-UNIT-01 | OPEN (founder) | How a packaging unit relates to the selling unit (a carton of 12), its price, and selling by such a barcode. | A barcode's unit is a label only: no conversion, no price, no stock effect; the cashier does not read barcodes. |
+| Q-P3-CODES-01 | PROPOSED | Are a SKU and a barcode one code space? | Yes within a company: the item form calls the SKU «الكود أو الباركود», so a code matches either; a code is never given to a second item. |
+| Q-P3-OWNER-01 | PROPOSED | Who may see and act on an import batch. | Only the person who uploaded it; anyone else gets «not found». |
+| Q-P3-PERM-01 | PROPOSED | Which rights import, update and approve. | The screens' own: items `inventory.manage` (+ `price.manage` to change a price), suppliers `purchase.manage`, customers one of `CUSTOMER_WRITERS` (a cashier may import customers). No new permission. |
+| Q-P3-FIELDS-01 | PROPOSED | Which fields of an existing record an import may change; field-by-field choice. | Items: name, sale price, reference cost, tax rate (VAT-registered only), new barcodes; never unit, kind, SKU, stock. Customers: name, phone, e-mail; suppliers: name, phone, tax id. Whole row only. |
+| Q-P3-LIMITS-01 | PROPOSED | File size, rows, columns, chunk size. | 5 MB, 20,000 rows, 60 columns, 1,000 characters a cell, 100 rows per import transaction, ~20 s per request. |
+| Q-P3-RETENTION-01 | OPEN | How long imported rows (names, phones) are kept, and who may delete a batch. | The raw file is not kept; rows are kept; no deletion yet. |
+| Q-P3-LEGACY-01 | OPEN | Which legacy systems' exports are supported first. | Any export saved as CSV or XLSX; old `.xls` refused with a message; no vendor connector. |
+| Q-P3-ENCODING-01 | PROPOSED | Encodings of CSV files. | UTF-8 (with or without BOM) and UTF-16 by their mark; Windows Arabic (1256) only when chosen; never guessed. |

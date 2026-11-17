@@ -1739,3 +1739,21 @@ Migrations 0028 to 0048 were added; none of 0001 to 0027 changed. Checked on cop
 - **Now:** the owner chooses Booking and/or the ERP on the sign-up form (only the systems the platform offers); sign-up lands on `/app`. «أنظمة الشركة» (`/app/settings/systems`) lists only what can be chosen and lets the owner switch a system on or off; it does not show deferred, paid or planned systems. Deferred systems stay closed on the server and say so at their own addresses.
 - **Unchanged:** only `org.manage` chooses; nothing unavailable is selectable; employees get no catalog.
 - **History:** the D-SYSTEMS-CATALOG-001 row above keeps its original text, with a pointer to the amendment. The browser check follows the current flow since `63811b6`.
+
+## ERP phase 3, wave 1 — importing items, customers and suppliers (built 2026-11-17, waiting for review)
+
+Source: the founder's phase 3 handoff package (`01_DECISIONS_AND_SCOPE.md`, `02_ACCEPTANCE_TEST_MATRIX.md`, `03_CLAUDE_CODE_HANDOFF.md`, 2026-11-17). The package refers to `LAFTA_PHASE3_DATA_MIGRATION_DECISIONS_v5.md`, which is not in the repository; its decisions are taken as the package summarises them. Design and safe defaults: `docs/architecture/LAFTA_ARCHITECTURE_IMPORT_WAVE1.md`.
+
+| ID | Status | Decision |
+|---|---|---|
+| P3-DATA-IMPORT-001 | CONFIRMED | Excel, CSV and legacy-system migration are a product capability; not every vendor format or raw backup now. Built: CSV and XLSX. |
+| P3-DATA-IMPORT-002 | CONFIRMED | Wave 1 = items, customers, suppliers (master records), no opening stock and no debts. Wave 2 (quantities, debts) is separate work. |
+| P3-DATA-IMPORT-003 | CONFIRMED | Validate and preview first; import only rows explicitly approved; rejected rows reported and completed later; partial import. |
+| P3-DATA-IMPORT-004 | CONFIRMED | An existing record: show the differences; an authorised person chooses update or skip; never an automatic update. |
+| P3-DATA-IMPORT-005 | CONFIRMED | Similar names are possible matches, not identities: same / different / later. |
+| P3-DATA-IMPORT-006 | CONFIRMED | Possible duplicates collected in one review list, not one prompt per row; unresolved rows can stay out of the import. |
+| P3-DATA-IMPORT-007 | CONFIRMED (2026-11-17) | Within one company a barcode identifies exactly one item; an item may have several barcodes, each tied to its selling or packaging unit; no cross-company uniqueness. |
+
+Built as PROPOSED defaults (not founder decisions; each has an open question): a SKU and a barcode share one code space (Q-P3-CODES-01); a unit is a label with no conversion (Q-P3-UNIT-01); a batch belongs to the person who uploaded it (Q-P3-OWNER-01); the import rights are the screens' own rights (Q-P3-PERM-01); limits and wait times (Q-P3-LIMITS-01); rows kept with no retention rule (Q-P3-RETENTION-01); fields an import may update (Q-P3-FIELDS-01).
+
+Nothing of wave 2 is built. No deployment, no merge.
