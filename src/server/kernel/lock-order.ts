@@ -10,6 +10,9 @@
 //   20 document   the document a step works on: the source of returns (sale/order), the return row,
 //                 a receipt being reversed, a draft or an order row. Not ordered within the level:
 //                 one transaction works on one document.
+//   25 identity   the identity keys of records an import creates or updates (a SKU, a barcode, a
+//                 name or phone key), ascending: two imports of the same company never wait on each
+//                 other in opposite orders (src/modules/imports/service.ts).
 //   30 invoice    invoice rows, ascending id.
 //   35 payment    existing payment rows, ascending id (a receipt's reversal). Parts lock the payment
 //                 they draw on in the database; every such path already holds that payment's
@@ -47,8 +50,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Tx } from "./db";
 
-export type LockLevel = "access" | "request" | "document" | "invoice" | "payment" | "transfer" | "shift" | "credit" | "funds" | "stock" | "number";
-const RANK: Record<LockLevel, number> = { access: 1, request: 10, document: 20, invoice: 30, payment: 35, transfer: 40, shift: 50, credit: 60, funds: 70, stock: 80, number: 90 };
+export type LockLevel = "access" | "request" | "document" | "identity" | "invoice" | "payment" | "transfer" | "shift" | "credit" | "funds" | "stock" | "number";
+const RANK: Record<LockLevel, number> = { access: 1, request: 10, document: 20, identity: 25, invoice: 30, payment: 35, transfer: 40, shift: 50, credit: 60, funds: 70, stock: 80, number: 90 };
 const UNORDERED_WITHIN = new Set<LockLevel>(["request", "document", "number"]);
 
 /** Advisory lock scopes (lockKey) and their level. A scope not listed is not part of the contract. */
@@ -56,6 +59,7 @@ const SCOPE_LEVEL: Record<string, LockLevel> = {
   invoice_adjustment: "request", refund: "request", payment: "request", receipt: "request", pos_sale: "request", return: "request",
   goods_receipt: "request", supplier_payment: "request", sale_draft_cap: "request", vendor_bill: "request",
   return_source: "document", receipt_reversal: "document",
+  import_identity: "identity",
   bank_refund_ref: "transfer",
   customer_credit: "credit",
   funds: "funds",
